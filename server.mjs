@@ -14,6 +14,7 @@ import { milestones, warmMilestones } from './server/milestones.mjs';
 import { reviewRequest, reviewsWithFindings, loadReviewsSent, markReviewSent } from './server/reviews.mjs';
 import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
+import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
 import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
 import { startIssue, startReview } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
@@ -314,6 +315,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 polledSessions.stale();
                 return res.end('ok');
             }
+            // `homebase manual off` from inside a chat: leaves manual mode; the caller's tmux is the chat. The reply is the agent's cue.
+            if (isPost('/api/manual/off')) {
+                if (remote) {
+                    return deny(403, 'chats report from the Mac');
+                }
+                const s = url.searchParams.get('parent') ? chatIn(await polledSessions(), url.searchParams.get('parent')) : null;
+                if (!s) {
+                    return deny(403, 'run this from a chat Homebase started (its tmux is not one of them)');
+                }
+                unmarkManual(s.id);
+                polledSessions.stale();
+                return res.end('manual mode is off: carry on with your task');
+            }
             // The board's projects, shared by the Mac and its paired devices
             if (url.pathname === '/api/tracked' && req.method === 'GET') {
                 return json(await readTracked(DATA_DIR));
@@ -514,9 +528,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     // panel is read and closed (settleCommand), and comes back as JSON for the chat to show
                     const slash = body.trim().startsWith('/');
                     let result = null, said = 'ok';
-                    await send(url.searchParams.get('id'), body, null, {
+                    const chatId = url.searchParams.get('id');
+                    // the user typed into a chat that runs on its own: it goes manual, and this message carries the rule once
+                    const typed = !url.searchParams.has('canned');
+                    const toManual = typed && !slash && switchesToManual((await polledSessions()).find(x => x.id === chatId), helpers.has(chatId));
+                    await send(chatId, toManual ? `${MANUAL_SWITCH}\n\n${body}` : body, null, {
                         answered: () => { said = 'answered'; }, // typed into the open question's text box
-                        typed: !url.searchParams.has('canned'), // a button's message never declines an open question
+                        typed, // a button's message never declines an open question
                         after: pick || slash ? async name => {
                             if (pick) {
                                 await confirmModelSwitch(name).catch(() => false);
@@ -525,6 +543,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                             result = await settleCommand(name, body.trim()).catch(() => null);
                         } : null
                     });
+                    if (toManual) {
+                        markManual(chatId);
+                        polledSessions.stale();
+                    }
                     const warning = await runningTwice(url.searchParams.get('id'));
                     if (result) {
                         return json({ ...result, warning });

@@ -72,6 +72,20 @@ import { join } from 'node:path';
     markManual('aaaaaaaa-1111');
     markManual('bad id; rm');
     assert.deepEqual([isManual('aaaaaaaa-1111'), isManual('bbbbbbbb-2222'), isManual('bad id; rm')], [true, false, false]);
+
+    // typing into a chat that runs on its own switches it: helpers and issue/MR chats, never a chat the user opened
+    const { switchesToManual, unmarkManual, MANUAL_SWITCH } = await import('../../server/manual.mjs');
+    assert.deepEqual([true, false].map(h => switchesToManual({ tmux: 'cc-aaaaaaaa' }, h)), [true, false]);
+    assert.ok(switchesToManual({ tmux: 'cc-new-alpha-12' }), 'issue chat');
+    assert.ok(switchesToManual({ tmux: 'cc-new-alpha-review-9' }), 'review chat');
+    assert.ok(!switchesToManual({ tmux: 'cc-new-alpha' }), 'new project chat');
+    assert.ok(!switchesToManual({ tmux: 'cc-new-alpha-12', manual: true }), 'already manual');
+    assert.ok(!switchesToManual(null, true));
+    assert.ok(MANUAL_SWITCH.includes(MANUAL_RULE) && MANUAL_SWITCH.includes('homebase manual off'));
+    markManual('cccccccc-3333');
+    unmarkManual('aaaaaaaa-1111');
+    assert.deepEqual([isManual('aaaaaaaa-1111'), isManual('cccccccc-3333')], [false, true]);
+    unmarkManual('zzzzzzzz-0000'); // not marked: no error
     delete process.env.HOMEBASE_DIR;
 }
 

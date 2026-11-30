@@ -15,6 +15,7 @@ const USAGE = `usage: homebase helper <command>
   stop <id> [--keep-worktree]
   send <id>... | --all          (message on stdin)
   wait <id>...                  (returns when one ends a turn or closes, with its read output)
+homebase manual off            (leave manual mode: the chat carries on with its task)
 homebase status doing|needs-you|done [--mr <the MR's URL, !N on GitLab, '#N' on GitHub>] ["<what, e.g. Running tests>"]`;
 
 const fail = (msg, code = 1) => {
@@ -141,13 +142,18 @@ export async function wait(ids, env = process.env, { every = 5000, patience = 12
 export async function main(argv = process.argv.slice(2), env = process.env) {
 
     const [group, cmd, ...rest] = argv;
-    if (!(group === 'helper' || group === 'status') || !cmd) {
+    if (!(group === 'helper' || group === 'status' || (group === 'manual' && cmd === 'off')) || !cmd) {
         fail(USAGE, 2);
     }
     const { flags, words } = parseArgs(rest);
     const parent = callerTmux(env);
     const needParent = () => parent ?? fail('run this inside a Homebase chat: no tmux pane ($TMUX_PANE) found');
     const q = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== false).map(([k, v]) => [k, v === true ? '1' : v])).toString();
+
+    if (group === 'manual') {
+        console.log(await api(`/api/manual/off?${q({ parent: needParent() })}`, { method: 'POST', env }));
+        return;
+    }
 
     // the chat's own row: which MR it works on and what it does, so the board never guesses that from its replies
     if (group === 'status') {

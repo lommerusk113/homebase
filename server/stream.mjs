@@ -1,0 +1,318 @@
+// The stream driver for work helpers: one `claude -p --input-format stream-json --output-format stream-json` child per helper
+// instead of a tmux session (proof and protocol: docs/spike-stream-json.md). Main chats stay on tmux.
+//
+// A helper uses this driver while HOMEBASE_HELPER_DRIVER is not "tmux" and no tmux session `cc-<id8>` runs for it. Stepping in
+// (`homebase helper tmux <id>`, POST /api/helpers/tmux) stops the child, then resumes the session in that tmux; while it runs,
+// every send, interrupt and answer goes through tmux as for any chat, and once it is gone the next send resumes the stream child.
+// The transcript is the same store either way, so the feed, the board and the reaper read it as before. What this module adds is
+// what the transcript can't say in time: an open turn (working), a `result` (idle), a pending permission or AskUserQuestion
+// (written as the hook marker, so asking, push and the card work unchanged) and a compaction.
+import { spawn as nodeSpawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync, renameSync, rmSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { claudeLine, loginShell, quoted, helpers, tmuxName, tmuxSession, withLock, cleanSend, refuseRealClaude, rulesFile, tmux } from './tmux.mjs';
+import { RISKY } from './summaries.mjs';
+
+const conflict = msg => Object.assign(new Error(msg), { status: 409 });
+const FLAGS = '-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio';
+const FREE_FORM = /^type something\.?$/i;
+
+export const streamDriver = () => process.env.HOMEBASE_HELPER_DRIVER !== 'tmux';
+// Whether helper `h` is driven by a stream child now. live: the names of running tmux sessions (a helper stepped into runs in one).
+export const isStream = (h, live) => !!h && streamDriver() && !h.closedAt && !live.has(tmuxName(h.id));
+
+// What a line is. Hook output (system/hook_started, hook_response, hook_progress: kilobytes of SessionStart context) and the
+// rate-limit and thinking-token lines between events are dropped, as are lines that aren't JSON (a login shell's banner).
+const NOISE = new Set(['hook_started', 'hook_response', 'hook_progress']);
+export function parseLine(line) {
+
+    let ev;
+    try {
+        ev = JSON.parse(line);
+    } catch {
+        return null;
+    }
+    if (!ev || typeof ev !== 'object' || (ev.type === 'system' && NOISE.has(ev.subtype)) || ev.type === 'rate_limit_event' || ev.type === 'thinking_tokens') {
+        return null;
+    }
+
+    return ev;
+}
+
+// A child's state, as data: turns (user messages sent whose `result` hasn't come: each queued one has its own, as they go
+// with priority "later"), compacting, pending (can_use_tool requests by request_id, waiting on the user).
+export const fresh = () => ({ turns: 0, compacting: false, pending: new Map() });
+
+export function reduce(st, ev) {
+
+    if (ev.type === 'system' && ev.subtype === 'status') {
+        st.compacting = ev.status === 'compacting';
+    } else if (ev.type === 'system' && ev.subtype === 'compact_boundary') {
+        st.compacting = false;
+    } else if (ev.type === 'result') {
+        st.turns = Math.max(0, st.turns - 1);
+        st.compacting = false;
+        if (!st.turns) { // nothing is running, so nothing can still wait on the user
+            st.pending.clear();
+        }
+    } else if (ev.type === 'control_request' && ev.request?.subtype === 'can_use_tool') {
+        st.pending.set(ev.request_id, { id: ev.request_id, tool: ev.request.tool_name, input: ev.request.input ?? {}, toolUseId: ev.request.tool_use_id ?? null });
+    } else if (ev.type === 'control_cancel_request') { // the CLI withdrew a request
+        st.pending.delete(ev.request_id);
+    }
+
+    return st;
+}
+
+// 'asking' (a request waits on the user) > 'compacting' > 'working' (an open turn) > 'idle'
+export const stateOf = st => (st.pending.size ? 'asking' : st.compacting ? 'compacting' : st.turns > 0 ? 'working' : 'idle');
+
+// The card for the oldest pending request, in the shape the pane parser gives: { question, options, descriptions, selected, detail?, risky? }.
+// An AskUserQuestion is shown one question at a time (answered: those already picked); a tool permission is Yes / No.
+export function questionOf(p) {
+
+    if (!p) {
+        return null;
+    }
+    if (p.tool === 'AskUserQuestion') {
+        const q = (p.input.questions ?? [])[p.answers?.size ?? 0];
+        const opts = (q?.options ?? []).filter(o => o.label);
+
+        return q ? { question: q.question ?? '', options: opts.map(o => o.label), descriptions: opts.map(o => o.description ?? ''), selected: 0 } : null;
+    }
+    const detail = p.input.command ?? p.input.file_path ?? p.input.url ?? p.input.pattern ?? JSON.stringify(p.input);
+
+    return { question: `Allow ${p.tool}?`, options: ['Yes', 'No'], descriptions: ['', ''], selected: 0, detail: String(detail).slice(0, 4000), risky: RISKY.test(String(detail)) };
+}
+
+// The hook marker (hooks/asking.mjs format) for the oldest pending request, so turns.mjs, the card and push see it as before.
+const askingDir = () => join(process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase'), 'asking');
+function mark(id, p) {
+
+    const file = join(askingDir(), `${id}.json`);
+    try {
+        if (!p) {
+            rmSync(file, { force: true });
+            return;
+        }
+        mkdirSync(askingDir(), { recursive: true, mode: 0o700 });
+        const q = p.tool === 'AskUserQuestion'
+            ? { questions: (p.input.questions ?? []).map(x => ({ question: String(x.question ?? ''), options: (x.options ?? []).map(o => String(o.label ?? '')).filter(Boolean) })), toolUseId: p.toolUseId }
+            : { permission: `Claude needs your permission to use ${p.tool}` };
+        writeFileSync(`${file}.tmp`, JSON.stringify({ ...q, at: new Date().toISOString() }), { mode: 0o600 });
+        renameSync(`${file}.tmp`, file);
+    } catch {} // the marker is a convenience for the board: never fail the child over it
+}
+
+const children = new Map(); // helper id -> { proc, st, buf, err, exited }
+
+function ingest(id, c, chunk) {
+
+    c.buf += chunk;
+    let i;
+    while ((i = c.buf.indexOf('\n')) >= 0) {
+        const line = c.buf.slice(0, i);
+        c.buf = c.buf.slice(i + 1);
+        const ev = line.trim() && parseLine(line);
+        if (!ev) {
+            continue;
+        }
+        const before = c.st.pending.size;
+        reduce(c.st, ev);
+        if (ev.type === 'control_response') {
+            c.waiters.get(ev.response?.request_id)?.(ev.response);
+            c.waiters.delete(ev.response?.request_id);
+        }
+        if (c.st.pending.size !== before) {
+            mark(id, c.st.pending.values().next().value);
+        }
+    }
+}
+
+// Starts the child for helper `h` (--session-id on the very first start, --resume for every later one) in its folder.
+// ponytail: through the user's login shell like the tmux driver, so PATH matches their terminal; `exec env` makes claudeLine's PATH=… prefix a command
+function launch(h, { first = false, spawn = nodeSpawn } = {}) {
+
+    refuseRealClaude(['new-session', process.env.HOMEBASE_CLAUDE_BIN ?? 'claude']);
+    const extra = ` ${FLAGS} --model ${quoted(h.model)} -n ${quoted(h.title)} ${first ? '--session-id' : '--resume'} ${h.id}`;
+    const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const c = { proc, st: fresh(), buf: '', err: '', waiters: new Map() };
+    children.set(h.id, c);
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', d => ingest(h.id, c, d));
+    proc.stderr.on('data', d => { c.err = (c.err + d).slice(-2000); });
+    proc.stdin.on('error', () => {}); // a child that exited: its 'exit' cleans up
+    proc.on('error', e => { c.err += e.message; });
+    proc.on('exit', code => {
+        if (children.get(h.id) === c) {
+            children.delete(h.id);
+            mark(h.id, null);
+        }
+        if (code && !c.stopped) {
+            console.error(`helper ${h.id.slice(0, 8)}: claude exited with ${code}: ${c.err.trim().split('\n').at(-1) ?? ''}`);
+        }
+    });
+
+    return c;
+}
+
+const write = (c, o) => c.proc.stdin.write(`${JSON.stringify(o)}\n`);
+const userLine = (text, later) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, ...(later && { priority: 'later' }) });
+
+// A control_request to the child; resolves with its control_response (null after ms).
+const control = (c, request, ms = 5000) => new Promise(resolve => {
+    const request_id = randomUUID();
+    const t = setTimeout(() => { c.waiters.delete(request_id); resolve(null); }, ms);
+    c.waiters.set(request_id, r => { clearTimeout(t); resolve(r); });
+    write(c, { type: 'control_request', request_id, request });
+});
+
+const reply = (c, p, response) => {
+    c.st.pending.delete(p.id);
+    write(c, { type: 'control_response', response: { subtype: 'success', request_id: p.id, response } });
+};
+
+/** The state of helper `id`'s child: { state, question } or null without a live child. */
+export function view(id) {
+
+    const c = children.get(id);
+
+    return c ? { state: stateOf(c.st), question: questionOf(c.st.pending.values().next().value) } : null;
+}
+
+/** The helper whose live stream child belongs to tmux name `name` (the card's address for a question), else null. */
+export const byTmux = name => [...helpers.values()].find(h => tmuxName(h.id) === name && children.has(h.id)) ?? null;
+
+/** Starts the first child of a new helper with its brief. */
+export function startChild(h, brief, opts) {
+
+    const c = launch(h, { first: true, ...opts });
+    c.st.turns++;
+    write(c, userLine(cleanSend(brief)));
+}
+
+/**
+ * Types `text` to helper `h`. A resumed child when none runs. Mid-turn it is queued as its own turn (priority "later").
+ * typed: the user wrote it, so an open question is declined for it; a button's canned text is refused instead.
+ * Only plain messages and /compact: other slash commands need the terminal (step in).
+ */
+export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
+
+    const clean = cleanSend(text);
+    if (clean.startsWith('/') && !/^\/compact(\s|$)/.test(clean)) {
+        throw conflict(`${clean.split(/\s/)[0]} needs the terminal: this helper runs without one. Step in with \`homebase helper tmux ${h.id.slice(0, 8)}\``);
+    }
+
+    return withLock(`stream:${h.id}`, async () => {
+
+        if (await tm(['has-session', '-t', `=${tmuxName(h.id)}`]).then(() => true, () => false)) {
+            throw conflict('This helper was stepped into in tmux: send again');
+        }
+        const c = children.get(h.id) ?? launch(h, { spawn });
+        const p = c.st.pending.values().next().value;
+        if (p && !typed) {
+            throw conflict('Claude is asking a question: answer it in the chat first');
+        }
+        if (p) { // the user wrote something instead of answering
+            reply(c, p, { behavior: 'deny', message: 'The user replied in the chat instead of answering.' });
+            mark(h.id, c.st.pending.values().next().value);
+        }
+        const later = c.st.turns > 0 && !clean.startsWith('/');
+        c.st.turns++;
+        write(c, userLine(clean, later));
+
+        return tmuxName(h.id);
+    });
+}
+
+/** Esc: interrupts the open turn. Queued messages then run, as in the pane. */
+export async function interrupt(h) {
+
+    const c = children.get(h.id);
+    if (!c) {
+        throw conflict('This helper is not running');
+    }
+    await control(c, { subtype: 'interrupt' });
+}
+
+/**
+ * Answers the card of helper `h`: option `index` labelled `label`. A tool permission: 0 allows, 1 denies. An AskUserQuestion with
+ * several questions takes one answer per call and sends them together after the last. dismiss: declines it ("Chat about this").
+ */
+export function answer(h, index, label, { dismiss = false } = {}) {
+
+    const c = children.get(h.id), p = c?.st.pending.values().next().value;
+    if (!p) {
+        throw conflict('No question is showing any more');
+    }
+    if (dismiss) {
+        reply(c, p, { behavior: 'deny', message: 'The user wants to talk about it in the chat first.' });
+    } else {
+        const q = questionOf(p);
+        if (FREE_FORM.test(label ?? '')) {
+            throw Object.assign(new Error('Answer that one in the terminal'), { status: 400 });
+        }
+        if (!Number.isInteger(index) || q.options[index] !== label) {
+            throw conflict('The question changed, check it and try again');
+        }
+        if (p.tool !== 'AskUserQuestion') {
+            reply(c, p, index === 0 ? { behavior: 'allow', updatedInput: p.input } : { behavior: 'deny', message: 'The user declined.' });
+        } else {
+            (p.answers ??= new Map()).set(q.question, label);
+            if (p.answers.size >= p.input.questions.length) {
+                reply(c, p, { behavior: 'allow', updatedInput: { ...p.input, answers: Object.fromEntries(p.answers) } });
+            }
+        }
+    }
+    mark(h.id, c.st.pending.values().next().value);
+}
+
+/** Ends helper `id`'s child, if any (close, or before stepping into tmux): stdin closed so a finishing write lands, killed if it stays. */
+export async function stop(id, { waitMs = 3000 } = {}) {
+
+    const c = children.get(id);
+    if (!c) {
+        return false;
+    }
+    c.stopped = true;
+    c.proc.stdin.end();
+    const gone = new Promise(r => c.proc.once('exit', r));
+    const timer = setTimeout(() => c.proc.kill('SIGTERM'), waitMs);
+    await gone;
+    clearTimeout(timer);
+    children.delete(id);
+    mark(id, null);
+
+    return true;
+}
+
+/**
+ * Steps into helper `h`: its child is stopped (two writers on one session are untested) and the session is resumed in tmux
+ * `cc-<id8>` the usual way. Refused while a turn runs or a question waits: Stop or answer it first, so no turn is cut in half.
+ * From then on sends go to that tmux, until it is gone.
+ */
+export async function stepIn(h, { tm = tmux } = {}) {
+
+    return withLock(`stream:${h.id}`, async () => {
+
+        const name = tmuxName(h.id);
+        if (await tm(['has-session', '-t', `=${name}`]).then(() => true, () => false)) {
+            return name;
+        }
+        const v = view(h.id);
+        if (v && v.state !== 'idle') {
+            throw conflict(`This helper is ${v.state === 'asking' ? 'waiting on an answer' : v.state}: wait for it or press Stop, then step in`);
+        }
+        await stop(h.id);
+        await tm(['new-session', '-d', ...tmuxSession(h.id, h.cwd)]);
+
+        return name;
+    });
+}
+
+export const closeChild = id => stop(id);
+
+/** Test hook: forget every child (without touching processes). */
+export const _forget = () => children.clear();

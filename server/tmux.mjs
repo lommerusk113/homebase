@@ -144,19 +144,26 @@ export const freshSession = (name, cwd) => ['-s', name, '-c', cwd, loginShell(),
 export const MAX_SEND = 20 * 1024;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// tmux argument lists that type `text` into session `name` and submit it. Multi-line text goes in as one
-// bracketed paste, since a literal newline would submit the first line on its own.
-export function sendSteps(name, text) {
+// The text of a message as it is sent: control characters out, trimmed. An empty one is refused, and so are the commands that
+// would end or log out the chat's Claude.
+export function cleanSend(text) {
 
     const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim();
     if (!clean) {
         throw Object.assign(new Error('empty message'), { status: 400 });
     }
-    // these would end or log out the chat's Claude
     if (/^\/(exit|quit|login|logout)\b/i.test(clean)) {
         throw Object.assign(new Error(`Homebase doesn't type ${clean.split(/\s/)[0]}: run it in the terminal`), { status: 409 });
     }
 
+    return clean;
+}
+
+// tmux argument lists that type `text` into session `name` and submit it. Multi-line text goes in as one
+// bracketed paste, since a literal newline would submit the first line on its own.
+export function sendSteps(name, text) {
+
+    const clean = cleanSend(text);
     const enter = ['send-keys', '-t', name, 'Enter'];
     // tmux takes an argument's trailing ; as its command separator and drops it; \; there is a literal one
     const arg = clean.replace(/;$/, '\\;');

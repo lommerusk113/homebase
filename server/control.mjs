@@ -3,6 +3,7 @@ import { stat, readFile, writeFile } from 'node:fs/promises';
 import { sessions } from './sessions.mjs';
 import { liveSessions } from './entries.mjs';
 import { closedNote } from './helpers.mjs';
+import * as stream from './stream.mjs';
 import { versionWarning, settingsPath, backupSettings } from './setup.mjs';
 import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
 import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession } from './tmux.mjs';
@@ -90,6 +91,11 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
     const h = helpers.get(id);
     if (h?.closedAt) { // a closed helper is read-only: a send would resume it
         throw conflict(closedNote(h));
+    }
+    // a helper with no tmux of its own runs as a stream-json child (server/stream.mjs); one stepped into in tmux goes on below
+    if (h && stream.streamDriver() && !(await tm(['has-session', '-t', `=${tmuxName(id)}`]).then(() => true, () => false))) {
+        await stream.send(h, text, { typed, tm });
+        return tmuxName(id);
     }
     session ??= await resumable(id);
     const live = await reg();
@@ -293,6 +299,10 @@ export async function sendToNew(name, text, { tm = tmux, nap = sleep } = {}) {
 export async function interrupt(id, { tm = tmux, reg = liveSessions } = {}) {
 
     await resumable(id);
+    const h = helpers.get(id);
+    if (h && stream.streamDriver() && !(await tm(['has-session', '-t', `=${tmuxName(id)}`]).then(() => true, () => false))) {
+        return stream.interrupt(h);
+    }
     const name = targetOf(id, await reg());
 
     await withLock(name, async () => {

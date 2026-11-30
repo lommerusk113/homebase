@@ -1,4 +1,5 @@
 // Work helpers in their own tmux (server/helpers.mjs) and the CLI that drives them (bin/homebase.mjs), with fake tmux and git.
+process.env.HOMEBASE_HELPER_DRIVER = 'tmux'; // this test covers the tmux driver; tests/unit/stream.mjs covers the stream one
 import assert from 'node:assert/strict';
 import { mkdtempSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -275,7 +276,7 @@ console.log('ok helper wait');
         { id: uuid(2), project: 'alpha', status: 'idle', lastReply: 'Looked.\nTLDR: nothing wrong', prs: [] }
     ];
     nestHelpers(list, new Set(['cc-00000001']), now + 10);
-    assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001' }]);
+    assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001', driver: 'tmux' }]);
     assert.equal(list[2].helper.closed, 'Closed — ask the main chat to start a new helper');
     assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out closed helper has no row');
     assert.equal(list[0].agents[0].step, 'running npm test');

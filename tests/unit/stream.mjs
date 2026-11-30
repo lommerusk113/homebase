@@ -1,0 +1,287 @@
+// The stream driver for helpers (server/stream.mjs): the line parser, the state mapping, and a child that is a fake `claude`
+// speaking the protocol (tests/fixtures/fake-claude-stream.mjs). Never the real claude.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, _forget } from '../../server/stream.mjs';
+import { attachStream } from '../../server/sessions.mjs';
+import { helpers } from '../../server/tmux.mjs';
+import { startHelper, closeHelper, helperView } from '../../server/helpers.mjs';
+import { send as controlSend } from '../../server/control.mjs';
+
+const FAKE = fileURLToPath(new URL('../fixtures/fake-claude-stream.mjs', import.meta.url));
+const dir = mkdtempSync(join(tmpdir(), 'hb-stream-'));
+process.env.HOMEBASE_DIR = dir;
+const savedBin = process.env.HOMEBASE_CLAUDE_BIN;
+process.env.HOMEBASE_CLAUDE_BIN = FAKE; // lets launch() build its line; the spawn below never runs it through a shell
+const uuid = n => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`;
+const nap = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what) => {
+    for (let i = 0; i < 100; i++) {
+        if (fn()) {
+            return;
+        }
+        await nap(50);
+    }
+    assert.fail(`timed out waiting for ${what}`);
+};
+const noTmux = async () => { throw new Error('no such session'); };
+
+// the line parser: hook output and noise are dropped (they are kilobytes), a login shell's banner too; the rest comes through
+{
+    assert.equal(parseLine(JSON.stringify({ type: 'system', subtype: 'hook_started', output: 'x'.repeat(9000) })), null);
+    assert.equal(parseLine(JSON.stringify({ type: 'system', subtype: 'hook_response' })), null);
+    assert.equal(parseLine('{"type":"rate_limit_event"}'), null);
+    assert.equal(parseLine('Last login: Mon Nov 30'), null);
+    assert.equal(parseLine('{"type":"result"'), null, 'a cut line');
+    assert.equal(parseLine('null'), null);
+    assert.equal(parseLine('{"type":"result","subtype":"success"}').type, 'result');
+    assert.equal(parseLine('{"type":"system","subtype":"status","status":"compacting"}').status, 'compacting');
+    console.log('ok stream line parser');
+}
+
+// the state mapping: an open turn is working, a result idles it, a pending request asks, a compaction compacts
+{
+    const st = fresh();
+    const feed = ev => stateOf(reduce(st, ev));
+    assert.equal(stateOf(st), 'idle');
+    st.turns++; // a user line was sent
+    assert.equal(stateOf(st), 'working');
+    assert.equal(feed({ type: 'assistant' }), 'working');
+    const ask = { type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'touch x' }, tool_use_id: 't1' } };
+    assert.equal(feed(ask), 'asking');
+    assert.equal(feed({ type: 'control_cancel_request', request_id: 'r1' }), 'working', 'a withdrawn request no longer asks');
+    assert.equal(feed({ ...ask, request_id: 'r2' }), 'asking');
+    st.pending.delete('r2');
+    assert.equal(feed({ type: 'result' }), 'idle');
+
+    // a queued message ("later") is its own turn with its own result: idle only after the second
+    st.turns = 2;
+    assert.equal(feed({ type: 'result' }), 'working');
+    assert.equal(feed({ type: 'result' }), 'idle');
+    assert.equal(feed({ type: 'result' }), 'idle', 'a stray result never goes below zero');
+
+    // an interrupt ends the turn with a result; a request still pending then is gone with it
+    st.turns = 1;
+    feed({ ...ask, request_id: 'r3' });
+    assert.equal(feed({ type: 'result' }), 'idle');
+    assert.equal(st.pending.size, 0);
+
+    // /compact: compacting, then the boundary, then its result
+    st.turns = 1;
+    assert.equal(feed({ type: 'system', subtype: 'status', status: 'compacting' }), 'compacting');
+    assert.equal(feed({ type: 'system', subtype: 'status', status: null }), 'working');
+    feed({ type: 'system', subtype: 'status', status: 'compacting' });
+    assert.equal(feed({ type: 'system', subtype: 'compact_boundary' }), 'working');
+    assert.equal(feed({ type: 'result' }), 'idle');
+    console.log('ok stream state mapping');
+}
+
+// what the card shows: a permission is Yes / No with the command; an AskUserQuestion goes one question at a time
+{
+    const perm = questionOf({ tool: 'Bash', input: { command: 'git push origin main' } });
+    assert.deepEqual([perm.question, perm.options, perm.detail, perm.risky], ['Allow Bash?', ['Yes', 'No'], 'git push origin main', true]);
+    assert.equal(questionOf({ tool: 'Edit', input: { file_path: '/x/a.js' } }).risky, false);
+    const ask = { tool: 'AskUserQuestion', input: { questions: [{ question: 'Colour?', options: [{ label: 'Red', description: 'warm' }, { label: 'Blue' }] }, { question: 'Size?', options: [{ label: 'S' }] }] } };
+    assert.deepEqual([questionOf(ask).question, questionOf(ask).options, questionOf(ask).descriptions], ['Colour?', ['Red', 'Blue'], ['warm', '']]);
+    ask.answers = new Map([['Colour?', 'Red']]);
+    assert.equal(questionOf(ask).question, 'Size?');
+    ask.answers.set('Size?', 'S');
+    assert.equal(questionOf(ask), null);
+    assert.equal(questionOf(null), null);
+    console.log('ok stream card');
+}
+
+// the switch: a helper uses the stream driver unless the flag says tmux, it is closed, or a tmux of its own runs (stepped in)
+{
+    const h = { id: uuid(1) }, saved = process.env.HOMEBASE_HELPER_DRIVER;
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    assert.equal(isStream(h, new Set()), true);
+    assert.equal(isStream(h, new Set(['cc-00000001'])), false, 'stepped in');
+    assert.equal(isStream({ ...h, closedAt: 1 }, new Set()), false);
+    assert.equal(isStream(null, new Set()), false);
+    process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
+    assert.equal(isStream(h, new Set()), false, 'the fallback flag');
+    if (saved === undefined) {
+        delete process.env.HOMEBASE_HELPER_DRIVER;
+    } else {
+        process.env.HOMEBASE_HELPER_DRIVER = saved;
+    }
+    console.log('ok stream switch');
+}
+
+// a child that is a fake claude
+{
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    const log = join(dir, 'fake.log');
+    const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []);
+    const sent = () => lines().filter(l => l.type === 'user');
+    const opts = { spawn: (shell, args, o) => spawn(process.execPath, [FAKE, args.join(' ')], { ...o, cwd: dir, env: { ...process.env, FAKE_LOG: log } }), tm: noTmux };
+    const h = { id: uuid(7), model: 'sonnet', title: 'Add labels', cwd: dir, slug: 's' };
+    helpers.clear();
+    helpers.set(h.id, h);
+    const marker = join(dir, 'asking', `${h.id}.json`);
+    const sleepy = async cond => { await until(cond, 'the child'); };
+
+    // start: the brief is its first message, a first start names the session, the turn is open until its result
+    startChild(h, 'first brief', opts);
+    assert.equal(view(h.id).state, 'working');
+    await sleepy(() => view(h.id).state === 'idle');
+    assert.match(lines()[0].args[0], /--session-id 00000007-2222-4333-8444-555555555555/);
+    assert.match(lines()[0].args[0], /-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio/);
+    assert.deepEqual(sent().map(l => l.message.content), ['first brief']);
+
+    // a permission: asking with the marker the board reads, answered through control_response, then the turn goes on
+    await send(h, 'ask', opts);
+    await sleepy(() => view(h.id).state === 'asking');
+    assert.equal(view(h.id).question.detail, 'touch spike-file');
+    assert.match(JSON.parse(readFileSync(marker, 'utf8')).permission, /Bash/);
+    await assert.rejects(send(h, 'more', opts), /answer it in the chat first/, 'a button\'s canned text never declines a question');
+    assert.throws(() => answer(h, 1, 'Yes'), /question changed/, 'label must match the option');
+    answer(h, 0, 'Yes');
+    await sleepy(() => view(h.id).state === 'idle');
+    assert.equal(existsSync(marker), false, 'the marker goes with the answer');
+    assert.equal(lines().findLast(l => l.type === 'control_response').response.response.behavior, 'allow');
+    assert.deepEqual(lines().findLast(l => l.type === 'control_response').response.response.updatedInput, { command: 'touch spike-file' });
+
+    // No denies; typed text declines the question instead of answering it
+    await send(h, 'ask', opts);
+    await sleepy(() => view(h.id).state === 'asking');
+    answer(h, 1, 'No');
+    await sleepy(() => view(h.id).state === 'idle');
+    assert.equal(lines().findLast(l => l.type === 'control_response').response.response.behavior, 'deny');
+    await send(h, 'ask', opts);
+    await sleepy(() => view(h.id).state === 'asking');
+    await send(h, 'never mind, do this', { ...opts, typed: true });
+    await sleepy(() => view(h.id).state === 'idle');
+    assert.match(lines().findLast(l => l.type === 'control_response').response.response.message, /replied in the chat/);
+    await sleepy(() => sent().at(-1).message.content === 'never mind, do this');
+
+    // two questions: one answer per call, sent together after the last
+    await send(h, 'question', opts);
+    await sleepy(() => view(h.id).state === 'asking');
+    assert.equal(view(h.id).question.question, 'Which colour?');
+    answer(h, 1, 'Blue');
+    assert.equal(view(h.id).question.question, 'Which size?', 'still asking, the next one');
+    assert.equal(lines().filter(l => l.type === 'control_response').length, 3, 'nothing sent to the child yet');
+    answer(h, 0, 'S');
+    await sleepy(() => view(h.id).state === 'idle');
+    assert.deepEqual(lines().findLast(l => l.type === 'control_response').response.response.updatedInput.answers, { 'Which colour?': 'Blue', 'Which size?': 'S' });
+
+    // a message mid-turn is its own queued turn (priority later), a first one is not
+    await send(h, 'sleep', opts);
+    await sleepy(() => sent().at(-1).message.content === 'sleep');
+    assert.equal(sent().at(-1).priority, undefined);
+    await send(h, 'second thing', opts);
+    await sleepy(() => sent().at(-1).message.content === 'second thing');
+    assert.equal(sent().at(-1).priority, 'later');
+    assert.equal(view(h.id).state, 'working');
+    await interrupt(h);
+    await sleepy(() => view(h.id).state === 'idle'); // the interrupted turn's result, then the queued turn's
+    assert.equal(lines().filter(l => l.type === 'control_request' && l.request.subtype === 'interrupt').length, 1);
+
+    // /compact: compacting, then the boundary; other slash commands need the terminal
+    await send(h, '/compact keep it short', opts);
+    await sleepy(() => view(h.id).state === 'compacting');
+    const overlay = [{ id: h.id, status: 'idle' }, { id: uuid(8), status: 'idle' }];
+    attachStream(overlay);
+    assert.deepEqual(overlay.map(s => [s.status, s.compacting]), [['working', true], ['idle', undefined]], 'the board shows it working; a chat without a child is left alone');
+    await sleepy(() => view(h.id).state === 'idle');
+    const after = [{ id: h.id, status: 'working' }, { id: uuid(8), status: 'working' }]; // the transcript still reads an open turn
+    attachStream(after);
+    assert.deepEqual(after.map(s => [s.status, s.compacting]), [['waiting', false], ['working', undefined]], 'result: no longer working, whatever the transcript says');
+    await assert.rejects(send(h, '/model opus', opts), /needs the terminal/);
+    await assert.rejects(send(h, '/clear', opts), /needs the terminal/);
+
+    // step in while a turn runs: refused; idle: the child is stopped first, then tmux resumes it
+    await send(h, 'sleep', opts);
+    await sleepy(() => view(h.id).state === 'working');
+    await assert.rejects(stepIn(h, opts), /working/);
+    await interrupt(h);
+    await sleepy(() => view(h.id).state === 'idle');
+    const calls = [];
+    const name = await stepIn(h, { tm: async a => { calls.push(a); if (a[0] === 'has-session') { throw new Error('none'); } } });
+    assert.equal(name, 'cc-00000007');
+    assert.equal(view(h.id), null, 'no stream child while tmux runs');
+    assert.deepEqual(calls.at(-1).slice(0, 4), ['new-session', '-d', '-s', 'cc-00000007']);
+    assert.ok(calls.at(-1).at(-1).includes(`--resume ${h.id}`) && !calls.at(-1).at(-1).includes('--input-format'), 'the normal interactive resume');
+
+    // while that tmux runs a send is refused here (the caller types into tmux: control.mjs); stepping in again is a no-op
+    const live = async () => {};
+    await assert.rejects(send(h, 'hello', { ...opts, tm: live }), /stepped into in tmux/);
+    assert.equal(await stepIn(h, { tm: live }), 'cc-00000007');
+    assert.equal(view(h.id), null);
+
+    // after the tmux is gone (or a restart: no child) the next send resumes the session
+    const before = lines().length;
+    await send(h, 'back again', opts);
+    await sleepy(() => view(h.id)?.state === 'idle' && lines().length > before);
+    const resumed = lines().slice(before).find(l => l.args).args[0];
+    assert.match(resumed, /--resume 00000007-2222-4333-8444-555555555555/);
+    assert.ok(!resumed.includes('--session-id'));
+    await sleepy(() => sent().at(-1).message.content === 'back again');
+
+    // stop ends the child (stdin closed); nothing left to interrupt
+    assert.equal(await stop(h.id), true);
+    assert.equal(view(h.id), null);
+    assert.equal(await stop(h.id), false);
+    await assert.rejects(interrupt(h), /not running/);
+    _forget();
+    if (savedBin === undefined) {
+        delete process.env.HOMEBASE_CLAUDE_BIN;
+    } else {
+        process.env.HOMEBASE_CLAUDE_BIN = savedBin;
+    }
+    rmSync(dir, { recursive: true, force: true });
+    console.log('ok stream child');
+}
+
+// helpers on the stream driver: no tmux is started, the child gets the brief, a failed start takes the worktree back, a stream
+// helper is alive without a tmux, closing stops its child, and control.mjs send() sends to the child (never to a tmux) unless a tmux runs
+{
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    helpers.clear();
+    const tmuxCalls = [], gitCalls = [], begun = [], stopped = [];
+    const opts = {
+        tm: async a => { tmuxCalls.push(a); }, git: async a => { gitCalls.push(a); return { stdout: a.includes('--git-common-dir') ? '/x/alpha/.git\n' : 'abc123\n' }; },
+        now: 1000, newId: () => uuid(21), hex: () => 'beef', stream: true, begin: (h, text) => begun.push([h.id, text]), stop: async id => { stopped.push(id); }
+    };
+    const parent = { id: uuid(90), cwd: '/x/alpha', project: 'alpha', tmux: 'cc-00000090' };
+    const d = mkdtempSync(join(tmpdir(), 'hb-stream-h-'));
+    const h = await startHelper(d, parent, { brief: 'Do it', title: 'Add labels' }, opts);
+    assert.deepEqual(begun, [[uuid(21), 'Do it']]);
+    assert.equal(tmuxCalls.length, 0, 'no tmux for a stream helper');
+
+    // alive with no tmux; a plain exited helper (tmux driver) is not
+    const view1 = helperView(h, [], new Set(), 1000 + 60_000);
+    assert.equal(view1.status, 'starting', 'no transcript yet');
+    const idle = helperView(h, [{ id: h.id, status: 'idle' }], new Set(), 1000 + 60_000);
+    assert.deepEqual([idle.status, idle.done], ['idle', true]);
+    process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
+    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], new Set(), 1000 + 60_000).status, 'exited', 'the fallback flag: no tmux means exited');
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], new Set(['cc-00000021']), 1000 + 60_000).status, 'idle', 'stepped in: tmux is up');
+
+    // control.send: a refused slash command comes from the stream driver, not tmux
+    await assert.rejects(controlSend(h.id, '/model opus', { id: h.id, cwd: d }, { tm: noTmux, reg: async () => null }), /needs the terminal/);
+    // and while a tmux of its own runs (stepped in), send() types into it as for any chat
+    const typed = [];
+    await controlSend(h.id, 'hello', { id: h.id, cwd: d, updated: 0 }, {
+        tm: async a => { typed.push(a[0]); return { stdout: '' }; }, reg: async () => new Map([[h.id, 'cc-00000015']]), nap: async () => {}
+    }).catch(() => {}); // the pane checks that follow need real captures; it only matters that it went the tmux way
+    assert.ok(typed.includes('has-session') && !begun.some(b => b[1] === 'hello'));
+
+    await closeHelper(d, h.id, {}, { tm: async () => {}, git: async () => ({ stdout: '' }), stop: async id => { stopped.push(id); }, now: 2000 });
+    assert.deepEqual(stopped, [uuid(21)], 'closing stops the child');
+
+    // a start that fails (no claude) gives the fresh worktree back
+    helpers.clear();
+    gitCalls.length = 0;
+    await assert.rejects(startHelper(d, parent, { brief: 'x', title: 'T' }, { ...opts, begin: () => { throw new Error('spawn failed'); } }), /spawn failed/);
+    assert.ok(gitCalls.some(a => a.includes('worktree') && a.includes('remove')) && !helpers.size);
+    rmSync(d, { recursive: true, force: true });
+    console.log('ok stream helpers');
+}

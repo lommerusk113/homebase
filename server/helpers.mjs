@@ -12,6 +12,7 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
+import { streamDriver, isStream, startChild, closeChild } from './stream.mjs';
 
 const run = promisify(execFile);
 const gitRun = (args) => run('git', args, { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -95,7 +96,7 @@ async function mainCheckout(git, cwd) {
 
 // Starts a helper for parent session { id, cwd, project } with `brief` as its first message. Over the limits: 429 with the running list.
 export async function startHelper(dir, parent, { brief, title, model = 'sonnet', base = null, branch = null, worktree = true, meta = {} },
-                                  { tm = tmux, git = gitRun, now = Date.now(), newId = randomUUID, trust = trustNewProject, hex = () => randomBytes(2).toString('hex') } = {}) {
+                                  { tm = tmux, git = gitRun, now = Date.now(), newId = randomUUID, trust = trustNewProject, hex = () => randomBytes(2).toString('hex'), stream = streamDriver(), begin = startChild } = {}) {
 
     const text = String(brief ?? '').trim();
     if (!text || text.length > MAX_SEND) {
@@ -130,20 +131,24 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
         }
 
         const name = tmuxName(id);
-        // --session-id names the chat up front (cc-<id8> is known before its transcript exists); -n is the row title; the brief is the first message
+        const h = { ...meta, id, parent: parent.id, parentTmux: parent.tmux, project: parent.project ?? null, top, cwd, branch: br, base: from, slug: s, title, model, at: now, closedAt: null };
         try {
-            await tm(['new-session', '-d', '-s', name, '-c', cwd, loginShell(), '-lic',
-                claudeLine(` --model ${quoted(model)} -n ${quoted(title)} --session-id ${id} -- ${quoted(text)}`, rulesFile(), { helper: true })]);
+            if (stream) { // its own `claude -p` stream-json child (server/stream.mjs), the brief its first message
+                begin(h, text);
+            } else {
+                // --session-id names the chat up front (cc-<id8> is known before its transcript exists); -n is the row title; the brief is the first message
+                await tm(['new-session', '-d', '-s', name, '-c', cwd, loginShell(), '-lic',
+                    claudeLine(` --model ${quoted(model)} -n ${quoted(title)} --session-id ${id} -- ${quoted(text)}`, rulesFile(), { helper: true })]);
+            }
         } catch (e) {
             if (worktree) { // the fresh, empty worktree and branch go again
                 await git(['-C', top, 'worktree', 'remove', cwd]).then(() => git(['-C', top, 'branch', '-d', br])).catch(() => {});
             }
             throw e;
         }
-        const h = { ...meta, id, parent: parent.id, parentTmux: parent.tmux, project: parent.project ?? null, top, cwd, branch: br, base: from, slug: s, title, model, at: now, closedAt: null };
         helpers.set(id, h);
         await save(dir);
-        if (worktree) {
+        if (worktree && !stream) {
             trust(name, cwd).catch(() => {}); // the new worktree's trust dialog; never throws, anything else shows in the chat
         }
 
@@ -151,12 +156,13 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
     });
 }
 
-// Closes a helper: its tmux (=cc-<id8>, only a registered helper's), its worktree without --force (changes keep it), and its
+// Closes a helper: its stream child, its tmux (=cc-<id8>, only a registered helper's), its worktree without --force (changes keep it), and its
 // branch only when merged (git branch -d). The transcript and the registry entry stay.
-export async function closeHelper(dir, ref, { keepWorktree = false, reason = null } = {}, { tm = tmux, git = gitRun, now = Date.now() } = {}) {
+export async function closeHelper(dir, ref, { keepWorktree = false, reason = null } = {}, { tm = tmux, git = gitRun, now = Date.now(), stop = closeChild } = {}) {
 
     const h = findHelper(ref);
     const out = { id: h.id, worktree: null, branch: null };
+    await stop(h.id).catch(() => {}); // its stream child, if it has one
     await tm(['kill-session', '-t', `=${tmuxName(h.id)}`]).catch(() => {}); // already gone: claude exited
 
     if (h.branch && !keepWorktree) {
@@ -187,12 +193,12 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
 
 // What `homebase helper read/list/wait` show: the entry plus its chat's state. live: the names of running tmux sessions.
 // done: its turn ended (or it closed or exited) and it neither asks nor waits on the user, so a `wait` on it returns.
-// A tmux missing within START_MS of the start is the 2 s live-tmux cache not having it yet: starting, not exited.
+// A stream helper has no tmux and is alive until closed (a missing child is resumed by the next send). A tmux missing within START_MS of the start is the 2 s live-tmux cache not having it yet: starting, not exited.
 export const START_MS = 15_000;
 export function helperView(h, list, live, now = Date.now()) {
 
     const s = list.find(x => x.id === h.id);
-    const status = h.closedAt ? 'closed' : !live.has(tmuxName(h.id)) ? (now - h.at < START_MS ? 'starting' : 'exited') : !s ? 'starting'
+    const status = h.closedAt ? 'closed' : !live.has(tmuxName(h.id)) && !isStream(h, live) ? (now - h.at < START_MS ? 'starting' : 'exited') : !s ? 'starting'
         : s.asking ? 'asking' : s.needsYou ? 'needs you' : s.status;
 
     return {
@@ -262,7 +268,7 @@ export function nestHelpers(list, live, now = Date.now(), registry = helpers) {
         const s = list.find(x => x.id === h.id), parent = chatIn(list, parentTmux(h));
         if (s) {
             s.parentId = parent?.id ?? h.parent;
-            s.helper = { closed: h.closedAt ? closedNote(h) : null, tmux: tmuxName(h.id) };
+            s.helper = { closed: h.closedAt ? closedNote(h) : null, tmux: tmuxName(h.id), driver: isStream(h, live) ? 'stream' : 'tmux' };
         }
         if (!parent || (!s && h.closedAt)) {
             continue;

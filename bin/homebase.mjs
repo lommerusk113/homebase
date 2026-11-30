@@ -13,6 +13,7 @@ const USAGE = `usage: homebase helper <command>
   read <id> [--full]
   list [--all]
   stop <id> [--keep-worktree]
+  tmux <id>                     (step in: stops its stream child, resumes it in tmux; prints the attach command)
   send <id>... | --all          (message on stdin)
   wait <id>...                  (returns when one ends a turn or closes, with its read output)
 homebase manual off            (leave manual mode: the chat carries on with its task)
@@ -170,7 +171,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
             fail(USAGE, 2);
         }
         const h = await api(`/api/helpers/start?${q({ parent: needParent(), title: flags.title, model: flags.model, base: flags.base, branch: flags.branch, 'no-worktree': flags['no-worktree'] })}`, { method: 'POST', body: await readStdin(), env });
-        console.log(`started ${h.id.slice(0, 8)} (${h.title})${h.branch ? ` on ${h.branch} in ${h.cwd}` : ` in ${h.cwd}`}; tmux attach -t cc-${h.id.slice(0, 8)}`);
+        console.log(`started ${h.id.slice(0, 8)} (${h.title})${h.branch ? ` on ${h.branch} in ${h.cwd}` : ` in ${h.cwd}`}; step in: homebase helper tmux ${h.id.slice(0, 8)}`);
         if (flags.wait) {
             await wait([h.id], env);
         }
@@ -209,6 +210,11 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     if (cmd === 'list') {
         const list = await api(`/api/helpers?${q(flags.all ? { all: true } : { parent: needParent() })}`, { env });
         console.log(list.length ? list.map(h => listOut(h)).join('\n') : 'no helpers');
+        return;
+    }
+    if (cmd === 'tmux') {
+        const out = await api(`/api/helpers/tmux?${q({ id: words[0] })}`, { method: 'POST', env });
+        console.log(`tmux attach -t ${out.tmux}`);
         return;
     }
     if (cmd === 'stop') {

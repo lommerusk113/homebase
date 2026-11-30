@@ -1,4 +1,5 @@
 // MR buttons that start a fresh helper (server/actions.mjs): the brief, the owning chat, one helper per MR and action. Fake tmux and git only.
+process.env.HOMEBASE_HELPER_DRIVER = 'tmux'; // this test covers the tmux driver; tests/unit/stream.mjs covers the stream one
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';

@@ -16,6 +16,7 @@ import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
 import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
 import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
+import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn } from './server/stream.mjs';
 import { startIssue, startReview } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
 import { startupDialog, answerStartup, paneQuestion, answerQuestion, cancelQuestion, confirmModelSwitch } from './server/startup.mjs';
@@ -264,6 +265,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     const h = await startHelper(DATA_DIR, parent, { brief: await readBody(req, MAX_SEND), title: q.get('title'), model: q.get('model') ?? undefined, base: q.get('base'), branch: q.get('branch'), worktree: !q.has('no-worktree') });
                     polledSessions.stale();
                     return json(h);
+                }
+                // step in: the helper's stream child is stopped and its session resumed in tmux cc-<id8> (server/stream.mjs stepIn)
+                if (isPost('/api/helpers/tmux')) {
+                    if (remote) {
+                        return deny(403, 'step in from the Mac');
+                    }
+                    const h = findHelper(q.get('id'));
+                    if (h.closedAt) {
+                        return deny(409, 'closed: start a new helper');
+                    }
+                    const name = await stepIn(h);
+                    polledSessions.stale();
+                    return json({ tmux: name });
                 }
                 if (isPost('/api/helpers/stop')) {
                     const out = await closeHelper(DATA_DIR, q.get('id'), { keepWorktree: q.has('keep-worktree') });
@@ -599,8 +613,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 await withLock(t, () => answerStartup(t, Number(url.searchParams.get('option')), url.searchParams.get('label')));
                 return res.end('ok');
             }
+            // a stream helper's question is its child's pending request (server/stream.mjs), not a pane
+            const streamer = url.pathname === '/api/question' ? streamByTmux(url.searchParams.get('tmux')) : null;
             if (url.pathname === '/api/question' && req.method === 'GET') {
-                return json({ question: await paneQuestion(url.searchParams.get('tmux')) });
+                return json({ question: streamer ? streamView(streamer.id).question : await paneQuestion(url.searchParams.get('tmux')) });
+            }
+            if (streamer && isPost('/api/question')) {
+                streamAnswer(streamer, Number(url.searchParams.get('option')), url.searchParams.get('label'), { dismiss: url.searchParams.has('dismiss') });
+                polledSessions.stale();
+                return res.end('ok');
             }
             if (isPost('/api/question') && url.searchParams.has('dismiss')) {
                 const t = url.searchParams.get('tmux');

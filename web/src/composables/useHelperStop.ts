@@ -8,7 +8,7 @@ export function useHelperStop() {
 
     const canStop = (x: WorkItem) => !!x.helperSession && !x.helperClosed;
     /** where the user can watch it outside Homebase */
-    const attachHint = (x: WorkItem) => `Stop this helper · tmux attach -t cc-${x.helperSession!.slice(0, 8)}`;
+    const attachHint = (x: WorkItem) => `Stop this helper · ${x.helperDriver === 'stream' ? 'homebase helper tmux ' : 'tmux attach -t cc-'}${x.helperSession!.slice(0, 8)}`;
 
     async function stop(x: WorkItem) {
 

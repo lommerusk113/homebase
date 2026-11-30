@@ -565,6 +565,7 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
             agentDescription: agent?.description ?? null,
             helperSession: agent?.helperSession ?? null, // a helper in its own chat (server/helpers.mjs): Step in opens that chat
             helperClosed: !!agent?.helperClosed,
+            helperDriver: agent?.helperDriver ?? null, // 'stream' (no tmux: step in with homebase helper tmux) or 'tmux'
             updated: itemUpdated(agent, it.linkedAt, prState),
             since: it.pr ? prState?.createdAt ?? null : Math.min(...agents.map(a => a.started ?? a.updated)), // its fixed order in its group: an MR's creation on the forge (else sessions.mjs's first seen), a helper's start
             branch: [prState?.branch, agent?.branch].find(b => b && b !== 'HEAD') ?? null, // transcript gitBranch is unreliable inside worktrees; HEAD is a detached checkout

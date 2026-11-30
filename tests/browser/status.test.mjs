@@ -70,6 +70,13 @@ export default {
         assert.equal(await page.ev(`document.querySelector('#feed .replies')`), null, 'no quick replies while working');
     },
 
+    'a stream helper\'s question card points to homebase helper tmux, not tmux attach': async ({ page, open, IDS }) => {
+        await open({ tracked: '["beta"]', project: 'beta', chat: IDS.asker });
+        await page.waitFor(`document.getElementById('ask-cmd').textContent.startsWith('tmux attach')`, { what: 'the tmux hint' });
+        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const list = await r.json(); for (const s of list) { if (s.id === ${JSON.stringify(IDS.asker)}) { s.helper = { closed: null, tmux: 'cc-' + s.id.slice(0, 8), driver: 'stream' }; } } return new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json' } }); }; })()`);
+        await page.waitFor(`document.getElementById('ask-cmd').textContent === 'homebase helper tmux ${IDS.asker.slice(0, 8)}'`, { what: 'the helper command' });
+    },
+
     'status bar: asking, with the question and its options': async ({ page, open, IDS }) => {
         await open({ tracked: '["beta"]', project: 'beta', chat: IDS.asker }); // only beta: the title counts every tracked project
         await page.waitFor(`${status} === 'c-status asking | Claude is asking — see the question above'`, { what: 'asking' });

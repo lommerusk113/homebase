@@ -8,18 +8,25 @@ const row = `document.querySelector('#masters tr[data-key="${KEY}"]')`;
 const back = `document.getElementById('c-back')`;
 
 // every /api/sessions answer from now on: `other` is the master's helper, with a row nested under the master
-const asHelper = (IDS, closed) => `(() => { const f = window.fetch; window.fetch = async (u, o) => {
+const asHelper = (IDS, closed, driver = 'tmux') => `(() => { const f = window.fetch; window.fetch = async (u, o) => {
     const r = await f(u, o);
     if (!String(u).startsWith('/api/sessions')) return r;
     const j = await r.json(), m = j.find(s => s.id === '${IDS.master}'), h = j.find(s => s.id === '${IDS.other}');
-    Object.assign(h, { parentId: m.id, helper: { closed: ${JSON.stringify(closed)}, tmux: 'cc-aaaaaaaa' } });
+    Object.assign(h, { parentId: m.id, helper: { closed: ${JSON.stringify(closed)}, tmux: 'cc-aaaaaaaa', driver: '${driver}' } });
     const base = m.items.find(i => i.agentId === 'agent-run');
     m.items.push({ ...base, key: '${KEY}', pr: null, prState: null, title: 'Tidy the cache', agentId: h.id, agentDescription: 'Tidy the cache',
-        agentStatus: ${closed ? "'done'" : "'running'"}, helperSession: h.id, helperClosed: ${!!closed}, action: null, gate: null });
+        agentStatus: ${closed ? "'done'" : "'running'"}, helperSession: h.id, helperClosed: ${!!closed}, helperDriver: '${driver}', action: null, gate: null });
     return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } });
 }; })()`;
 
 export default {
+    'a stream helper has no tmux to attach to: Stop points to homebase helper tmux': async ({ page, open, IDS }) => {
+        await open();
+        await page.ev(asHelper(IDS, null, 'stream'));
+        await page.waitFor(`${row}?.querySelector('wa-button.stop-btn')`, { what: "the helper's row with Stop" });
+        assert.equal(await page.ev(`${row}.querySelector('wa-button.stop-btn').title`), 'Stop this helper · homebase helper tmux aaaaaaaa');
+    },
+
     'a helper in its own chat nests under its parent, steps in with Back to the parent, and stops after a confirm while working': async ({ page, open, IDS }) => {
         await open();
         await page.ev(asHelper(IDS, null));

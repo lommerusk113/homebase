@@ -88,7 +88,7 @@ interface Session {
     /** a work helper in its own chat (server/helpers.mjs): the chat that started it; absent otherwise */
     parentId?: string;
     /** that helper: closed is the composer's note once it is closed (read-only), else null; tmux is its cc-<id8> */
-    helper?: { closed: string | null; tmux: string };
+    helper?: { closed: string | null; tmux: string; driver?: 'stream' | 'tmux' };
     /** watched instruction files changed since this chat's Claude started; absent when none */
     rulesStale?: string[];
     /** newest mtime among them, ms; a dismissed notice stays hidden until this grows */
@@ -193,6 +193,8 @@ interface WorkItem {
     /** the chat waiting on you about this MR (its question's lead MR is it): the row is in Needs you and stands for that chat's question */
     askedBy?: string | null;
     helperClosed?: boolean;
+    /** how the helper runs: 'stream' has no tmux to attach to (homebase helper tmux <id> steps in) */
+    helperDriver?: 'stream' | 'tmux' | null;
     /** when a running agent started its current step (`next` names it); null otherwise */
     stepAt: number | null;
     updated: number;

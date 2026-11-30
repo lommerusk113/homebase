@@ -38,6 +38,6 @@ watch(card, c => {
             <wa-button size="s" appearance="plain" id="ask-dismiss" title="Sends Esc: Claude moves on without an answer" @click="dismiss">Decline question</wa-button>
             <wa-button size="s" appearance="plain" id="ask-term-toggle" :aria-expanded="String(terminal)" aria-controls="ask-term" :hidden="!card?.answer" @click="terminal = !terminal">Answer in a terminal</wa-button>
         </div>
-        <div class="c-term" id="ask-term" :hidden="!!card?.answer && !terminal">In a terminal, run <TerminalCommand id="ask-cmd" :tmux="card?.tmux" /></div>
+        <div class="c-term" id="ask-term" :hidden="!!card?.answer && !terminal">In a terminal, run <TerminalCommand id="ask-cmd" :tmux="card?.tmux" :stream="card?.stream" /></div>
     </div>
 </template>

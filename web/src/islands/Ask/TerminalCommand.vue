@@ -3,8 +3,9 @@
 import { computed, ref } from 'vue';
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ tmux?: string }>();
-const command = computed(() => `tmux attach -t ${props.tmux ?? ''}`);
+const props = defineProps<{ tmux?: string; stream?: boolean }>();
+// a stream helper has no tmux until it is stepped into: `homebase helper tmux` does that and prints the attach command
+const command = computed(() => (props.stream ? `homebase helper tmux ${(props.tmux ?? '').replace(/^cc-/, '')}` : `tmux attach -t ${props.tmux ?? ''}`));
 const copied = ref(false);
 
 async function copy() {

@@ -278,7 +278,7 @@ export function nestHelpers(list, live, now = Date.now(), registry = helpers) {
         const { tldr, text: body } = splitTldr(s?.lastReply ?? '');
         const waits = v.status === 'asking' || v.status === 'needs you';
         (parent.agents ??= []).push({
-            id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, description: h.title,
+            id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: isStream(h, live) ? 'stream' : 'tmux', description: h.title,
             status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (failed.kind === 'rate-limit' ? 'rate-limit' : 'api-error') : null,
             outcome: running || failed ? null : (tldr || body).split('\n').find(l => l.trim())?.slice(0, 120) ?? null,
             stage: running ? 1 : 4, step: waits ? `Needs you: ${s?.question ?? s?.needsText ?? 'see its chat'}` : s?.step ?? null, stepAt: s?.stepAt ?? null,

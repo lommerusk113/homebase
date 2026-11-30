@@ -13,6 +13,8 @@ export interface CardOption { label: string; desc?: string; quiet?: boolean }
 /** A question card: its options, and `answer` to pick one (null: read-only rows, answered in the terminal). */
 export interface Card {
     tmux: string;
+    /** a helper without a tmux: the terminal command is `homebase helper tmux <id8>` */
+    stream?: boolean;
     question: string;
     options: CardOption[];
     answer: ((n: number) => Promise<void>) | null;
@@ -91,7 +93,7 @@ async function check(s: Session, data: Transcript) {
         return hide();
     }
     setFormatWarn('pane', !pane && data.asking !== answeredAsk); // the transcript asks but the screen shows no question we can parse
-    const key = JSON.stringify([tmux, data.questions, data.asking, pane && [pane.question, pane.detail, pane.options, pane.descriptions]]); // not the moving ❯
+    const key = JSON.stringify([tmux, s.helper?.driver, data.questions, data.asking, pane && [pane.question, pane.detail, pane.options, pane.descriptions]]); // not the moving ❯
     if (key === drawn) {
         return;
     }
@@ -112,7 +114,7 @@ async function check(s: Session, data: Transcript) {
         // click, typed as a message naming the question (the server declines the dialog first); several stay read-only
         const one = questions.length === 1 && questions[0].options.length ? questions[0] : null;
         card.value = {
-            tmux, helper: data.helperAsking,
+            tmux, stream: s.helper?.driver === 'stream', helper: data.helperAsking,
             question: questions.map(q => q.question).join(' · '),
             options: questions.flatMap(q => q.options.map((label, i) => ({ label, desc: q.descriptions?.[i] }))),
             answer: one && (async n => {
@@ -134,7 +136,7 @@ async function check(s: Session, data: Transcript) {
         options.push({ i: -1, label: 'Chat about this', desc: '', quiet: true }); // no such entry on the pane: Esc declines instead
     }
     card.value = {
-        tmux, options, question: known?.question ?? pane.question, detail: pane.detail, risky: pane.risky, helper: data.helperAsking,
+        tmux, stream: s.helper?.driver === 'stream', options, question: known?.question ?? pane.question, detail: pane.detail, risky: pane.risky, helper: data.helperAsking,
         async answer(n) {
             const o = options[n];
             try {

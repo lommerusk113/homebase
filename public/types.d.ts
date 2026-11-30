@@ -21,6 +21,9 @@ interface OutboxItem extends ChatItem {
     /** a button's message (row action, Load rules), not typed by the user */
     canned?: boolean;
     okAt?: number;
+    /** the server holds it while Claude compacts (control.mjs holdSend) and types it after; heldSent: it was, and may be joined with another message */
+    held?: boolean;
+    heldSent?: boolean;
     /** the server refused it (409): its error says why, and there is no Retry */
     refused?: boolean;
     /** sent, but the transcript still doesn't show it OUTBOX_TTL_MS later */

@@ -14,7 +14,10 @@ export function landedIn(items: ChatItem[], o: OutboxItem): boolean {
 
     const sameSend = (text?: string, at?: string) => [o.text, o.note && `${o.text}\n\n${o.note}`].some(t => t && norm(text) === norm(t)) && !tooEarly(at, o);
 
-    return items.some(i => (i.role === 'user' && sameSend(i.text, i.at))
+    // a message held during a compaction may have been joined with another one: the transcript's text then holds it
+    const joined = (text?: string, at?: string) => !!o.heldSent && norm(text).includes(norm(o.text)) && !tooEarly(at, o);
+
+    return items.some(i => (i.role === 'user' && (sameSend(i.text, i.at) || joined(i.text, i.at)))
         || (i.role === 'command' && sameSend(i.cmd, i.at)) // a slash command whose output the transcript now holds
         || (i.role === 'compact' && /^\/compact\b/.test(o.text) && !tooEarly(i.at, o)) // a /compact is its divider
         || (!!i.answer && sameSend(i.answer.text, i.answer.at)));
@@ -24,7 +27,17 @@ export function landedIn(items: ChatItem[], o: OutboxItem): boolean {
  * Drops a chat's optimistic bubbles the transcript now has (it is the source of truth), and marks as not confirmed
  * (Retry / Dismiss) those nothing matched OUTBOX_TTL_MS after their send succeeded, rather than letting them vanish.
  */
-export function pruneOutbox(sid: string, items: ChatItem[]): void {
+export function pruneOutbox(sid: string, items: ChatItem[], held?: Transcript['held']): void {
+
+    // the server held it for a compaction: it typed it (no longer held: the TTL starts) or gave up with its error
+    for (const o of state.outbox.filter(x => x.sid === sid && x.held && !(held && !held.error))) {
+        o.held = false;
+        if (held?.error) {
+            Object.assign(o, { sending: false, error: held.error, refused: true });
+        } else {
+            o.okAt = Date.now();
+        }
+    }
 
     state.outbox = state.outbox.filter(o => o.sid !== sid || o.error || !landedIn(items, o));
     // a slash command with no output in the transcript never shows there: once sent it stays, with its result; so does an
@@ -61,7 +74,7 @@ export function useOutbox() {
     };
     /** "Not sent", "Not confirmed", "sending…" or "queued", else null. */
     const noteOf = (i: ChatItem): string | null => (i.error ? `Not sent${(i as OutboxItem).refused ? `: ${i.error}` : ''}`
-        : lostOf(i) ? 'Not confirmed — Claude may not have received this' : i.sending ? 'sending…' : i.pending ? 'queued' : null);
+        : lostOf(i) ? 'Not confirmed — Claude may not have received this' : i.sending ? ((i as OutboxItem).held ? 'Sends when compacting finishes' : 'sending…') : i.pending ? 'queued' : null);
 
     const drop = (lost: OutboxItem) => { state.outbox = state.outbox.filter(o => o !== lost); };
     const retry = async (lost: OutboxItem, e: Event) => {

@@ -6,7 +6,7 @@ const props = defineProps<{ answer: Answer }>();
 const yes = computed(() => !/^(no|nope)\b/i.test(props.answer.text));
 const note = computed(() => {
     const a = props.answer;
-    return a.error ? `Not sent: ${a.error}` : a.unconfirmed ? 'not confirmed — Claude may not have received this' : a.sending ? 'sending…' : a.queued ? 'queued' : null;
+    return a.error ? `Not sent: ${a.error}` : a.unconfirmed ? 'not confirmed — Claude may not have received this' : a.sending ? (a.held ? 'Sends when compacting finishes' : 'sending…') : a.queued ? 'queued' : null;
 });
 </script>
 

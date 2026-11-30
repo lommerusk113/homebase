@@ -19,7 +19,7 @@ import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
 import { startIssue, startReview } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
 import { startupDialog, answerStartup, paneQuestion, answerQuestion, cancelQuestion, confirmModelSwitch } from './server/startup.mjs';
-import { send, runningTwice, keepModelSetting, sendToNew, interrupt, clearChat, compactChat, restartChat, settleCommand } from './server/control.mjs';
+import { send, holdSend, heldOf, runningTwice, keepModelSetting, sendToNew, interrupt, clearChat, compactChat, restartChat, settleCommand } from './server/control.mjs';
 import { localHosts, allowedHost, allowedOrigin, tokenOk, ownerOnly, errorReply } from './server/security.mjs';
 import { remoteFrom, setupPairing, isRemote, remoteHosts, loginOk, isPairedRequest, pair, deviceOf, cookieOf, deviceCookie, pairPage, newCode, pairedDevices, revoke } from './server/pairing.mjs';
 import { readConfigFile, repoPaths } from './server/account.mjs';
@@ -530,22 +530,35 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     let result = null, said = 'ok';
                     const chatId = url.searchParams.get('id');
                     // the user typed into a chat that runs on its own: it goes manual, and this message carries the rule once
-                    const typed = !url.searchParams.has('canned');
+                    const typed = !url.searchParams.has('canned'); // a button's message never declines an open question
                     const toManual = typed && !slash && switchesToManual((await polledSessions()).find(x => x.id === chatId), helpers.has(chatId));
-                    await send(chatId, toManual ? `${MANUAL_SWITCH}\n\n${body}` : body, null, {
-                        answered: () => { said = 'answered'; }, // typed into the open question's text box
-                        typed, // a button's message never declines an open question
-                        after: pick || slash ? async name => {
-                            if (pick) {
-                                await confirmModelSwitch(name).catch(() => false);
-                                await restore?.();
-                            }
-                            result = await settleCommand(name, body.trim()).catch(() => null);
-                        } : null
-                    });
+                    const text = toManual ? `${MANUAL_SWITCH}\n\n${body}` : body;
+                    let held = false;
+                    try {
+                        await send(chatId, text, null, {
+                            answered: () => { said = 'answered'; }, // typed into the open question's text box
+                            typed,
+                            after: pick || slash ? async name => {
+                                if (pick) {
+                                    await confirmModelSwitch(name).catch(() => false);
+                                    await restore?.();
+                                }
+                                result = await settleCommand(name, body.trim()).catch(() => null);
+                            } : null
+                        });
+                    } catch (e) {
+                        if (!e.compacting || slash) {
+                            throw e;
+                        }
+                        holdSend(chatId, text, { typed }); // answered now; typed once the compaction ends
+                        held = true;
+                    }
                     if (toManual) {
                         markManual(chatId);
                         polledSessions.stale();
+                    }
+                    if (held) {
+                        return res.end('held');
                     }
                     const warning = await runningTwice(url.searchParams.get('id'));
                     if (result) {
@@ -705,7 +718,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 return json(await agentFeed(await polledSessions(), q.get('session'), q.get('agent'), q.get('max')));
             }
             if (url.pathname === '/api/transcript') {
-                return json(await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max')));
+                return json({ ...await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max')), held: heldOf(url.searchParams.get('id')) });
             }
             res.statusCode = 404;
             res.end('not found');

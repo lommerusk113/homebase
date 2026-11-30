@@ -224,7 +224,7 @@ interface WorkItem {
 
 // ---- /api/transcript ----
 
-interface Answer { text: string; at?: string; queued?: boolean; sending?: boolean; error?: string; unconfirmed?: boolean }
+interface Answer { text: string; at?: string; queued?: boolean; sending?: boolean; held?: boolean; error?: string; unconfirmed?: boolean }
 
 interface ChatItem {
     role: 'user' | 'assistant' | 'tools' | 'error' | 'compact' | 'command';
@@ -278,6 +278,8 @@ interface Transcript {
     /** an open turn with no write for 30 min */
     stuck?: boolean;
     since?: number;
+    /** a message the server holds until Claude's compaction ends (control.mjs holdSend); error: it gave up or the send failed */
+    held?: { error: string | null } | null;
 }
 
 // ---- /api/milestones ----

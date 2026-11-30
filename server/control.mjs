@@ -131,9 +131,9 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
             throw conflict(NEEDS_CLICK);
         }
         // Claude queues what's typed during a compaction with no text in the transcript, so the page can't show it (it turns
-        // "not confirmed"); a /compact from another page would run a second compaction after it
+        // "not confirmed"); a /compact from another page would run a second compaction after it. holdSend sends a message after.
         if (COMPACTING.test(pane)) {
-            throw conflict('Claude is compacting the conversation: send again when it\'s done');
+            throw Object.assign(conflict('Claude is compacting the conversation: send again when it\'s done'), { compacting: true });
         }
         // (asking with the input box back is a stale marker: a permission prompt answered, its tool still running)
         if (!started && session.asking && !questionOpen(pane) && !promptBack(pane)) {
@@ -154,6 +154,46 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
 
         return name;
     });
+}
+
+// chat id -> the message held while its Claude compacts ({ text, error }); an error stays 10 minutes, for the page to show
+const held = new Map();
+export const heldOf = id => (held.has(id) ? { error: held.get(id).error } : null);
+
+// A send refused for a compaction (err.compacting) is kept instead, and typed through send() once the pane's compacting line
+// is gone: polled every pollMs, given up after giveUpMs. Another message for the chat joins the held one. Resolves when done.
+// ponytail: a message joining while the delayed send is already typing is lost from the join (it comes in the next transcript only if typed again)
+export function holdSend(id, text, opts = {}, { pollMs = 3000, giveUpMs = 600_000, session = null } = {}) {
+
+    const mine = held.get(id);
+    if (mine && !mine.error) {
+        mine.text += `\n${text}`;
+
+        return mine.run;
+    }
+
+    const entry = { text, error: null, run: null };
+    held.set(id, entry);
+    entry.run = (async () => {
+        const until = Date.now() + giveUpMs;
+        for (;;) {
+            try {
+                await send(id, entry.text, session, opts);
+                held.delete(id);
+
+                return;
+            } catch (e) {
+                if (!e.compacting || Date.now() >= until) {
+                    entry.error = e.compacting ? 'Claude kept compacting, so the message was not sent' : e.message;
+                    break;
+                }
+            }
+            await sleep(pollMs);
+        }
+        setTimeout(() => held.get(id) === entry && held.delete(id), 600_000).unref();
+    })();
+
+    return entry.run;
 }
 
 // The chat's Claude runs in two of Homebase's tmux sessions (send uses the newest): a note naming the older ones to close, else null.

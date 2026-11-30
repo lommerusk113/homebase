@@ -24,7 +24,7 @@ const time = (i: ChatItem) => Date.parse(i.at ?? '');
 // The transcript's items merged with this session's outbox, minus what Clear view hides.
 function merge(s: Session, data: Transcript) {
 
-    pruneOutbox(s.id, data.items);
+    pruneOutbox(s.id, data.items, data.held);
     // a queued item whose Send now was clicked shows "sending…" until the queue entry resolves
     state.nudged = new Set(data.items.filter(i => i.pending).map(i => `${s.id}:${i.at}`).filter(k => state.nudged.has(k)));
     const items: ChatItem[] = data.items.map(i => (i.pending && state.nudged.has(`${s.id}:${i.at}`) ? { ...i, sending: true } : i));
@@ -35,7 +35,7 @@ function merge(s: Session, data: Transcript) {
         const q = o.answerTo ? items.findIndex(x => x.role === 'assistant' && x.at === o.answerTo) : -1;
         if (q >= 0) {
             if (!items[q].answer) {
-                items[q] = { ...items[q], answer: { text: o.text, sending: !o.error && !o.unconfirmed, error: o.error, unconfirmed: o.unconfirmed } };
+                items[q] = { ...items[q], answer: { text: o.text, sending: !o.error && !o.unconfirmed, error: o.error, unconfirmed: o.unconfirmed, held: o.held } };
             }
             continue;
         }

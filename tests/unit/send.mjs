@@ -173,6 +173,27 @@ import { readFileSync } from 'node:fs';
         assert.ok(!f.calls.some(c => c[0] === 'send-keys'), text);
     }
 
+    // a plain message sent meanwhile is held and typed once the compaction line is gone (the route answers 'held' at once); a second
+    // one joins it; a slash command is still refused above
+    const { holdSend, heldOf } = await import('../../server/control.mjs');
+    const idle = '────\n❯ \n────\n';
+    let looks = 0;
+    f = fake({ panes: () => (++looks < 4 ? compacting : idle) });
+    const run = holdSend(sid, 'first', f.opts(new Map()), { pollMs: 1, session });
+    assert.deepEqual(heldOf(sid), { error: null }, 'held while compacting');
+    holdSend(sid, 'second', f.opts(new Map()), { pollMs: 1, session });
+    await run;
+    assert.deepEqual(f.keys().filter(c => c[0] === 'set-buffer').map(c => c.at(-1)), ['first\nsecond'], 'typed once, after the compaction, as one message');
+    assert.equal(heldOf(sid), null, 'nothing held after it went through');
+    // still compacting at the deadline, or the delayed send refused: the error is kept for the page
+    f = fake({ panes: () => compacting });
+    await holdSend(sid, 'late', f.opts(new Map()), { pollMs: 1, giveUpMs: 20, session });
+    assert.match(heldOf(sid).error, /kept compacting/);
+    assert.ok(!f.calls.some(c => c[0] === 'send-keys'));
+    f = fake({ panes: calls => (calls.filter(c => c[0] === 'capture-pane').length < 2 ? compacting : q) });
+    await holdSend(sid, 'refused', f.opts(new Map()), { pollMs: 1, session });
+    assert.equal(heldOf(sid).error, 'Claude is asking a question: answer it in the chat first');
+
     // one action per tmux at a time, in arrival order; a failure doesn't block the next
     const order = [];
     const tick = () => new Promise(r => setTimeout(r, 5));

@@ -47,6 +47,22 @@ export default {
         assert.equal(await page.ev(`(() => { const f = document.getElementById('feed'); return f.scrollHeight - f.scrollTop - f.clientHeight < 40; })()`), true, 'scrolled to the new bubble');
     },
 
+    'a send during a compaction is accepted as held: the bubble says it sends when compacting finishes': async ({ page, open, answerPosts }) => {
+        await open();
+        await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the chat' });
+        let held = { error: null }; // what the server's transcript says about the held message
+        const json = { 'content-type': 'application/json' };
+        page.route = q => (q.url.includes('/api/transcript') ? { body: JSON.stringify({ items: [], working: false, asking: null, held }), headers: json }
+            : q.method === 'POST' && q.url.includes('/api/send') ? { status: 200, body: 'held' } : answerPosts(q));
+        await page.click('#msg');
+        await page.type('after the compaction');
+        await page.key('Enter');
+        await page.waitFor(`[...document.querySelectorAll('#feed .bubble.user')].at(-1)?.querySelector('.b-note')?.textContent === 'Sends when compacting finishes'`, { what: 'the held note' });
+        assert.equal(await page.ev(`document.getElementById('c-err').textContent`), '', 'no error line');
+        held = { error: 'Claude kept compacting, so the message was not sent' }; // the delayed send failed
+        await page.waitFor(`[...document.querySelectorAll('#feed .bubble.user')].at(-1)?.querySelector('.b-note')?.textContent.startsWith('Not sent: Claude kept compacting')`, { what: 'the error under the bubble', timeout: 8000 });
+    },
+
     'a failed send: its Retry row stays clear of the error line, and Retry by keyboard empties the given-back text and focuses the composer': async ({ page, open, answerPosts }) => {
         await open();
         await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the chat' });

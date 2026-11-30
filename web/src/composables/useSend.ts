@@ -65,13 +65,20 @@ export function useSend() {
                 out.refused = r.status === 409;
                 throw new Error(await r.text());
             }
-            out.okAt = Date.now();
             // a slash command's panel or output (control.mjs settleCommand), shown under it as a reply
             const result: OutboxItem['result'] | null = /json/.test(r.headers.get('content-type') ?? '') ? await r.json() : null;
             if (result) {
                 out.result = result;
             }
             const said = result ? result.warning ?? 'ok' : await r.text();
+            if (said === 'held') { // Claude is compacting: the server types it afterwards (control.mjs holdSend), or reports why not
+                out.held = out.heldSent = true;
+                answered(sid);
+                setTimeout(refresh, 1000);
+
+                return true;
+            }
+            out.okAt = Date.now();
             out.answered = said === 'answered'; // it went into the open question's text box (control.mjs send)
             out.sending = !(out.answered || text.startsWith('/')); // those never land in the transcript as the user's: done once sent
             tell(sid, said === 'ok' || out.answered ? '' : said); // sent, with a warning (running twice)

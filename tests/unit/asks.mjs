@@ -1,47 +1,39 @@
 import assert from 'node:assert/strict';
-import { chatItems, pendingQuestion, quickReplies, pendingAsk, askList, optionLabels, namedChoices, waitingOn, waitingAsk, waitingQuestion } from '../../server.mjs';
+import { chatItems, pendingQuestion, pendingAsk, askList, optionLabels, waitingOn, waitingAsk, waitingQuestion } from '../../server.mjs';
 import { tu, say } from './helpers.mjs';
 
-const YN = ['Yes', 'No'], YBN = ['Yes', 'Do both', 'No'];
-assert.deepEqual(quickReplies('Want me to commit?', 'Fixed it.'), YN);
-assert.deepEqual(quickReplies(null, 'Fixed the parser.\n\nShall I push it?'), YN);
-assert.deepEqual(quickReplies('Fixed.', 'Done.\n\nWant me to **also** update the docs?'), YN);
-assert.deepEqual(quickReplies('**Fix the parser or the renderer?**', 'Two causes.'), YBN);
-assert.deepEqual(quickReplies(null, 'Two ways.\n\nShould I go with A, or B?'), YBN);
-assert.deepEqual(quickReplies('Commit it or not?', ''), YN);
-assert.deepEqual(quickReplies('Fixed the crash.', 'Why did it fail? A stale cache.\n\nCleared it.'), []); // rhetorical, mid-body
-assert.deepEqual(quickReplies(null, 'He asked "should we ship?"'), []); // quoted
-assert.deepEqual(quickReplies(null, 'Done.\n\n> Can we skip this?'), []);
-assert.deepEqual(quickReplies(null, '```\nwhat?\n```'), []);
-assert.deepEqual(quickReplies(null, 'Open points:\n- Rename it?\n- Drop the flag?'), []); // several questions
-assert.deepEqual(quickReplies(null, ''), []);
-assert.deepEqual(chatItems([say('Done.\n\nShip it?')]).at(-1).replies, YN);
-assert.equal(chatItems([say('Ship it?'), { type: 'user', message: { content: 'yes' } }])[0].replies, undefined);
+const SHIP = (q = 'Ship it?') => `Done.\n\n**Waiting on you:** ${q}\n1. Yes: ship\n2. No: wait`, YN = ['Yes', 'No'];
+// a plain-text question gets no chips, however it is worded: the composer is the answer
+for (const q of ['Want me to commit?', 'Continue the test, or stop here?', 'Is the box missing, does it show an error, or does the message not send?', 'Merge now? Yes or later.'])
+    assert.deepEqual(chatItems([say(`Done.\n\nTLDR: ${q}`)]).at(-1).replies, [], q);
+assert.deepEqual(chatItems([say('Done.\n\nShip it?')]).at(-1).replies, []);
+assert.deepEqual(chatItems([say('Built it.\n\n**TLDR:** Build is green, say go to deploy.')])[0].replies, []);
+assert.deepEqual(chatItems([say(SHIP())]).at(-1).replies, YN); // a Waiting on you with options keeps its chips
 const you = (text, at) => ({ type: 'user', message: { content: text }, timestamp: at });
-const tagged = chatItems([say('Fix A or B?'), you('Do both', 't1')]); // chip answer
-assert.deepEqual(tagged.map(i => [i.role, i.answer, i.replies]), [['assistant', { text: 'Do both', at: 't1' }, undefined]]);
-assert.deepEqual(chatItems([say('Ship it?'), you('yes')]).map(i => [i.role, i.answer?.text]), [['assistant', 'yes']]); // typed
-assert.deepEqual(chatItems([say('Ship it?'), you('Go ahead!')])[0].answer.text, 'Go ahead!');
-assert.deepEqual(chatItems([say('Ship it?'), you('yes, but also do X')]).map(i => [i.role, i.answer]), [['assistant', undefined], ['user', undefined]]);
+const tagged = chatItems([say(SHIP()), you('No', 't1')]); // chip answer
+assert.deepEqual(tagged.map(i => [i.role, i.answer, i.replies]), [['assistant', { text: 'No', at: 't1' }, undefined]]);
+assert.deepEqual(chatItems([say(SHIP()), you('yes')]).map(i => [i.role, i.answer?.text]), [['assistant', 'yes']]); // typed
+assert.deepEqual(chatItems([say(SHIP()), you('Go ahead!')])[0].answer.text, 'Go ahead!');
+assert.deepEqual(chatItems([say(SHIP()), you('yes, but also do X')]).map(i => [i.role, i.answer]), [['assistant', undefined], ['user', undefined]]);
 assert.deepEqual(chatItems([say('Done.'), you('yes')]).map(i => i.role), ['assistant', 'user']); // not after a question
 assert.deepEqual(chatItems([you('yes')]).map(i => i.role), ['user']);
 // an answer to an older question: Claude said more after asking, so "yes" is a bubble
-assert.deepEqual(chatItems([say('Ship it?'), tu('Bash'), say('Also cleaned up.'), you('yes')]).map(i => [i.role, i.answer]),
+assert.deepEqual(chatItems([say(SHIP()), tu('Bash'), say('Also cleaned up.'), you('yes')]).map(i => [i.role, i.answer]),
     [['assistant', undefined], ['tools', undefined], ['assistant', undefined], ['user', undefined]]);
-assert.deepEqual(chatItems([say('Ship it?'), you('yes'), you('no')]).map(i => i.role), ['assistant', 'user']); // one answer per question
-assert.deepEqual(chatItems([say('Ship it?'), { type: 'queue-operation', operation: 'enqueue', content: 'Yes', timestamp: 't2' }])[0].answer, { text: 'Yes', at: 't2', queued: true });
+assert.deepEqual(chatItems([say(SHIP()), you('yes'), you('no')]).map(i => i.role), ['assistant', 'user']); // one answer per question
+assert.deepEqual(chatItems([say(SHIP()), { type: 'queue-operation', operation: 'enqueue', content: 'Yes', timestamp: 't2' }])[0].answer, { text: 'Yes', at: 't2', queued: true });
 // chips stay on an older unanswered question after Claude says more
 const sayAt = (text, at) => ({ type: 'assistant', timestamp: at, message: { content: [{ type: 'text', text }] } });
 const noTools = e => chatItems(e).filter(i => i.role !== 'tools');
-assert.deepEqual(chatItems([sayAt('Done.\n\nTLDR: Ship it?', 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2')]).map(i => i.replies), [YN, undefined, []]);
+assert.deepEqual(chatItems([sayAt(SHIP(), 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2')]).map(i => i.replies), [YN, undefined, []]);
 // its chip answer carries the question's timestamp: paired to that question and stripped
 const earlier = '\n\n(Answering your earlier question from t1: "Ship it?")';
-const paired = noTools([sayAt('Done.\n\nTLDR: Ship it?', 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2'), you('Yes' + earlier, 't3')]);
+const paired = noTools([sayAt(SHIP(), 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2'), you('Yes' + earlier, 't3')]);
 assert.deepEqual(paired.map(i => [i.role, i.answer, i.needsYou, i.replies]), [['assistant', { text: 'Yes', at: 't3' }, false, undefined], ['assistant', undefined, false, []]]);
-const two = noTools([sayAt('Done.\n\nTLDR: Ship it?', 't1'), tu('Bash'), sayAt('Done.\n\nTLDR: Merge it?', 't2'), you('No' + earlier, 't3')]);
+const two = noTools([sayAt(SHIP(), 't1'), tu('Bash'), sayAt(SHIP('Merge it?'), 't2'), you('No' + earlier, 't3')]);
 assert.deepEqual(two.map(i => [i.answer?.text, i.replies]), [['No', undefined], [undefined, YN]]); // the right question
 // a plain later message still clears the older question
-assert.deepEqual(noTools([sayAt('Done.\n\nTLDR: Ship it?', 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2'), you('ok whatever, later', 't3')]).map(i => [i.role, i.needsYou, i.replies]), [['assistant', false, undefined], ['assistant', false, undefined], ['user', undefined, undefined]]);
+assert.deepEqual(noTools([sayAt(SHIP(), 't1'), tu('Bash'), sayAt('Also cleaned up.', 't2'), you('ok whatever, later', 't3')]).map(i => [i.role, i.needsYou, i.replies]), [['assistant', false, undefined], ['assistant', false, undefined], ['user', undefined, undefined]]);
 const ask2 = tu('AskUserQuestion', { id: 'q2', input: { questions: [{ question: 'Which DB?', options: [{ label: 'Postgres', description: 'x' }, { label: 'SQLite' }] }] } });
 assert.deepEqual(pendingAsk([ask2]), [{ question: 'Which DB?', options: ['Postgres', 'SQLite'], descriptions: ['x', ''] }]);
 assert.equal(pendingAsk([ask2, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'q2' }] } }]), null);
@@ -70,20 +62,6 @@ assert.deepEqual(optionLabels('**Option A**: x\n**Option B**: y'), ['Option A', 
     assert.equal(r.needsYou, true, 'a TLDR with a question mid-line needs you');
     assert.deepEqual(r.replies, ['Redis', 'In-memory', 'Skip it']);
     assert.ok(r.options.startsWith('**Options**') && r.text.includes(r.options) && !r.options.includes('In flight'));
-}
-assert.deepEqual(namedChoices('**Rebased onto main.** Merge it now? Yes or later.'), ['Yes', 'Later']);
-assert.deepEqual(namedChoices('Ready to deploy; say **go**'), ['Go']);
-assert.deepEqual(namedChoices('Shipped the fix. Nothing else to do.'), []);
-{ // a needs-you reply with no ?-options gets chips for the choices its TLDR or Waiting on you names
-    const [a] = chatItems([say('Rebased.\n\n**TLDR:** Rebased **!12** onto main. Merge now? Yes or later.')]);
-    assert.deepEqual(a.replies, ['Yes', 'Later']);
-    const [b] = chatItems([say('Built it.\n\n**In flight**\n- Waiting on you: say go to deploy\n\n**TLDR:** Build is green.')]);
-    assert.deepEqual(b.replies, [], 'a lone chip would look like the only answer');
-    for (const w of ["yes to all five (stop hook experiment, …), or name the ones you'd change.", "keep 2400 and reply so, or say keep"]) {
-        const [c] = chatItems([say(`Done.\n\n**Waiting on you:** ${w}\n\n**TLDR:** Say yes to all five, or name the ones you'd change.`)]);
-        assert.deepEqual(c.replies, [], w);
-    }
-    assert.deepEqual(chatItems([say('Built it.\n\n**TLDR:** Build is green, say go to deploy when you like')])[0].replies, [], 'not a needs-you reply');
 }
 { // a Heads-up line leaves the body for its own field, shown next to the TLDR
     const [h] = chatItems([say('Done.\n\n**Heads-up:** the migration locks the table for a minute.\n\n**TLDR:** Migration is ready.')]);
@@ -122,9 +100,9 @@ assert.deepEqual(chatItems([say(pick), you('SQLite', 't1')]).map(i => [i.role, i
 // needs you without a TLDR: the closing ask is what shows folded, not the opening sentence
 const noTldr = chatItems([say('**▸ Deploy · needs you**\n\nBuilt it.\n\nThe tests pass.\n\nDeploy to prod now?')]).at(-1);
 assert.deepEqual([noTldr.tldr, noTldr.text], ['Deploy to prod now?', 'Built it.\n\nThe tests pass.']);
-// no needs-you marker but a closing question with chips: the same, so the question shows next to them
+// no needs-you marker: a closing question is plain text, no chips and no promotion to the TLDR
 const plainAsk = chatItems([say('Built it.\n\nThe tests pass.\n\nDeploy to prod now?')]).at(-1);
-assert.deepEqual([plainAsk.needsYou, plainAsk.tldr, plainAsk.text, plainAsk.replies], [false, 'Deploy to prod now?', 'Built it.\n\nThe tests pass.', ['Yes', 'No']]);
+assert.deepEqual([plainAsk.needsYou, plainAsk.replies], [false, []]);
 { // a "what changed" list in a needs-you reply is not a set of choices: no options, no chips from it
     const body = "**▸ !1850 polish done · needs you**\n\nThe polish pass on !1850 (asking before booking items that supplier automation stopped) added tests for three things:\n\n- the duplicate dialog comes first\n- cancelling the dialog skips payment\n- a double click doesn't open a second dialog\n\n**TLDR:** !1850 (confirm stopped items) is polished locally. Tell me what to clarify about #2281 (rule supplier naming) before it's pushed.";
     const [r] = chatItems([say(body)]);

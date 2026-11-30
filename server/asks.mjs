@@ -14,7 +14,7 @@ export function topicAndTldr(i) {
     const waiting = waitingOn(text), ask = waitingAsk(waiting);
     const needs = needsYou || !!waiting || /\?(?=[\s*_]|$)/.test(t.tldr ?? '');
     const body = withoutInFlight(t.text); // the closing In flight list is status, not choices
-    const asks = needs || quickReplies(t.tldr, body).length > 0; // needs you, or ends in a question that gets chips
+    const asks = needs;
     const options = asks ? optionsBlock(body) ?? askList(body) : null;
 
     // asks but no TLDR: its last paragraph (the ask, past the options) is what shows while folded, next to its chips
@@ -141,8 +141,8 @@ export function optionLabels(options) {
     return labels.length >= 2 && labels.length <= MAX_CHIPS ? [...new Set(labels)] : [];
 }
 
-// A question's chips: one per option it lists, else Yes / No (/ Do both), else the choices a needs-you reply names in
-// its TLDR or Waiting on you ("Yes or later", "say go").
+// A question's chips: one per option it lists, else the options of its Waiting on you. A plain-text question gets none:
+// the composer is the answer.
 export const replyChips = i => {
     const labels = optionLabels(i.options);
     if (labels.length) {
@@ -152,33 +152,9 @@ export const replyChips = i => {
     if (asked) {
         return asked.options.map(o => o.label);
     }
-    const yesNo = quickReplies(i.tldr, withoutInFlight(i.text));
-    if (yesNo.length || !i.needsYou) {
-        return yesNo;
-    }
-    const named = namedChoices(`${i.tldr ?? ''}\n${i.waiting ?? ''}`);
-
-    return named.length > 1 ? named : []; // a lone chip reads as the only allowed answer; the composer is the answer
-};
-
-// "say go" → [Go]; a sentence that is just "A or B" ("…merge now? Yes or later.") → [A, B]; else [].
-// ponytail: one or two words a side only; longer phrasings get no chips.
-export function namedChoices(text) {
-
-    const flat = text.replace(/[*_`"“”]/g, ''), cap = w => w[0].toUpperCase() + w.slice(1);
-    const say = flat.match(/\bsay\s+'?(\w+)/i);
-    if (say) {
-        return [cap(say[1])];
-    }
-    for (const part of flat.split(/[.?!;:\n]/)) {
-        const m = part.trim().match(/^(\w+(?: \w+)?),? or (\w+(?: \w+)?)$/i);
-        if (m) {
-            return [cap(m[1]), cap(m[2])];
-        }
-    }
 
     return [];
-}
+};
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)]|[A-Da-d][.)]|\**Option\b)\s/;
 
@@ -212,24 +188,4 @@ export function askList(text) {
     const lead = lines.slice(0, first).filter(l => l.trim()).at(-1) ?? '';
 
     return /\?[*_\s]*$/.test(lead) || /^\s*\**Option\b/.test(lines[first]) ? list : null;
-}
-
-const NOT_AN_OPTION = /\bor (?:not|no|so|something|anything|otherwise|later)\b/i;
-
-// Reply chips for a Claude message that ends by asking the user something: its TLDR or its last paragraph ends in "?".
-// Only the ending counts, so rhetorical or quoted questions earlier in the body don't; quotes, code and lists of questions are skipped.
-export function quickReplies(tldr, text) {
-
-    const lastParagraph = (text ?? '').trim().split(/\n\s*\n/).at(-1) ?? '';
-    const ask = [tldr ?? '', lastParagraph]
-        .map(s => s.trim().replace(/[*_\s]+$/, ''))
-        .find(s => s.endsWith('?') && !/^(>|```|\|)/.test(s) && s.split('\n').filter(l => /\?[*_\s]*$/.test(l)).length === 1);
-    if (!ask) {
-        return [];
-    }
-
-    const question = ask.match(/[^.!?\n]*\?$/)[0];
-    const twoOptions = /\bor\b/i.test(question) && !NOT_AN_OPTION.test(question);
-
-    return twoOptions ? ['Yes', 'Do both', 'No'] : ['Yes', 'No'];
 }

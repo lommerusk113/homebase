@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const IDS = {
-    master: 'aaaaaaaa-0000-4000-8000-000000000001', // alpha, idle: chat history, topics, needs you, TLDR fold, quick replies, answer tag, API error, huge line
+    master: 'aaaaaaaa-0000-4000-8000-000000000001', // alpha, idle: chat history, topics, needs you, TLDR fold, answer tag, API error, huge line
     asker: 'aaaaaaaa-0000-4000-8000-000000000002', // beta, pending AskUserQuestion
     worker: 'aaaaaaaa-0000-4000-8000-000000000003', // alpha, open turn with a queued message
     gamma: 'aaaaaaaa-0000-4000-8000-000000000004', // gamma, whose forge calls fail
@@ -148,7 +148,7 @@ export function buildFixture(root) {
         said('The gate runs in the background.', 253),
         done(252),
         prompt('Draft the release notes', 200),
-        said('**▸ Release**\nThe fix is merged and the notes are drafted.\n\nThe notes cover the login redirect, the CSV export and the audit log, with links to each MR.\n\nTLDR: Should I tag the release now or wait for QA?', 120),
+        said('**▸ Release**\nThe fix is merged and the notes are drafted.\n\nThe notes cover the login redirect, the CSV export and the audit log, with links to each MR.\n\n**Options**\n1. **Yes** — tag now\n2. **Do both** — tag and ask QA\n3. **No** — wait for QA\n\nTLDR: Should I tag the release now or wait for QA?', 120),
         done(110)
     ], 110);
 

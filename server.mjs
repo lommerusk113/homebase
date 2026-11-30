@@ -52,7 +52,7 @@ import { doctor, setup, unsetup, missingTools, readClaudeVersion, versionWarning
 export { readTail, filesTouched, unwrapPasted } from './server/entries.mjs';
 export { splitTopic, splitTldr, gateRuns, toolSummary, RISKY, latestTopic, queuedPrompts } from './server/summaries.mjs';
 export { chatItems, chatFeed } from './server/feed.mjs';
-export { quickReplies, askList, optionLabels, waitingOn, waitingAsk, waitingQuestion, namedChoices } from './server/asks.mjs';
+export { askList, optionLabels, waitingOn, waitingAsk, waitingQuestion } from './server/asks.mjs';
 export { pendingAsk, pendingQuestion, askMarker, markIdle, markerAsk, helperAsk, openToolUse, askingHelper, turnState, turnPrompts, spawnPrompts } from './server/turns.mjs';
 export { addUsage, readUsage, formatDuration, formatTokens } from './server/usage.mjs';
 export { repoName, repoPath, agentStage, agentStatus, summarizeAgent, stepOf, status, lastActivity, summarize, sentSummaries } from './server/sessions.mjs';

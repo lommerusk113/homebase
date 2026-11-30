@@ -155,11 +155,11 @@ export default {
         await ready(page);
         const b = bubble('tag the release');
         assert.equal(await page.ev(`${b}.querySelector('.lead').textContent`), 'Should I tag the release now or wait for QA?');
-        assert.equal(await page.ev(`${b}.querySelector('.body').hidden`), true);
+        assert.equal(await page.ev(`${b}.querySelector('.body:not(.b-options)').hidden`), true);
         assert.equal(await page.ev(`${b}.querySelector('button.show').textContent`), 'Show more');
         await page.clickOn(`${b}.querySelector('button.show')`);
-        await page.waitFor(`!${b}.querySelector('.body').hidden && ${b}.querySelector('button.show').textContent === 'Show less'`, { what: 'the body to unfold' });
-        assert.match(await page.ev(`${b}.querySelector('.body').textContent`), /The notes cover the login redirect/);
+        await page.waitFor(`!${b}.querySelector('.body:not(.b-options)').hidden && ${b}.querySelector('button.show').textContent === 'Show less'`, { what: 'the body to unfold' });
+        assert.match(await page.ev(`${b}.querySelector('.body:not(.b-options)').textContent`), /The notes cover the login redirect/);
     },
 
     'hiding earlier messages keeps the question that still waits for an answer': async ({ page, open, IDS }) => {
@@ -186,7 +186,7 @@ export default {
     'a chip on an older question names it and answers that question': async ({ page, open, IDS, answerPosts }) => {
         const say = (text, at) => ({ type: 'assistant', timestamp: at, message: { content: [{ type: 'text', text }] } });
         const tool = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: {} }] } };
-        const items = chatItems([say('Done.\n\nTLDR: Should I tag the release?', '2026-11-14T10:00:00.000Z'), tool, say('The notes are on the wiki.\n\nTLDR: Should I link them from the README?', '2026-11-14T10:01:00.000Z')]);
+        const items = chatItems([say('Done.\n\n**Options**\n1. **Yes**\n2. **No**\n\nTLDR: Should I tag the release?', '2026-11-14T10:00:00.000Z'), tool, say('The notes are on the wiki.\n\n**Options**\n1. **Yes**\n2. **No**\n\nTLDR: Should I link them from the README?', '2026-11-14T10:01:00.000Z')]);
         await open();
         await ready(page);
         page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: true, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
@@ -294,11 +294,11 @@ export default {
         assert.equal(await page.ev(hidden('.tools.command', 'a.txt\nb.txt\nc.txt')), false);
     },
 
-    'a short reply becomes the answer tag of the question before it': async ({ page, open }) => {
+    'a short reply to a plain-text question is a bubble of its own, not an answer tag': async ({ page, open }) => {
         await open();
         await ready(page);
-        assert.equal(await page.ev(`${bubble('push the branch')}.querySelector('.answer.yes').textContent`), '✓ You: yes');
-        assert.equal(await page.ev(`[...document.querySelectorAll('#feed .bubble.user')].some(b => b.textContent.trim() === 'yes')`), false, 'no bubble of its own');
+        assert.equal(await page.ev(`${bubble('push the branch')}.querySelector('.answer')`), null);
+        assert.equal(await page.ev(`[...document.querySelectorAll('#feed .bubble.user')].some(b => b.textContent.trim() === 'yes')`), true, 'a bubble of its own');
     },
 
     '"Show earlier" loads 60 more items above, keeping the view where it was': async ({ page, open, answerPosts }) => {
@@ -377,20 +377,6 @@ export default {
         await page.click('#wait-opts wa-button:first-child');
         await page.waitFor(`document.getElementById('wait').hidden`, { what: 'the strip to go once answered' });
         assert.deepEqual(page.posts.map(p => [new URL(p.url).pathname + new URL(p.url).search, p.body]), [[`/api/send?id=${IDS.master}`, 'Redis']]);
-    },
-
-    'a Waiting on you that is a yes/no question gets Yes and No chips': async ({ page, open, answerPosts }) => {
-        const items = chatItems([
-            { type: 'assistant', timestamp: '2026-11-14T10:00:00.000Z', message: { content: [{ type: 'text', text: '**▸ Commit**\n\n**In flight**\n- Waiting on you: Should I change the commit? I recommend rewording it; the other option is to leave it as is.\n\n**TLDR:** Commit message is off.' }] } }
-        ]);
-        await open();
-        await ready(page);
-        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
-        await page.waitFor(`!document.getElementById('wait').hidden`, { what: 'the pinned strip' });
-        assert.deepEqual(await page.ev(`[...document.querySelectorAll('#wait-opts wa-button')].map(b => b.firstChild.textContent)`), ['Yes', 'No']);
-        await page.click('#wait-opts wa-button:first-child');
-        await page.waitFor(`document.getElementById('wait').hidden`, { what: 'the strip to go once answered' });
-        assert.equal(page.posts[0].body, 'Yes');
     },
 
     'three replies waiting on the same thing: only the newest needs you, older ones stay quiet, the strip shows question, context and chips': async ({ page, open, answerPosts }) => {

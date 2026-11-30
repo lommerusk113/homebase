@@ -9,7 +9,7 @@
 // (written as the hook marker, so asking, push and the card work unchanged) and a compaction.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync, renameSync, rmSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, renameSync, rmSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeLine, loginShell, quoted, helpers, tmuxName, tmuxSession, withLock, cleanSend, refuseRealClaude, rulesFile, tmux } from './tmux.mjs';
@@ -88,7 +88,38 @@ export function questionOf(p) {
 }
 
 // The hook marker (hooks/asking.mjs format) for the oldest pending request, so turns.mjs, the card and push see it as before.
-const askingDir = () => join(process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase'), 'asking');
+const dataDir = () => process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase');
+const askingDir = () => join(dataDir(), 'asking');
+
+// The helpers with an open turn, as ids in open-turns.json in the Homebase dir: written when a turn starts, cleared on its `result`.
+// A restart (npm run ship) ends the children; with tmux they survived, so what was mid-turn is resumed at the next start (resumeOpen).
+const openFile = () => join(dataDir(), 'open-turns.json');
+export function openTurns() {
+
+    try {
+        const ids = JSON.parse(readFileSync(openFile(), 'utf8'));
+
+        return Array.isArray(ids) ? ids.filter(x => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+function setOpen(id, on) {
+
+    const ids = openTurns(), has = ids.includes(id);
+    if (has === on) {
+        return;
+    }
+    try {
+        mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
+        writeFileSync(`${openFile()}.tmp`, JSON.stringify(on ? [...ids, id] : ids.filter(x => x !== id)), { mode: 0o600 });
+        renameSync(`${openFile()}.tmp`, openFile());
+    } catch (e) {
+        console.error(`could not write ${openFile()}: ${e.message}`);
+    }
+}
+let shuttingDown = false; // the interrupts of a shutdown end turns that must still be resumed: their record stays
+
 function mark(id, p) {
 
     const file = join(askingDir(), `${id}.json`);
@@ -121,6 +152,9 @@ function ingest(id, c, chunk) {
         }
         const before = c.st.pending.size;
         reduce(c.st, ev);
+        if (ev.type === 'result' && !c.st.turns && !shuttingDown) {
+            setOpen(id, false);
+        }
         if (ev.type === 'control_response') {
             c.waiters.get(ev.response?.request_id)?.(ev.response);
             c.waiters.delete(ev.response?.request_id);
@@ -190,6 +224,7 @@ export function startChild(h, brief, opts) {
 
     const c = launch(h, { first: true, ...opts });
     c.st.turns++;
+    setOpen(h.id, true);
     write(c, userLine(cleanSend(brief)));
 }
 
@@ -221,6 +256,7 @@ export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
         }
         const later = c.st.turns > 0 && !clean.startsWith('/');
         c.st.turns++;
+        setOpen(h.id, true);
         write(c, userLine(clean, later));
 
         return tmuxName(h.id);
@@ -312,7 +348,54 @@ export async function stepIn(h, { tm = tmux } = {}) {
     });
 }
 
-export const closeChild = id => stop(id);
+// A closed helper has nothing to resume.
+export const closeChild = id => stop(id).finally(() => setOpen(id, false));
+
+export const RESUMED = 'Homebase restarted during your turn: check where you were (git status, last output) and carry on.';
+
+/**
+ * At server start: every recorded helper that is not closed is resumed (--resume) with RESUMED. One that can't be (closed,
+ * unknown, stepped into in tmux, driver off, spawn failed) is dropped from the record. -> the ids resumed.
+ */
+export async function resumeOpen(opts = {}) {
+
+    const done = [];
+    for (const id of openTurns()) {
+        const h = helpers.get(id);
+        try {
+            if (!h || h.closedAt || !streamDriver()) {
+                setOpen(id, false);
+                continue;
+            }
+            await send(h, RESUMED, opts); // records the new turn, which the next result clears
+            done.push(id);
+        } catch (e) {
+            setOpen(id, false);
+            console.error(`helper ${id.slice(0, 8)}: not resumed after the restart: ${e.message}`);
+        }
+    }
+
+    return done;
+}
+
+/**
+ * Before the server exits or is replaced: every child mid-turn is interrupted first so its transcript ends cleanly, then every
+ * child's input is closed and it exits. The turns stay recorded for resumeOpen.
+ */
+export async function shutdown({ waitMs = 3000 } = {}) {
+
+    shuttingDown = true;
+    try {
+        await Promise.all([...children].map(async ([id, c]) => {
+            if (c.st.turns > 0) {
+                await control(c, { subtype: 'interrupt' }, waitMs);
+            }
+            await stop(id, { waitMs });
+        }));
+    } finally {
+        shuttingDown = false;
+    }
+}
 
 /** Test hook: forget every child (without touching processes). */
 export const _forget = () => children.clear();

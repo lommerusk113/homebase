@@ -2,11 +2,11 @@
 // speaking the protocol (tests/fixtures/fake-claude-stream.mjs). Never the real claude.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, _forget } from '../../server/stream.mjs';
+import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget } from '../../server/stream.mjs';
 import { attachStream } from '../../server/sessions.mjs';
 import { helpers } from '../../server/tmux.mjs';
 import { startHelper, closeHelper, helperView } from '../../server/helpers.mjs';
@@ -284,4 +284,54 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.ok(gitCalls.some(a => a.includes('worktree') && a.includes('remove')) && !helpers.size);
     rmSync(d, { recursive: true, force: true });
     console.log('ok stream helpers');
+}
+
+// a restart (ship) must not lose a helper mid-turn: its open turn is recorded on disk and survives a shutdown, which interrupts the
+// child first; at the next start it is resumed with a message to carry on. A finished or closed one is not.
+{
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    const d = mkdtempSync(join(tmpdir(), 'hb-stream-r-'));
+    process.env.HOMEBASE_DIR = d;
+    process.env.HOMEBASE_CLAUDE_BIN = FAKE;
+    const log = join(d, 'fake.log');
+    const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []);
+    const opts = { spawn: (shell, args, o) => spawn(process.execPath, [FAKE, args.join(' ')], { ...o, cwd: d, env: { ...process.env, FAKE_LOG: log } }), tm: noTmux };
+    const mk = n => ({ id: uuid(n), model: 'sonnet', title: `T${n}`, cwd: d, slug: `s${n}` });
+    const [busy, done, closed] = [mk(31), mk(32), mk(33)];
+    closed.closedAt = 1;
+    helpers.clear();
+    [busy, done, closed].forEach(h => helpers.set(h.id, h));
+
+    // busy: mid-turn ("sleep" never ends by itself); done: its turn finished, so nothing is recorded; closed: recorded by an old crash
+    startChild(busy, 'sleep', opts);
+    startChild(done, 'quick', opts);
+    await until(() => view(done.id).state === 'idle' && view(busy.id).state === 'working', 'one finished, one mid-turn');
+    assert.deepEqual(openTurns(), [busy.id], 'recorded when the turn starts, cleared on its result');
+    await until(() => lines().filter(l => l.type === 'user').length === 2, 'both briefs');
+    writeFileSync(join(d, 'open-turns.json'), JSON.stringify([busy.id, closed.id, uuid(99)]));
+
+    // a clean shutdown: the busy child is interrupted first, then every child ends; the interrupt's result keeps the record
+    await shutdown();
+    assert.equal(view(busy.id), null);
+    assert.equal(view(done.id), null);
+    assert.equal(lines().filter(l => l.type === 'control_request' && l.request.subtype === 'interrupt').length, 1, 'only the child mid-turn is interrupted');
+    assert.deepEqual(openTurns(), [busy.id, closed.id, uuid(99)], 'still recorded for the next start');
+
+    // the next start: only the open, not closed, known helper is resumed with the carry-on message; the rest are dropped from the record
+    const before = lines().length;
+    assert.deepEqual(await resumeOpen(opts), [busy.id]);
+    await until(() => view(busy.id)?.state === 'idle', 'the resumed turn');
+    const after = lines().slice(before);
+    assert.match(after.find(l => l.args).args[0], new RegExp(`--resume ${busy.id}`));
+    assert.equal(after.find(l => l.type === 'user').message.content, RESUMED);
+    assert.equal(view(done.id), null, 'a finished helper is not started');
+    assert.equal(view(closed.id), null);
+    assert.deepEqual(openTurns(), [], 'cleared once the resumed turn ended');
+    assert.deepEqual(await resumeOpen(opts), [], 'nothing to resume twice');
+
+    await stop(busy.id);
+    _forget();
+    delete process.env.HOMEBASE_CLAUDE_BIN;
+    rmSync(d, { recursive: true, force: true });
+    console.log('ok stream restart');
 }

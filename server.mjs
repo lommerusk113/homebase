@@ -16,7 +16,7 @@ import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
 import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
 import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
-import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn } from './server/stream.mjs';
+import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen } from './server/stream.mjs';
 import { startIssue, startReview } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
 import { startupDialog, answerStartup, paneQuestion, answerQuestion, cancelQuestion, confirmModelSwitch } from './server/startup.mjs';
@@ -492,6 +492,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     return deny(403, 'reload the server from the Mac');
                 }
                 res.end('ok');
+                await stopStreams().catch(e => console.error(`helpers: ${e.message}`)); // interrupted and closed first: the new server resumes them
                 return replaceSelf(listeners, PORT, join(DATA_DIR, 'server.log'));
             }
             if (url.pathname === '/api/push/key') {
@@ -787,6 +788,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         }
     };
     if (!DEMO) {
+        // helpers that were mid-turn when the last server stopped get a message to carry on; a stop interrupts them first so their transcripts end cleanly
+        resumeOpen().then(ids => ids.length && console.log(`resumed ${ids.length} helper(s) after the restart`), e => console.error(`helper resume: ${e.message}`));
+        for (const sig of ['SIGTERM', 'SIGINT']) {
+            process.once(sig, () => stopStreams().catch(() => {}).finally(() => process.exit(0)));
+        }
         reap();
         setInterval(reap, 60_000);
         tidy();

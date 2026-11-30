@@ -412,11 +412,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 return res.end('ok');
             }
             // Rebase (a real conflict), Fix pipeline and Fix & reply: a fresh helper on the MR's branch, nested under its row
-            // (server/actions.mjs). A repeat for the same MR and action answers with the running helper
+            // (server/actions.mjs). A repeat for the same MR and action answers with the running helper.
+            // Open to a paired phone: the brief is fixed on the server from the row key, unlike /api/helpers/start
             if (isPost('/api/action')) {
-                if (remote) {
-                    return deny(403, 'start helpers from the Mac');
-                }
                 const key = url.searchParams.get('key');
                 const list = await polledSessions();
                 const row = list.flatMap(s => s.items ?? []).find(i => i.key === key);

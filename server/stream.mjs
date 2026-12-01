@@ -171,7 +171,10 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
 
     refuseRealClaude(['new-session', process.env.HOMEBASE_CLAUDE_BIN ?? 'claude']);
     const extra = ` ${FLAGS} --model ${quoted(h.model)} -n ${quoted(h.title)} ${first ? '--session-id' : '--resume'} ${h.id}`;
-    const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    // no TMUX/TMUX_PANE: a server started inside a chat's tmux would make Claude Code register the helper in that chat's tmux,
+    // and the chat's sends would then be refused as /clear-ed (control.mjs targetOf)
+    const { TMUX, TMUX_PANE, ...env } = process.env;
+    const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     const c = { proc, st: fresh(), buf: '', err: '', waiters: new Map() };
     children.set(h.id, c);
     proc.stdout.setEncoding('utf8');

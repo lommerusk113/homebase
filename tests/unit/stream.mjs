@@ -119,7 +119,11 @@ const noTmux = async () => { throw new Error('no such session'); };
     const log = join(dir, 'fake.log');
     const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []);
     const sent = () => lines().filter(l => l.type === 'user');
-    const opts = { spawn: (shell, args, o) => spawn(process.execPath, [FAKE, args.join(' ')], { ...o, cwd: dir, env: { ...process.env, FAKE_LOG: log } }), tm: noTmux };
+    // a server started inside a chat's tmux must not hand it on: Claude Code would register the helper in that chat's tmux,
+    // and the chat's sends would be refused as if it had been /clear-ed
+    Object.assign(process.env, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%0' });
+    let launchEnv;
+    const opts = { spawn: (shell, args, o) => { launchEnv = o.env; return spawn(process.execPath, [FAKE, args.join(' ')], { ...o, cwd: dir, env: { ...o.env, FAKE_LOG: log } }); }, tm: noTmux };
     const h = { id: uuid(7), model: 'sonnet', title: 'Add labels', cwd: dir, slug: 's' };
     helpers.clear();
     helpers.set(h.id, h);
@@ -128,6 +132,9 @@ const noTmux = async () => { throw new Error('no such session'); };
 
     // start: the brief is its first message, a first start names the session, the turn is open until its result
     startChild(h, 'first brief', opts);
+    assert.ok(launchEnv && !('TMUX' in launchEnv) && !('TMUX_PANE' in launchEnv), 'the helper gets no tmux env');
+    delete process.env.TMUX;
+    delete process.env.TMUX_PANE;
     assert.equal(view(h.id).state, 'working');
     await sleepy(() => view(h.id).state === 'idle');
     assert.match(lines()[0].args[0], /--session-id 00000007-2222-4333-8444-555555555555/);

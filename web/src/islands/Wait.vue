@@ -14,3 +14,7 @@ provide(WaitKey, useWait());
 <template>
     <WaitStrip />
 </template>
+
+<style>
+#wait.c-wait { margin-bottom: 6px; padding: 6px 12px; }
+</style>

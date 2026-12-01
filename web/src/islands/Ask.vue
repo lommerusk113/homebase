@@ -22,3 +22,11 @@ provide(SendKey, useSend());
     <BootCard />
     <InfoLine />
 </template>
+
+<style>
+/* the pinned strip above the composer stays compact; the full card lives in the feed */
+#ask.c-ask { margin-bottom: 6px; padding: 8px 12px 6px 16px; gap: 4px; max-height: 40vh; overflow: auto; }
+#ask .c-ask-q { font-size: var(--fs-m); margin-bottom: 0; }
+#ask .c-ask-detail { max-height: 8lh; }
+#ask .c-term { font-size: var(--fs-s); }
+</style>

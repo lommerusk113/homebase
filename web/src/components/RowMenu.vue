@@ -47,7 +47,8 @@ summary { display: inline-flex; align-items: center; justify-content: center; wi
 summary::-webkit-details-marker { display: none; }
 summary:hover, summary:focus-visible, .row-menu[open] > summary { opacity: 1; }
 @media (hover: hover) {
-    :global(:is(.c-row, .hb-row, tr):not(:hover):not(:focus-within)) .row-menu:not([open]) > summary { opacity: 0; }
+    /* no :global() here: Vue drops everything after it, which hid the whole row */
+    :is(.c-row, .hb-row, tr):not(:hover):not(:focus-within) .row-menu:not([open]) > summary { opacity: 0; }
 }
 @media (hover: none) {
     summary { width: 44px; height: 44px; opacity: 1; }

@@ -5,18 +5,20 @@ import { api, state, vue } from 'old/core.js';
 import { activeHelper, bindChat, focusChat, head, mainSession, toMain, unfocusChat } from 'old/chat.js';
 import { oldState } from '@/old';
 import { sessionTopic } from '@/lib/board';
-
-export type ChatKind = 'main' | 'helper' | 'chat';
+import { reasonOf } from '@/lib/rows';
+import type { ChatKind } from '@/components/ChatTag.vue';
+import type { DotState } from '@/components/StateDot.vue';
 
 export interface ChatTab {
     id: string;
     name: string;
     kind: ChatKind;
-    session: Session | null;
+    state: DotState;
     current: boolean;
 }
 
 const name = (s: Session) => s.title || sessionTopic(s);
+const dot = (s: Session): DotState => reasonOf(s) ?? (s.status === 'working' ? 'working' : 'idle');
 
 // What the shown chat's last push said; reset when the chat changes.
 const push = reactive({ sid: '', busy: false, err: '' });
@@ -38,12 +40,12 @@ export function useChatHead() {
         const { s, main, helper, off } = view();
         const list: ChatTab[] = [];
         if (main) {
-            list.push({ id: main.id, name: name(main), kind: 'main', session: main, current: !off });
+            list.push({ id: main.id, name: name(main), kind: 'main', state: dot(main), current: !off });
         }
         if (helper && s) {
-            list.push({ id: `${s.id}:${helper.id}`, name: helper.description, kind: 'helper', session: null, current: true });
+            list.push({ id: `${s.id}:${helper.id}`, name: helper.description, kind: 'helper', state: dot(s), current: true });
         } else if (off && s) {
-            list.push({ id: s.id, name: name(s), kind: s.parentId ? 'helper' : 'chat', session: s, current: true });
+            list.push({ id: s.id, name: name(s), kind: s.parentId ? 'helper' : 'chat', state: dot(s), current: true });
         }
 
         return list;

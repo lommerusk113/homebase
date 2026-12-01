@@ -2,7 +2,8 @@
 // The chat card's head: one row of chat tabs, branch, Push and Changes; under it, for a focused chat or helper, the way
 // back. public/chat.js mounts it into #chat-head and fills `head` (useChatHead.ts) before each bump.
 import { provide } from 'vue';
-import { ChatDiffKey, ChatHeadKey } from '@/keys';
+import { ChatDiffKey, ChatHeadKey, PanelKey } from '@/keys';
+import { usePanel } from '@/composables/usePanel';
 import { useChatHead } from '@/composables/useChatHead';
 import { useChatDiffCount } from '@/composables/useDiffCounts';
 import ChatTabs from './ChatHead/ChatTabs.vue';
@@ -15,6 +16,7 @@ import ParentLine from './ChatHead/ParentLine.vue';
 const head = useChatHead();
 provide(ChatHeadKey, head);
 provide(ChatDiffKey, useChatDiffCount());
+provide(PanelKey, usePanel());
 </script>
 
 <template>

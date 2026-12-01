@@ -11,3 +11,7 @@ const go = () => document.getElementById('needs-you')?.scrollIntoView({ block: '
         Needs you <span class="tabular-nums">{{ count }}</span>
     </button>
 </template>
+
+<style scoped>
+@media (max-width: 900px) { #needs-pill { height: 44px; } }
+</style>

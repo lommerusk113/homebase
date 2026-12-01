@@ -57,7 +57,7 @@ const onScrim = (e: MouseEvent) => {
 .si-x { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
 .si-x:hover { background: var(--hover); color: var(--fg); }
 .si-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px; }
-@media (max-width: 700px) {
+@media (max-width: 900px) {
     .slide-in, .slide-in.wide, .slide-in.modal { margin: 0; width: 100vw; height: 100%; max-height: 100%; }
     .si-box, .modal .si-box { border: none; border-radius: 0; }
     .si-x { width: 44px; height: 44px; }

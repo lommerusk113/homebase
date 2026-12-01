@@ -31,3 +31,8 @@ const done = computed(() => (ms.value?.total ? Math.round(100 * ms.value.closed 
         <wa-spinner v-if="busy != null" class="picked" />
     </summary>
 </template>
+
+<style scoped>
+/* phone: the milestone shows its name only; the count, bar and due date are in its menu (styles.css hides .n and .ms-bar) */
+@media (max-width: 900px) { .d { display: none; } }
+</style>

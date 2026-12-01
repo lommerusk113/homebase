@@ -51,6 +51,7 @@ summary:hover, summary:focus-visible, .row-menu[open] > summary { opacity: 1; }
 }
 @media (hover: none) {
     summary { width: 44px; height: 44px; opacity: 1; }
+    .rm-list :slotted(button), .rm-list :slotted(a) { min-height: 44px; }
 }
 .rm-list { position: fixed; z-index: 30; display: flex; flex-direction: column; min-width: 220px; max-width: 86vw; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 14px; }
 .rm-list :slotted(button), .rm-list :slotted(a) { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: none; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }

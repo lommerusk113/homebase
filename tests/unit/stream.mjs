@@ -138,7 +138,7 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.equal(view(h.id).state, 'working');
     await sleepy(() => view(h.id).state === 'idle');
     assert.match(lines()[0].args[0], /--session-id 00000007-2222-4333-8444-555555555555/);
-    assert.match(lines()[0].args[0], /-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio/);
+    assert.match(lines()[0].args[0], /-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode auto/); // auto like the main chats, or every command asks
     assert.deepEqual(sent().map(l => l.message.content), ['first brief']);
 
     // a permission: asking with the marker the board reads, answered through control_response, then the turn goes on

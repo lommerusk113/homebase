@@ -16,7 +16,8 @@ import { claudeLine, loginShell, quoted, helpers, tmuxName, tmuxSession, withLoc
 import { RISKY } from './summaries.mjs';
 
 const conflict = msg => Object.assign(new Error(msg), { status: 409 });
-const FLAGS = '-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio';
+// --permission-mode auto: like the user's main chats; without it every command outside the allowlist asks on the board
+const FLAGS = '-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode auto';
 const FREE_FORM = /^type something\.?$/i;
 
 export const streamDriver = () => process.env.HOMEBASE_HELPER_DRIVER !== 'tmux';

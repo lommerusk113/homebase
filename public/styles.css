@@ -240,12 +240,13 @@ a.chip:hover { text-decoration:underline; }
 .c-branch.warn { color:var(--c-warn); background:color-mix(in srgb, var(--c-warn) 12%, transparent); }
 .c-branch[hidden], .c-unpushed[hidden] { display:none; }
 .c-title { flex:1 1 auto; min-width:0; font-size:var(--fs-m); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* When the row is tight the note's text gives way first (never its Switch button), then the title; the chips keep their size. */
-.c-newer { margin-right:auto; display:flex; align-items:center; gap:4px; flex-shrink:10000; min-width:46px; overflow:hidden; font-size:var(--fs-s); color:var(--muted); white-space:nowrap; } /* ponytail: 46px = the Switch button; a flex min-content would count the text too */
+/* The new-session note keeps its size and the title gives way (on phones the note's text does, never its Switch button); the chips keep their size. */
+.c-newer { margin-right:auto; display:flex; align-items:center; gap:6px; flex-shrink:0; min-width:72px; overflow:hidden; padding:2px 2px 2px 10px; border-radius:var(--r-pill); font-size:var(--fs-s); font-weight:600; color:var(--accent); background:var(--accent-bg); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); white-space:nowrap; } /* ponytail: 72px = the Switch button and padding; a flex min-content would count the text too */
 .c-hidden { align-self:center; flex-shrink:0; font-size:var(--fs-s); color:var(--muted); }
 .c-hidden .show, .c-newer .show, .c-status .show { padding:0; }
 #newer-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.c-newer .show { flex-shrink:0; }
+.c-newer .show { flex-shrink:0; padding:2px 12px; border-radius:var(--r-pill); color:#fff; background:var(--accent); font-weight:600; }
+.c-newer .show:hover { background:color-mix(in srgb, var(--accent) 85%, #000); }
 /* overflow-anchor: chat.js keeps the reader's place itself (restorePlace); the browser's own correction would read as the user scrolling */
 .c-feed { flex:1; min-width:0; overflow:auto; overflow-anchor:none; overflow-wrap:anywhere; padding:var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2); background:var(--box-bg); }
 .c-feed > :first-child { margin-top:auto; } /* a short feed sits against the cards below it, no gap */
@@ -889,6 +890,7 @@ wa-details[open] .g-note { display:none; }
   header.top .quiet, .c-head .quiet { min-width:44px; min-height:44px; }
 
 
+  .c-newer { flex-shrink:10000; } /* the phone row is too tight: the note's text gives way first */
   .c-newer .show { min-height:44px; }
   .c-feed { padding:12px 8px; }
   .c-cards .c-ask, .c-wait { margin:8px 8px 0; }

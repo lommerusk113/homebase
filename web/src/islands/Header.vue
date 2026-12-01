@@ -32,8 +32,7 @@ provide(FormatWarnKey, useFormatWarn());
 </script>
 
 <template>
-    <ProjectPicker />
-    <MilestonePill />
+    <span class="h-group"><ProjectPicker /><MilestonePill /></span>
     <UpdateNote />
     <OfflineNote />
     <FormatWarn />

@@ -99,6 +99,8 @@
 /* Layout: the chat first and wide, the board a right aside. By `order`, so the DOM and its ids stay; phones (≤ 900px)
    keep one pane at a time (styles.css). */
 @media (min-width: 901px) {
-    .main > #chat { order:0; flex:1; width:auto; min-width:0; max-width:none; margin-right:0; }
-    .main > .left { order:1; flex:0 0 400px; margin-right:var(--sp-3); }
+    /* flush panes as in the design: no cards, the board a column behind a divider, 440-640px wide */
+    .main > #chat, .main > .left { margin:0; border:0; border-radius:0; box-shadow:none; }
+    .main > #chat { order:0; flex:1; width:auto; min-width:0; max-width:none; background:var(--bg); }
+    .main > .left { order:1; flex:0 0 clamp(440px, 40vw, 640px); border-left:1px solid var(--th-divider); }
 }

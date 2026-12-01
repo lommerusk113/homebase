@@ -21,6 +21,6 @@ const { open } = usePanel();
 </template>
 
 <style scoped>
-.done-btn { align-self: flex-start; margin: 4px 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.done-btn { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--th-raised); color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; text-align: left; cursor: pointer; }
 .done-btn:hover { color: var(--fg); background: var(--hover); }
 </style>

@@ -42,8 +42,8 @@ export function parseLine(line) {
     return ev;
 }
 
-// A child's state, as data: turns (user messages sent whose `result` hasn't come: each queued one has its own, as they go
-// with priority "later"), compacting, pending (can_use_tool requests by request_id, waiting on the user).
+// A child's state, as data: turns (user messages sent whose `result` hasn't come; those queued with priority "later" during one
+// turn all run together as the next, with one `result`), compacting, pending (can_use_tool requests by request_id, waiting on the user).
 export const fresh = () => ({ turns: 0, compacting: false, pending: new Map() });
 
 export function reduce(st, ev) {
@@ -53,7 +53,7 @@ export function reduce(st, ev) {
     } else if (ev.type === 'system' && ev.subtype === 'compact_boundary') {
         st.compacting = false;
     } else if (ev.type === 'result') {
-        st.turns = Math.max(0, st.turns - 1);
+        st.turns = Math.min(1, Math.max(0, st.turns - 1)); // what queued meanwhile runs as one turn
         st.compacting = false;
         if (!st.turns) { // nothing is running, so nothing can still wait on the user
             st.pending.clear();
@@ -233,7 +233,7 @@ export function startChild(h, brief, opts) {
 }
 
 /**
- * Types `text` to helper `h`. A resumed child when none runs. Mid-turn it is queued as its own turn (priority "later").
+ * Types `text` to helper `h`. A resumed child when none runs. Mid-turn it is queued (priority "later") for the next turn.
  * typed: the user wrote it, so an open question is declined for it; a button's canned text is refused instead.
  * Only plain messages and /compact: other slash commands need the terminal (step in).
  */

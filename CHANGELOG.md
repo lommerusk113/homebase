@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A helper sent two or more messages while it worked no longer stays in Doing forever: Claude Code runs them together as one turn with one result, and the board now expects just that.
 * Helpers run in auto mode (`--permission-mode auto`) like the main chats, instead of asking on the board before every command outside the allowlist.
 * The chat header's "New session started in … · Switch" note is now a highlighted pill with a solid Switch button, and the chat title gives way to it instead of the other way round.
 * A chat no longer gets stuck on "This chat was cleared and continues as another chat" after Homebase was restarted from inside it: helpers no longer inherit that chat's `TMUX`/`TMUX_PANE`, which made Claude Code register them in the chat's tmux.

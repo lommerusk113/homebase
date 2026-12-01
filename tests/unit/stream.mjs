@@ -64,6 +64,11 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.equal(feed({ type: 'result' }), 'idle');
     assert.equal(feed({ type: 'result' }), 'idle', 'a stray result never goes below zero');
 
+    // several messages queued during one turn run together as the next turn, with one result (live: a helper stuck in Doing)
+    st.turns = 3;
+    assert.equal(feed({ type: 'result' }), 'working');
+    assert.equal(feed({ type: 'result' }), 'idle', 'the queued messages ran as one turn');
+
     // an interrupt ends the turn with a result; a request still pending then is gone with it
     st.turns = 1;
     feed({ ...ask, request_id: 'r3' });

@@ -143,6 +143,8 @@ export default {
         await page.cmd('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'denied', origin: base });
         try {
             await open();
+            await page.click('#settings-btn');
+            await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
             await page.click('#bell');
             await page.waitFor(`document.querySelector('wa-tooltip[for="' + document.getElementById('bell').id + '"]')?.open`, { what: 'the note beside the bell', timeout: 3000 });
             assert.equal(await page.ev(`document.getElementById('bell').getAttribute('aria-pressed')`), 'false');

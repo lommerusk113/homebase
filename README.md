@@ -43,7 +43,7 @@ Ctrl+C stops it and removes the temp folder.
 
   ![The + menu above the message box](docs/screenshots/composer.png)
 * **Auto-compact.** A chat that has been idle for 2 minutes with more than 100k tokens of context, and no subagent running, gets `/compact` typed for it, at most once an hour. From 70k the chat offers "Compact?". It is on by default, the + menu switches it off, and it only happens while a Homebase page is open. A message you send while a chat compacts is held and typed once the compaction ends.
-* **Token saver.** A switch under the board that tells the main chat to run fewer helpers and keep them on cheaper models. It turns itself on at 90% of the five-hour usage limit and stays off after you switch it off until usage drops back under 90%.
+* **Token saver.** A switch in Settings (the gear in the header) that tells the main chat to run fewer helpers and keep them on cheaper models. It turns itself on at 90% of the five-hour usage limit and stays off after you switch it off until usage drops back under 90%.
 * **Remote access.** The same page on your phone through Tailscale, with every device paired by a one-time code, and Web Push when a chat needs you. See [Security](#security) and [Use from your phone](#use-from-your-phone-tailscale).
 
   <img src="docs/screenshots/phone.png" width="300" alt="The chat at phone width">
@@ -52,7 +52,7 @@ Words used below:
 
 * **Hook**: a command Claude Code runs at fixed moments (before a tool, when a turn ends). Homebase adds five, all running `hooks/asking.mjs`.
 * **Statusline**: the command Claude Code runs to fill the line under its input box. Homebase's also saves the numbers it is given, which is where the rate limits in the page header come from.
-* **☰ dialog**: the menu behind the ☰ button in the page header: your projects, new project, open folder, pair a device.
+* **☰ dialog**: opened from Settings (the gear in the page header) → Manage projects…: your projects, new project, open folder, pair a device.
 * **Homebase dir**: `~/.claude/homebase`, where Homebase keeps its own files.
 * **`TLDR:` line**: a one-line summary Claude puts in each reply, because the rules file asks for it.
 * **Needs you**: a chat that waits on your answer, a permission or a decision. When its question names an open MR or PR first (`!1856`, `MR 1856`, its URL), that row moves to Needs you and stands for the question; otherwise the chat gets a row of its own, whatever milestone is picked.
@@ -156,8 +156,8 @@ Before the first such rewrite after each server start, the file is copied to `se
    ```sh
    npm start                # the same as: node server.mjs; http://localhost:4321 (set PORT to change)
    ```
-5. Pick your projects in the ☰ dialog ("Projects on your board"). Homebase lists sessions whose transcript was written in the last 3 days, so the page is empty if you have not used Claude Code in that time.
-6. Start your first chat: ☰ → "Open existing folder…", pick a repo, and type a message in the box at the bottom. The list holds the git repos directly under `~/Projects`; if your code is somewhere else, set `baseDir` (see [New project](#new-project)).
+5. Pick your projects in the Manage projects dialog (gear in the header) ("Projects on your board"). Homebase lists sessions whose transcript was written in the last 3 days, so the page is empty if you have not used Claude Code in that time.
+6. Start your first chat: Settings → Manage projects… → "Open existing folder…", pick a repo, and type a message in the box at the bottom. The list holds the git repos directly under `~/Projects`; if your code is somewhere else, set `baseDir` (see [New project](#new-project)).
 7. Optional: phone access, see [Use from your phone](#use-from-your-phone-tailscale).
 
 What setup adds, with `<homebase-dir>` as the absolute path of this checkout:
@@ -253,14 +253,14 @@ They arrive with the page closed. On an iPhone (iOS 16.4+), open Homebase over H
 
 ## New project
 
-The ☰ dialog's "New project…" button asks for a name, creates a GitHub repo for your account, clones it, starts a Claude chat in tmux (`cc-new-<name>`) and adds the project to your board.
+The Manage projects dialog's "New project…" button asks for a name, creates a GitHub repo for your account, clones it, starts a Claude chat in tmux (`cc-new-<name>`) and adds the project to your board.
 It runs `gh` as you are signed in (`gh auth login`); to use a separate token instead, put it in the macOS keychain (`security add-generic-password -s <service> -a "$USER" -w`, a fine-grained token that may create repositories) and name the item as `keychainService` below.
 A keychain token is read when you press Create, kept in memory, handed only to `gh` as `GH_TOKEN` (with `GITHUB_TOKEN` removed), and scrubbed from any error shown.
 Claude Code's workspace trust dialog for the new folder is answered "Yes" for you, but only when the dialog names exactly the folder Homebase just cloned; nothing else is ever auto-answered.
 How other startup dialogs and slash-command panels are handled is in [`docs/internals.md`](docs/internals.md).
 If creating the repo fails nothing else happens; if cloning or starting the chat fails, the error says what already exists.
 
-To chat in a project that is already on disk, use "Open existing folder…" in the ☰ dialog (or "Open" on an already cloned repo under "From my GitHub").
+To chat in a project that is already on disk, use "Open existing folder…" in the Manage projects dialog (or "Open" on an already cloned repo under "From my GitHub").
 It lists the git repos directly under `baseDir`, most recently used first, leaving out any that already have a running Claude or tmux session, and starts a Claude chat there the same way (`POST /api/projects/open` with `{ "dir": ... }`).
 The server only starts it in an existing folder whose real path (symlinks and `..` resolved) is inside `baseDir`, or is the folder of a session it already shows; the trust dialog is answered for that folder too.
 
@@ -345,7 +345,7 @@ The old `HOMEBASE_LAN=1` mode, which handed the token to any device on the netwo
 
    (`tailscale serve status` shows it; `tailscale serve --https=443 http://127.0.0.1:4322 off` stops it.)
 4. On the phone open `https://mymac.tail1234.ts.net`. It shows "Pair this device".
-   On the Mac, open Homebase, ☰ → Pair a device…, and type the 6-digit code it shows on the phone.
+   On the Mac, open Homebase, Settings → Manage projects… → Pair a device…, and type the 6-digit code it shows on the phone.
    Pair once per browser: each app with its own browser (Chrome, Safari, an in-app browser) keeps its own cookie. The board shows the same projects on every device (`tracked.json` in the Homebase dir).
 
 How it stays safe:
@@ -354,7 +354,7 @@ How it stays safe:
 * A remote device without a valid device cookie gets only the pair page; no token, no app files, no API.
 * A code is valid for 5 minutes and works once; a new code replaces the old one. After 5 wrong codes in a minute, all tries are refused until the minute is over.
 * Pairing sets a random 256-bit cookie (HttpOnly, Secure, SameSite=Lax, kept 400 days). Lax, not Strict, so opening Homebase from the home screen or a link in another app keeps the pairing; cross-site POSTs are still refused by the `Sec-Fetch-Site`, `x-codetool`, Origin and token checks. Homebase stores only its SHA-256 in `~/.claude/homebase/devices.json`, with the device name and when it was last seen.
-* ☰ → Pair a device… also lists the paired devices; Revoke logs one out at once. Pairing is managed from the Mac only.
+* Settings → Manage projects… → Pair a device… also lists the paired devices; Revoke logs one out at once. Pairing is managed from the Mac only.
 * `Tailscale-User-Login` is set by `tailscale serve` itself, which drops any value the client sent; it is trusted only on the remote port, which only `serve` reaches.
 * A paired device gets the same per-start token as the Mac, so the Host, Origin and token checks above all apply too.
 * A paired device can read what a chat already shows it, and the Changes view (`GET /api/diff`): the diffs in the folders of listed sessions, never in a folder or of a file that only the request names.
@@ -378,7 +378,7 @@ A notification is titled "<project> needs you" and carries the question or the s
 If you lose the phone:
 
 1. In the Tailscale admin console (Machines), remove the phone. It can no longer reach the Mac; this works from any browser, away from the Mac too.
-2. On the Mac, ☰ → Pair a device… → Revoke next to the phone. It is logged out at once and gets no more notifications. Revoking works from the Mac only.
+2. On the Mac, Settings → Manage projects… → Pair a device… → Revoke next to the phone. It is logged out at once and gets no more notifications. Revoking works from the Mac only.
 
 Homebase has no lock of its own.
 Until one of the two is done, whoever holds the unlocked phone can read the chats and answer Claude's permission prompts, which approves shell commands on the Mac, so keep a screen lock on the phone.

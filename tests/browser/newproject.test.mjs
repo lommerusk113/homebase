@@ -20,6 +20,8 @@ const stubNew = (page, status, body) => page.ev(`(() => {
 })()`);
 
 const openDialog = async page => {
+    await page.click('#settings-btn');
+    await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
     await page.click('#manage');
     await page.waitFor(`${byId('dlg')}.open && document.querySelector('.d-new wa-button')`, { what: 'the projects dialog' });
     await page.click('.d-new wa-button');
@@ -160,6 +162,8 @@ export default {
         page.route = q => (q.url.includes('/api/projects/open')
             ? { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, name: 'newer', repo: null, dir, tmux: 'cc-new-newer', sessionId: null, steps: [{ id: 'chat', label: 'Starting chat', state: 'done' }] }) }
             : answerPosts(q));
+        await page.click('#settings-btn');
+        await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
         await page.click('#manage');
         await page.waitFor(`${byId('dlg')}.open && document.querySelector('.d-open-btn')`, { what: 'the Open existing folder entry' });
         await page.click('.d-open-btn');

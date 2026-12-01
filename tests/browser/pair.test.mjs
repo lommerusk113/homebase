@@ -6,6 +6,8 @@ import { join } from 'node:path';
 // The /api/pair/*, /api/tracked and /pair POSTs reach the server; they touch only devices.json and tracked.json in the test's data dir.
 const macRoute = answerPosts => q => (q.url.includes('/api/pair/') || q.url.includes('/api/tracked') ? null : answerPosts(q));
 async function openPairDialog(page) {
+    await page.click('#settings-btn');
+    await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
     await page.click('#manage');
     await page.waitFor(`document.querySelector('.d-pair-btn')`, { what: 'the Pair a device button' });
     await page.click('.d-pair-btn');
@@ -38,6 +40,8 @@ export default {
         assert.equal(await page.ev(`document.querySelector('#masters .welcome')`), null);
         assert.equal(await page.ev(`document.cookie`), '', 'the device cookie is HttpOnly');
         // pairing is done from the Mac: the phone's menu does not offer it
+        await page.click('#settings-btn');
+        await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
         await page.click('#manage');
         await page.waitFor(`document.querySelector('.d-log-btn')`, { what: 'the projects dialog on the phone' });
         assert.equal(await page.ev(`document.querySelector('.d-pair-btn')`), null);

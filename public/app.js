@@ -449,8 +449,7 @@ vue.load().then(m => {
     const header = $('header-island');
     m?.mount('Header', header);
     m?.mount('Issues', $('issues'));
-    m?.mount('TokenSaver', $('saver'));
-    m?.mount('Bell', $('bell-host'));
+    m?.mount('Settings', $('settings-host'));
     m?.mount('Projects', $('projects-host'));
     m?.mount('NewProject', $('new-dlg-host'));
     if (m && new URLSearchParams(location.search).has('vue')) {

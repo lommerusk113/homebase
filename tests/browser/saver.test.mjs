@@ -4,6 +4,13 @@ import { join } from 'node:path';
 import { sleep } from './cdp.mjs';
 
 const sw = `document.getElementById('saver-switch')`;
+// Settings is a slide-in opened by the header's gear
+const settings = async page => {
+    if (!(await page.ev(`document.querySelector('dialog.slide-in')?.open`))) {
+        await page.click('#settings-btn');
+        await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
+    }
+};
 
 export default {
     // The /api/saver POST reaches the server; it writes only token-saver.md in the test's data dir.
@@ -13,14 +20,16 @@ export default {
         rmSync(join(homebase, 'token-saver-choice'), { force: true });
         await open();
         page.route = q => (q.url.includes('/api/saver') ? null : answerPosts(q));
-        await page.waitFor(`${sw} && ${sw}.textContent.trim() === 'Token saver' && document.getElementById('saver').nextElementSibling === null`, { what: 'the switch in the footer' });
+        await page.waitFor(`${sw} && ${sw}.textContent.trim() === 'Token saver'`, { what: 'the switch in Settings' });
         assert.equal(await page.ev(`${sw}.checked`), false, 'off by default');
+        await settings(page);
         await page.click('#saver-switch');
         await page.waitFor(`${sw}.checked === true`, { what: 'the switch on' });
         await page.waitFor(`import('/core.js').then(c => c.api('/api/saver')).then(r => r.json()).then(j => j.on)`, { what: 'the server to know' });
         assert.match(readFileSync(file, 'utf8'), /^Token saver is on\. Main chat: run at most two helpers/);
         await page.goto(base);
         await page.waitFor(`${sw}?.checked === true`, { what: 'the switch still on after a reload' });
+        await settings(page);
         await page.click('#saver-switch');
         await page.waitFor(`${sw}.checked === false`, { what: 'the switch off again' });
         await page.waitFor(`import('/core.js').then(c => c.api('/api/saver')).then(r => r.json()).then(j => !j.on)`, { what: 'the server to know' });
@@ -38,6 +47,7 @@ export default {
         await page.goto(base);
         await page.waitFor(`${sw}`, { what: 'the switch' });
         assert.equal(held, 1, 'its load is still held back');
+        await settings(page);
         await page.click('#saver-switch');
         await page.waitFor(`import('/core.js').then(c => c.api('/api/saver')).then(r => r.json()).then(j => j.on)`, { what: 'the server to know' });
         await sleep(2000); // past the held-back load

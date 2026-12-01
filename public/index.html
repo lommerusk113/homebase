@@ -35,8 +35,6 @@
   <span class="sep">/</span>
   <!-- the Vue Header island (web/src/islands/Header.vue): project picker, milestone pill, and the update, offline and format notes -->
   <span id="header-island"></span><!-- also the needs-you pill, usage ring and Settings button -->
-  <span id="bell-host"></span><!-- the Vue Bell island (web/src/islands/Bell.vue) -->
-  <span id="projects-host"></span><!-- the Vue Projects island: the ☰ button and its dialog (web/src/islands/Projects.vue) -->
 </header>
 <div class="main">
   <div class="left" role="main">
@@ -48,7 +46,6 @@
     <div class="stale-note" role="status">Disconnected — showing the last known data</div>
     <div class="masters" id="masters" role="tabpanel" aria-labelledby="tab-work"></div>
     <div class="masters issues" id="issues" role="tabpanel" aria-labelledby="tab-issues" hidden></div><!-- the Vue Issues island (web/src/islands/Issues.vue) -->
-    <div class="foot"><div class="saver" id="saver"></div><!-- the Token saver switch: the TokenSaver island (web/src/islands/TokenSaver.vue) --></div>
   </div>
   <aside id="chat" aria-label="Chat">
     <div class="c-head" id="chat-head"></div><!-- tabs, branch, Push, Changes, the newer-session note: the ChatHead island (web/src/islands/ChatHead.vue) -->
@@ -84,6 +81,8 @@
   <wa-button slot="footer" size="s" appearance="outlined" data-dialog="close">Close</wa-button>
   <wa-button slot="footer" size="s" variant="brand" id="pair-new">New code</wa-button>
 </wa-dialog>
+<span id="settings-host"></span><!-- the Vue Settings island: the slide-in with theme, alerts and Token saver (web/src/islands/Settings.vue) -->
+<span id="projects-host"></span><!-- the Vue Projects island: the projects dialog (web/src/islands/Projects.vue) -->
 <span id="new-dlg-host"></span><!-- the Vue NewProject island: the New project dialog (web/src/islands/NewProject.vue) -->
 </body>
 </html>

@@ -81,5 +81,18 @@ export default {
         await page.waitFor(`!!${ask}`, { what: "the asking helper's Needs you row" });
         await page.clickOn(ask);
         await page.waitFor(`import('/core.js').then(m => m.state.focus === '${IDS.other}')`, { what: "the helper's chat, not the parent" });
+    },
+
+    'the Chats slide-in lists the main chat with its helper under it, and a helper row opens that helper': async ({ page, open, IDS }) => {
+        await open();
+        await page.ev(asHelper(IDS, null));
+        await page.waitFor(`${row}?.querySelector('.stop-btn')`, { what: "the helper's row" });
+        const item = id => `document.querySelector('#chats-host .cl-row[data-chat="${id}"]')`;
+        await page.click('#c-chats');
+        await page.waitFor(`${item(IDS.master)}?.checkVisibility() && ${item(IDS.other)}`, { what: 'the Chats slide-in with both chats' });
+        assert.deepEqual(await page.ev(`[...document.querySelectorAll('#chats-host .cl-row')].slice(0, 2).map(b => [b.dataset.chat, b.querySelector('.chat-tag').textContent, b.classList.contains('nested')])`),
+            [[IDS.master, 'Main chat', false], [IDS.other, 'Helper', true]], 'the main chat first, its helper nested under it');
+        await page.clickOn(item(IDS.other));
+        await page.waitFor(`import('/core.js').then(m => m.state.focus === '${IDS.other}') && !${item(IDS.other)}.checkVisibility()`, { what: 'the helper open and the slide-in closed' });
     }
 };

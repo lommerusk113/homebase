@@ -445,6 +445,7 @@ vue.load().then(m => {
     m?.mount('Header', header);
     m?.mount('Issues', $('issues'));
     m?.mount('Settings', $('settings-host'));
+    m?.mount('Chats', $('chats-host'));
     m?.mount('MilestoneModal', $('milestone-host'));
     if (m && !narrow()) {
         showTab(savedTab);

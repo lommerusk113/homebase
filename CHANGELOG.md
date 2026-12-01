@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* The chat head's Chats button opens a Chats slide-in: every chat of the project as a row (state dot, Main chat / Helper / Chat / Subagent tag, what it does and how long ago), helpers nested under their chat, a legend of the dots and Back to main chat.
 * On wide windows the milestone's issues open as a modal (header Issues button, or `2` / `t`; Esc closes it) instead of the Work | Issues switch above the board; phones keep the Issues tab in the bottom bar.
 * Five colour themes (Charcoal, Aubergine, Midnight, Forest, Light) replace following the system's light/dark; the choice is saved in the browser. The header drops the refresh button (the `r` key stays) and shows a Needs you pill, a usage ring with the limits in a popover (the footer strip is gone) and a Settings button: theme, desktop alerts, Token saver and the projects dialog (☰ is now Settings → Manage projects…).
 * The board has three sections, Needs you, Claude is working and Waiting on others, with counts and the dots' legend as a tooltip, and "Nothing needs you ✓" when empty; finished, merged and closed rows moved behind a Done button that opens a slide-in, replacing the folded groups. Move to picks one of the three sections.

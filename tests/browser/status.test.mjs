@@ -65,7 +65,7 @@ export default {
 
     'status bar: working, with the queued message': async ({ page, open, IDS }) => {
         await open({ chat: IDS.worker });
-        await page.waitFor(`${status}.startsWith('c-status working | Claude is working…')`, { what: 'working' });
+        await page.waitFor(`${status}.startsWith('c-status working | Working')`, { what: 'working' });
         await page.waitFor(`[...document.querySelectorAll('#feed .bubble.user')].some(b => b.textContent.includes('also update the docs') && b.querySelector('.b-note')?.textContent.startsWith('queued'))`, { what: 'the queued bubble' });
         assert.equal(await page.ev(`document.querySelector('#feed .replies')`), null, 'no quick replies while working');
     },

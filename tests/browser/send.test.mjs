@@ -11,18 +11,10 @@ export default {
         assert.deepEqual(r, { attach: true, row: '1px', composer: '0px' });
     },
 
-    'the upload button stays centered on the first line at 1, 3 and 8 lines, at desktop and phone width': async ({ page, open }) => {
+    'the options button sits in the bar below the message box, inside the field': async ({ page, open }) => {
         await open();
-        for (const [w, mobile] of [[1440, false], [390, true]]) {
-            await page.cmd('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile });
-            for (const lines of [1, 3, 8]) {
-                await page.ev(`document.getElementById('msg').value = ${JSON.stringify(Array(lines).fill('x').join('\n'))}`);
-                const d = await page.ev(`(async () => { const m = document.getElementById('msg'); await m.updateComplete; const t = m.shadowRoot.querySelector('textarea'), lh = parseFloat(getComputedStyle(t).lineHeight), pad = parseFloat(getComputedStyle(t).paddingTop), tb = t.getBoundingClientRect(), ab = document.getElementById('attach-btn').getBoundingClientRect(); return Math.abs((ab.top + ab.bottom) / 2 - (tb.top + pad + lh / 2)); })()`);
-                assert.ok(d <= 2, `attach icon is ${d}px off the first line with ${lines} lines at ${w}px`);
-            }
-            await page.ev(`document.getElementById('msg').value = ''`);
-        }
-        await page.cmd('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        const r = await page.ev(`(() => { const a = document.getElementById('attach-btn').getBoundingClientRect(), t = document.getElementById('msg').getBoundingClientRect(); return a.top >= t.bottom - 1; })()`);
+        assert.equal(r, true);
     },
 
     'the + button opens a menu with Add files…, and Esc closes it': async ({ page, open }) => {
@@ -271,8 +263,8 @@ export default {
         await page.ev(`(() => { const f = document.getElementById('feed'); for (let i = 0; i < 40; i++) { const b = document.createElement('div'); b.className = 'bubble assistant'; b.textContent = 'filler ' + i; f.prepend(b); } f.scrollTop = (f.scrollHeight - f.clientHeight) / 2; })()`);
         const before = await page.ev(geometry);
         assert.ok(before.scrollTop > 100, 'feed scrolled mid-way');
-        const statuses = [['working', 'Claude is working… · 3m'], ['asking', 'Claude is asking — see the question above'], ['error', 'Can’t reach Homebase — reconnecting…'],
-            ['working', `Claude is working… ${'and a very long status line that must ellipsize, not wrap '.repeat(3)}`], ['idle', 'Claude is done — your turn']];
+        const statuses = [['working', 'Working · 3m'], ['asking', 'Claude is asking — see the question above'], ['error', 'Can’t reach Homebase — reconnecting…'],
+            ['working', `Working · ${'and a very long status line that must ellipsize, not wrap '.repeat(3)}`], ['idle', 'Claude is done — your turn']];
         for (const [kind, text] of statuses) {
             await page.ev(`document.getElementById('status').className = 'c-status ${kind}'; document.getElementById('status-text').textContent = ${JSON.stringify(text)}`);
             await sleep(100);

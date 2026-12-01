@@ -59,3 +59,8 @@ function drop(e: DragEvent) {
     </form>
     <ChatDialogs />
 </template>
+
+<style>
+/* the dock grows with the working band and the options bar instead of overflowing over the feed */
+.c-input { height: auto; min-height: 88px; }
+</style>

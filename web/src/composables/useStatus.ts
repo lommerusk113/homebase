@@ -13,7 +13,7 @@ export function useStatus() {
 
     return {
         status, needsAnswer, jumpToNeeds, NEEDS_ANSWER,
-        /** amber from 60%, red from 85% */
+        /** amber from 80%, red from 90% */
         contextLevel: toRef(() => ctxLevel(session.value?.context ?? 0)),
         context: toRef(() => (session.value?.context != null ? `${Math.round(session.value.context)}%` : ''))
     };

@@ -138,7 +138,7 @@ export default {
         });
     },
 
-    'on a touch screen Enter adds a line and the send button sends; with a mouse there is no send button': async ({ page, open }) => {
+    'on a touch screen Enter adds a line and the send button sends; with a mouse the button is there too': async ({ page, open }) => {
         const sendBtn = `(document.getElementById('send-btn')?.offsetParent != null)`;
         await asPhone(page, async () => {
             await open();
@@ -154,7 +154,7 @@ export default {
             assert.deepEqual(page.posts.filter(p => p.url.includes('/api/send')).map(p => p.body), ['one\ntwo']);
         });
         await open();
-        assert.equal(await page.ev(sendBtn), false, 'no send button with a mouse');
+        assert.equal(await page.ev(sendBtn), true, 'the send button is always there');
     },
 
     'the message box shows its placeholder only: its screen-reader name takes no room': async ({ page, open }) => {

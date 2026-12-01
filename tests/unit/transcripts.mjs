@@ -235,7 +235,7 @@ import { say } from './helpers.mjs';
     assert.doesNotThrow(() => refuseIfBusy({ status: 'waiting', asking: false }));
     assert.doesNotThrow(() => refuseIfBusy({ status: 'idle' }));
 
-    assert.deepEqual([0, 59.9, 60, 84.9, 85, 100].map(ctxLevel), ['', '', 'warn', 'warn', 'hot', 'hot']);
+    assert.deepEqual([0, 79.9, 80, 89.9, 90, 100].map(ctxLevel), ['', '', 'warn', 'warn', 'hot', 'hot']);
     assert.deepEqual([canCompact({ status: 'idle' }), canCompact({ status: 'waiting' }), canCompact({ status: 'working' }), canCompact({ status: 'waiting', asking: true })], [true, true, false, false]);
 
     // thresholds are tokens: 150k / 200k of a 1M window, capped at 90% of a small one

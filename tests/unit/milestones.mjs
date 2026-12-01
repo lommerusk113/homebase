@@ -173,10 +173,10 @@ assert.equal(chatStatus({ error: true, working: true, asking: 'Pick one?' }).kin
 assert.match(chatStatus({ error: true }).text, /reconnecting/);
 assert.equal(chatStatus({ working: true, asking: 'Pick one?', items: [] }).kind, 'asking'); // asking wins
 const askedAt = new Date(now - 125 * 60_000).toISOString();
-assert.equal(chatStatus({ working: true, items: [{ role: 'user', at: askedAt }, { role: 'user', at: new Date(now).toISOString(), pending: true }] }, now).text, 'Claude is working… · 2h5m');
-assert.equal(chatStatus({ working: true, items: [] }, now).text, 'Claude is working…');
-assert.equal(chatStatus({ working: true, items: [] }, now, { needsYou: false, subagents: { running: 0, finished: 0 }, step: 'running npm test' }).text, 'Claude is working… · running npm test');
-assert.equal(chatStatus({ working: true, since: now - 2 * 60_000, items: [{ role: 'user', at: askedAt }] }, now).text, 'Claude is working… · 2m'); // turn start wins
+assert.equal(chatStatus({ working: true, items: [{ role: 'user', at: askedAt }, { role: 'user', at: new Date(now).toISOString(), pending: true }] }, now).text, 'Working · 2h5m');
+assert.equal(chatStatus({ working: true, items: [] }, now).text, 'Working');
+assert.equal(chatStatus({ working: true, items: [] }, now, { needsYou: false, subagents: { running: 0, finished: 0 }, step: 'running npm test' }).text, 'Working · running npm test');
+assert.equal(chatStatus({ working: true, since: now - 2 * 60_000, items: [{ role: 'user', at: askedAt }] }, now).text, 'Working · 2m'); // turn start wins
 console.log('ok chat status');
 // a chat row (session: branch + cwd, no MR) on an issue branch of another milestone is hidden too
 assert.equal(inMilestone({ branch: '2263-dimension-links-only', worktreePath: '/p/.claude/worktrees/2263-dimension-links-only' }, { id: 7, issues: new Set([5]) }), false);

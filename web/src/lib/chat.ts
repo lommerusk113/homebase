@@ -36,11 +36,11 @@ export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null
     const at = d.since ?? Date.parse(d.items?.findLast(i => i.role === 'user' && !i.pending)?.at as string);
     const m = (now - at) / 60000 | 0;
 
-    return { kind: 'working', text: `Claude is working…${m > 0 ? ` · ${hoursMinutes(m)}` : ''}${s?.step ? ` · ${s.step}` : ''}` };
+    return { kind: 'working', text: `Working${s?.step ? ` · ${s.step}` : ''}${m > 0 ? ` · ${hoursMinutes(m)}` : ''}` };
 };
 
-/** Context window use, as a level for the gauge colour: amber from 60%, red from 85%. */
-export const ctxLevel = (p: number): '' | 'warn' | 'hot' => (p >= 85 ? 'hot' : p >= 60 ? 'warn' : '');
+/** Context window use, as a level for the gauge colour: amber from 80%, red from 90%. */
+export const ctxLevel = (p: number): '' | 'warn' | 'hot' => (p >= 90 ? 'hot' : p >= 80 ? 'warn' : '');
 
 // Commands with nothing between them show as one line: the run starting at n, or [] where n is inside one. One with
 // a hint (a picker left open) stays its own line, so the hint is never folded away.

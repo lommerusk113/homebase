@@ -42,7 +42,7 @@ export default {
 
     'working or asking: no nudge, and the menu item is disabled': async ({ page, open, IDS }) => {
         await open({ chat: IDS.worker });
-        await page.waitFor(`document.getElementById('status-text').textContent.startsWith('Claude is working…')`, { what: 'working' });
+        await page.waitFor(`document.getElementById('status-text').textContent.startsWith('Working')`, { what: 'working' });
         assert.equal(await page.ev(`${item}.disabled`), true);
         assert.equal(await page.ev(`${nudge}.hidden`), true);
 

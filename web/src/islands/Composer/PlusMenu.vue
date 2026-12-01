@@ -38,8 +38,8 @@ function picked() {
 
 <template>
     <wa-dropdown class="c-plus" id="plus-menu" placement="top-start" @wa-select="select">
-        <button class="c-attach" id="attach-btn" type="button" slot="trigger" aria-label="Add files and chat options" title="Add files and chat options">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <button class="c-attach" id="attach-btn" type="button" slot="trigger" aria-label="Chat options and add files" title="Chat options and add files">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" /></svg>
         </button>
         <wa-dropdown-item value="files">Add files…</wa-dropdown-item>
         <hr class="c-sep">

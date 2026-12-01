@@ -11,5 +11,5 @@ const note = computed(() => {
 </script>
 
 <template>
-    <div :class="['answer', { yes, failed: answer.error }]"><span class="mark">{{ answer.error ? '!' : yes ? '✓' : '✕' }}</span>{{ ` You: ${answer.text}${note ? ` · ${note}` : ''}` }}</div>
+    <div :class="['answer', { yes, failed: answer.error }]"><span class="mark">{{ answer.error ? '!' : 'Answered ·' }}</span>{{ ` You: ${answer.text}${note ? ` · ${note}` : ''}` }}</div>
 </template>

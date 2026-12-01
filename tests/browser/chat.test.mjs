@@ -178,7 +178,7 @@ export default {
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#feed .replies wa-button')].map(b => b.firstChild.textContent)`), ['Yes', 'Do both', 'No']);
         assert.ok(await page.ev(`!!${bubble('tag the release')}.querySelector('.replies')`), 'the options sit inside the card that asks');
         await page.click('#feed .replies wa-button:last-child');
-        await page.waitFor(`${bubble('tag the release')}.querySelector('.answer')?.textContent === '✕ You: No · sending…'`, { what: 'the answer tag' });
+        await page.waitFor(`${bubble('tag the release')}.querySelector('.answer')?.textContent === 'Answered · You: No · sending…'`, { what: 'the answer tag' });
         assert.deepEqual(page.posts.map(p => [new URL(p.url).pathname + new URL(p.url).search, p.body]), [[`/api/send?id=${IDS.master}`, 'No']]);
         assert.equal(await page.ev(`document.querySelector('#feed .replies')`), null, 'chips gone once answered');
     },
@@ -193,7 +193,7 @@ export default {
         await page.waitFor(`${bubble('link them from the README')}`, { what: 'the newest bubble' });
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#feed .replies')].map(r => r.closest('.bubble').textContent.includes('README'))`), [false], 'chips only under the older question while Claude works');
         await page.clickOn(`${bubble('tag the release')}.querySelector('.replies wa-button:last-child')`);
-        await page.waitFor(`${bubble('tag the release')}.querySelector('.answer')?.textContent === '✕ You: No · sending…'`, { what: 'the answer tag on the older question' });
+        await page.waitFor(`${bubble('tag the release')}.querySelector('.answer')?.textContent === 'Answered · You: No · sending…'`, { what: 'the answer tag on the older question' });
         assert.deepEqual(page.posts.map(p => [new URL(p.url).pathname + new URL(p.url).search, p.body]),
             [[`/api/send?id=${IDS.master}`, 'No\n\n(Answering your earlier question from 2026-11-14T10:00:00.000Z: "Should I tag the release?")']]);
         assert.equal(await page.ev(`[...document.querySelectorAll('#feed .bubble.user')].length`), 0, 'no bubble with the note');
@@ -212,7 +212,7 @@ export default {
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#feed .replies wa-button')].map(c => [c.firstChild.textContent, c.querySelector('.rec')?.textContent, c.getAttribute('appearance')])`),
             [['Postgres', 'Recommended', 'accent'], ['SQLite', null, 'outlined']], 'one chip per option, the recommended one primary');
         await page.click('#feed .replies wa-button:last-child');
-        await page.waitFor(`${b}.querySelector('.answer')?.textContent === '✓ You: SQLite · sending…'`, { what: 'the answer tag' });
+        await page.waitFor(`${b}.querySelector('.answer')?.textContent === 'Answered · You: SQLite · sending…'`, { what: 'the answer tag' });
         assert.deepEqual(page.posts.map(p => [new URL(p.url).pathname + new URL(p.url).search, p.body]), [[`/api/send?id=${IDS.master}`, 'SQLite']]);
     },
 
@@ -239,7 +239,7 @@ export default {
         await ready(page);
         page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         const b = bubble('Which database should be the default');
-        await page.waitFor(`${b}?.querySelector('.answer')?.textContent === '✓ You: Postgres'`, { what: 'the card answer as the answer tag' });
+        await page.waitFor(`${b}?.querySelector('.answer')?.textContent === 'Answered · You: Postgres'`, { what: 'the card answer as the answer tag' });
         assert.equal(await page.ev(`document.querySelector('#feed .replies')`), null, 'no chips');
         assert.equal(await page.ev(`!!${b}.querySelector('.need-pill')`), false, 'no longer needs you');
     },

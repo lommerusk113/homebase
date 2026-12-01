@@ -55,7 +55,7 @@ export default {
     'the chat shows a divider at the compact boundary, not the summary': async ({ page, open }) => {
         await open();
         await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the chat' });
-        assert.equal(await page.ev(`[...document.querySelectorAll('#feed .tools.compact')].map(t => t.textContent).join()`), 'Conversation compacted');
+        assert.match(await page.ev(`[...document.querySelectorAll('#feed .tools.compact')].map(t => t.textContent).join()`), /^Conversation compacted( · (just now|\d+[mhd] ago))?$/);
         assert.equal(await page.ev(`document.getElementById('feed').textContent.includes('SUMMARY-TEXT')`), false);
     },
 

@@ -32,3 +32,8 @@ provide(UnreadKey, useUnread());
         <div v-if="view.welcome" class="welcome">{{ view.welcome }}</div>
     </FeedPlace>
 </template>
+
+<style>
+/* the transcript: one centred column, at most 760px wide, in the wide chat */
+#feed.c-feed { padding-inline:max(16px, calc((100% - 760px) / 2)); gap:14px; }
+</style>

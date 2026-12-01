@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One of the board's sections: its work rows, then the review requests and the chats' own rows it holds (Needs you:
-// asking and stopped chats; Claude is working: starting and working ones). Needs you says so when it is empty.
+// asking and stopped chats; Claude is working: starting and working ones). Only drawn when it has rows (useBoardGroups).
 import { computed } from 'vue';
 import { LEGEND, SECTIONS, type Section } from '@/lib/rows';
 import { BoardGroupsKey, ChatRowsKey, useInjected } from '@/keys';
@@ -21,8 +21,7 @@ const def = computed(() => SECTIONS.find(s => s.key === props.section)!);
 <template>
     <section :id="section === 'needs-you' ? 'needs-you' : undefined" :class="`group g-${section}`">
         <h2 class="g-head" :title="LEGEND"><StateDot :state="def.dot" :tip="LEGEND" />{{ def.label }} · {{ count(section) }}</h2>
-        <p v-if="!count(section)" class="g-none">Nothing needs you ✓</p>
-        <table v-else class="rows" role="grid" :aria-label="def.label">
+        <table class="rows" role="grid" :aria-label="def.label">
             <ItemRows v-for="x in items(section)" :id="x.key" :key="x.key" />
             <!-- after the item rows: a fixed-layout table takes its column widths from the first row, and these span them all -->
             <ReviewRow v-for="r in reviewsIn(section)" :key="r.url" :url="r.url" />
@@ -38,6 +37,3 @@ const def = computed(() => SECTIONS.find(s => s.key === props.section)!);
     </section>
 </template>
 
-<style scoped>
-.g-none { margin: 0; padding: 4px 16px 12px; color: var(--muted); font-size: 13px; }
-</style>

@@ -58,7 +58,7 @@ export default {
             await new Promise(r => setTimeout(r)); // the island draws a tick later
             return [document.querySelector('#masters .d-empty, #masters .welcome')?.textContent ?? null, document.querySelectorAll('#masters .g-head').length];
         })()`);
-        assert.deepEqual(out, [null, 2], 'Needs you, empty, and Waiting on others');
+        assert.deepEqual(out, [null, 1], 'only Waiting on others: an empty Needs you is not shown');
     },
 
     'an MR without a milestone is hidden under a picked milestone': async ({ page, open }) => {

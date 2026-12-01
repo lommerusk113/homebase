@@ -7,7 +7,7 @@ import type { useWorkItems } from '@/composables/useWorkItems';
 import type { useChatRows } from '@/composables/useChatRows';
 import type { useReviews } from '@/composables/useReviews';
 
-/** The board's sections: Needs you (always), Claude is working and Waiting on others when they have rows, and Done behind a button. */
+/** The board's sections: Needs you, Claude is working and Waiting on others, each only when it has rows, and Done behind a button. */
 export function useBoardGroups(work: ReturnType<typeof useWorkItems>,
                                chats: ReturnType<typeof useChatRows>,
                                reviews: ReturnType<typeof useReviews>) {
@@ -25,7 +25,7 @@ export function useBoardGroups(work: ReturnType<typeof useWorkItems>,
             : reviewsIn(key).length);
     const count = (key: Section) => items(key).length + extra(key);
 
-    const sections = computed(() => SECTIONS.filter(s => s.key === 'needs-you' || count(s.key)));
+    const sections = computed(() => SECTIONS.filter(s => count(s.key)));
     const loading = computed(() => !!hooks.milestoneHolding?.());
     // a board with no rows at all says so in words, as the welcome does
     const empty = computed(() => {

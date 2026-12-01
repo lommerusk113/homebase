@@ -356,14 +356,6 @@ export function foldButton(body, key, lead) {
     return btn;
 }
 
-// One line that opens: the line, its Show more next to it, the body under them.
-/** @param {HTMLElement} line @param {HTMLElement} body @param {string} key */
-export function foldLine(line, body, key) {
-    const box = el('div', 'fold-line');
-    box.append(line, foldButton(body, key), body);
-    return box;
-}
-
 // Plug-in points: app.js sets hooks.refresh for keys.js's r, hooks.setProject for its [ and ] and hooks.reloadServer for the header's "Reload server";
 // the Vue islands set hooks.inMilestone and hooks.milestoneId (the picked milestone, useMilestoneFilter), hooks.openProjects for g p (the Header island) and hooks.collapseIssue for Esc (useIssues);
 // keys.js sets hooks.rendered, which list.js and the Issues island call after each render, and hooks.refocus, which diff.js calls when the element it was opened from is gone.

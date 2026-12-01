@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* The chat is now the big left column and the board a right aside. The chat head is one row: the main chat's tab (and the open helper's or chat's) with its kind, the branch, unpushed commits with Push, and Changes with the number of changed files; a focused chat or helper gets its way back on a line under it.
 * A helper sent two or more messages while it worked no longer stays in Doing forever: Claude Code runs them together as one turn with one result, and the board now expects just that.
 * Helpers run in auto mode (`--permission-mode auto`) like the main chats, instead of asking on the board before every command outside the allowlist.
 * The chat header's "New session started in … · Switch" note is now a highlighted pill with a solid Switch button, and the chat title gives way to it instead of the other way round.

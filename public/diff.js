@@ -1,5 +1,5 @@
-// The Changes view's old-page side (GET /api/diff, server/diff.mjs; read-only). The panel and the chat header's button
-// are Vue islands (web/src/islands/Diff.vue and DiffButton.vue): this file puts them into the page.
+// The Changes view's old-page side (GET /api/diff, server/diff.mjs; read-only). The panel is a Vue island
+// (web/src/islands/Diff.vue): this file puts it into the page; the chat head's button is in islands/ChatHead.vue.
 import { el, hooks, vue } from './core.js';
 
 // Resolves to the unmount, or to null when web/ isn't built.
@@ -56,15 +56,10 @@ export function closeDiff() {
     }
 }
 
-// The chat's corner "±" (Changes) button: the DiffButton island at the end of the chat's top strip, mounted once. It
-// reads the shown chat from chatHead (useChatDiffCount in web/src/composables/useDiffCounts.ts) after the bump.
-export const chatHead = { session: /** @type {Session | null} */ (null), mounted: false };
+// The shown chat, for the chat head's Changes button (useChatDiffCount in web/src/composables/useDiffCounts.ts), read after the bump.
+export const chatHead = { session: /** @type {Session | null} */ (null) };
 /** @param {Session | null} s */
 export function syncDiff(s) {
     chatHead.session = s;
-    if (!chatHead.mounted) {
-        chatHead.mounted = true;
-        mount('DiffButton', document.querySelector('#chat .c-head').appendChild(el('span', 'c-diff-slot')));
-    }
     vue.bump();
 }

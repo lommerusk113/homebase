@@ -1,6 +1,6 @@
 // Chat column: bound to one master session, default the most recently active tracked one.
 import { api, $, el, state, store, visibleSessions, updateTitle, setOffline, waitsOnYou, composer, vue } from './core.js';
-import { renderBoard, sessionTopic } from './list.js';
+import { renderBoard } from './list.js';
 import { syncDiff } from './diff.js';
 
 // Subagent and worktree sessions never become the chat's master on their own.
@@ -41,7 +41,10 @@ export function newerSession(visible, s) {
 const bindKey = () => `chat:${state.project}`;
 // only sessions in the selected project(s)
 /** @returns {Session | null} */
-export const chatSession = () => (state.focus && visibleSessions().find(s => s.id === state.focus)) || pickChat(visibleSessions(), store.get(bindKey()), state.chat);
+export const chatSession = () => (state.focus && visibleSessions().find(s => s.id === state.focus)) || mainSession();
+// The project's main chat, whatever is focused: the chat head's first tab.
+/** @returns {Session | null} */
+export const mainSession = () => pickChat(visibleSessions(), store.get(bindKey()), state.chat);
 // The tmux session of the selected project's chat while it is still starting (no transcript yet), else null.
 export const startingTarget = () => (state.startingTmux === `cc-new-${state.project}` ? state.startingTmux : null);
 let chatKey = null;
@@ -92,8 +95,7 @@ export function focusChat(id, helper = null) {
     const shown = !activeHelper() && chatSession()?.id;
     composer.endDiscuss(); // a Discuss started on the chat we leave is not about this one
     state.helper = helper && { sid: id, ...helper };
-    nextId = null;
-    $('c-next').hidden = true;
+    head.next = null;
     state.focus = id;
     followFocus();
     renderBoard();
@@ -119,7 +121,6 @@ function followFocus() {
 // After a focused question is answered the user stays in that chat (Back or Esc leaves); when another chat waits on the
 // user, the header offers "Next: <title> →". Nothing but a user action moves the pane.
 let returnTimer;
-let nextId = null;
 /** @param {string} sid */
 export function answered(sid) {
     if (sid !== state.focus) {
@@ -132,9 +133,8 @@ export function answered(sid) {
         }
         const next = visibleSessions().find(o => o.id !== sid && waitsOnYou(o));
         if (next) {
-            nextId = next.id;
-            $('c-next').textContent = `Next: ${next.title || sessionTopic(next)} →`;
-            $('c-next').hidden = false;
+            head.next = next;
+            vue.bump();
         }
     }, 1500);
 }
@@ -148,9 +148,15 @@ export function unfocusChat() {
     if (parent) {
         return focusChat(parent); // a helper in its own chat: back to its parent (the main chat, when that is the parent, ends the focus)
     }
+    toMain();
+}
+// The main chat's tab: straight back to it from a focused chat or a helper.
+export function toMain() {
+    clearTimeout(returnTimer);
     if (state.focus) {
         composer.endDiscuss();
         state.focus = null;
+        state.helper = null;
         renderBoard();
         refreshChat();
     }
@@ -210,14 +216,6 @@ export function focusComposer(e) {
     }
 }
 
-// Text that is rewritten on every poll: an unchanged node is left alone, so a live region does not repeat itself.
-/** @param {HTMLElement} node @param {string} text */
-const setText = (node, text) => {
-    if (node.textContent !== text) {
-        node.textContent = text;
-    }
-};
-
 // Screen readers hear a reply of the open chat once, when its turn ends: its topic, its TLDR (or first line) and whether
 // it waits on the user. Not on opening a chat, and a question is announced by its card.
 /** @type {{ sid: string, id?: string }} */
@@ -247,72 +245,24 @@ export function jumpToNeeds() {
     t.focus({ preventScroll: true });
 }
 
-// "New session started in …" above the feed, for a newer master in the bound session's project.
-/** @param {Session | null} s */
-function showNewer(s) {
+// The chat head (web/src/islands/ChatHead.vue, useChatHead.ts) draws from this after the bump: the shown chat, a newer
+// master in its project ("Switch", only on the main chat), and the chat that waits next after an answer ("Next: … →").
+/** @type {{ session: Session | null, newer: Session | null, next: Session | null }} */
+export const head = { session: null, newer: null, next: null };
 
-    const newer = newerSession(visibleSessions(), s);
-    $('newer').hidden = !newer;
-    if (newer) {
-        setText($('newer-text'), `New session started in ${newer.project} · `);
-        $('newer-go').onclick = () => bindChat(newer.id);
-    }
-}
-
-// The chat card's top strip (back, branch chips, Changes).
+// The chat head's state, and the chat card's off-main look; the URL hash brings a reload back to a shown helper.
 /** @param {Session | null} s */
 function showHead(s) {
 
-    const off = !!s && s.id === state.focus; // not on the main chat: a focused chat or a helper
-    $('c-back').hidden = !off;
-    $('chat').classList.toggle('off-main', off);
+    head.session = s;
+    head.newer = state.focus ? null : newerSession(visibleSessions(), s);
+    $('chat').classList.toggle('off-main', !!s && s.id === state.focus);
     const helper = activeHelper();
-    $('c-name').textContent = helper ? `Helper · ${helper.description}` : off ? `${s.parentId ? 'Helper · ' : ''}${s.title || sessionTopic(s)}` : s ? `Main chat · ${s.title || sessionTopic(s)}` : 'Main chat';
-    const parent = s?.parentId && state.sessions.find(o => o.id === s.parentId);
-    $('c-back').textContent = helper ? `← Back to ${s.title || sessionTopic(s)}` : parent ? `← Back to ${parent.title || sessionTopic(parent)}` : '← Back to main';
     const hash = helper ? `#chat=${encodeURIComponent(helper.sid)}&agent=${encodeURIComponent(helper.id)}` : '';
     if (location.hash !== hash) {
         history.replaceState(null, '', location.pathname + location.search + hash); // a reload comes back to the helper
     }
-    $('c-next').hidden = $('c-back').hidden || !nextId;
-    const branch = $('c-branch'), un = $('c-unpushed');
-    branch.hidden = !s?.branch;
-    branch.textContent = branch.title = s?.branch ?? '';
-    branch.classList.toggle('warn', /^(main|master)$/.test(s?.branch ?? '') && !s?.hobby);
-    un.hidden = !(s?.unpushed > 0);
-    un.textContent = `${s?.unpushed} unpushed`;
-    const push = $('c-push');
-    push.hidden = un.hidden || !!s?.pushBlocked;
-    if (push.hidden || push.dataset.sid !== s?.id) {
-        push.dataset.sid = s?.id ?? '';
-        $('c-push-err').hidden = true;
-    }
-    syncDiff(s);
-}
-
-// Push: the server decides what may go (never a work repo's default branch, never a force); its last git error line shows next to the button.
-async function pushHead() {
-
-    const s = chatSession(), push = /** @type {HTMLButtonElement} */ ($('c-push')), err = $('c-push-err');
-    if (!s || push.disabled) {
-        return;
-    }
-    push.disabled = true;
-    push.textContent = 'Pushing…';
-    err.hidden = true;
-    try {
-        const r = await api('/api/push', { method: 'POST', body: JSON.stringify({ session: s.id }) });
-        if (!r.ok) {
-            throw new Error((await r.text()) || `Push failed (${r.status})`);
-        }
-        s.unpushed = (await r.json()).unpushed;
-    } catch (e) {
-        err.textContent = err.title = e instanceof Error ? e.message : 'Push failed';
-        err.hidden = false;
-    }
-    push.disabled = false;
-    push.textContent = 'Push';
-    showHead(chatSession());
+    syncDiff(s); // bumps
 }
 
 // Above a focused (not main) chat's question: what it is about, its title and linked MR, then its last reply's TLDR.
@@ -367,7 +317,6 @@ export async function refreshChat() {
         store.set(bindKey(), s.id);
         renderBoard();
     }
-    showNewer(state.focus ? null : s);
     showHead(s);
     await composer.boot(s ? null : state.startingTmux); // only a chat still starting: a running one's ❯ prompts and questions aren't startup dialogs
     if (!s) {
@@ -461,9 +410,7 @@ export function initChat() {
         m?.mount('Ask', $('asks'));
         m?.mount('Wait', $('wait-host'));
         m?.mount('Rules', $('rules-host'));
+        m?.mount('ChatHead', $('chat-head'));
     });
-    $('c-back').onclick = unfocusChat;
-    $('c-push').onclick = pushHead;
-    $('c-next').onclick = () => nextId && focusChat(nextId);
     document.addEventListener('keydown', e => e.key === 'Escape' && state.focus && !e.composedPath().some(n => /^(INPUT|WA-TEXTAREA|TEXTAREA|WA-DIALOG|WA-DROPDOWN)$/.test(/** @type {Element} */ (n).nodeName || '')) && unfocusChat());
 }

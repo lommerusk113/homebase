@@ -117,3 +117,7 @@ export const ProjectsKey: InjectionKey<ReturnType<typeof useProjects>> = Symbol(
 
 // Which slide-in is open (composables/usePanel.ts): the state is module-level, so any island may provide it.
 export const PanelKey: InjectionKey<ReturnType<typeof import('@/composables/usePanel').usePanel>> = Symbol('panel');
+
+// the chat head (islands/ChatHead.vue)
+export const ChatHeadKey: InjectionKey<ReturnType<typeof import('@/composables/useChatHead').useChatHead>> = Symbol('chatHead');
+export const ChatDiffKey: InjectionKey<ReturnType<typeof import('@/composables/useDiffCounts').useChatDiffCount>> = Symbol('chatDiff');

@@ -6,9 +6,9 @@ import { sleep } from './cdp.mjs';
 const sw = `document.getElementById('saver-switch')`;
 // Settings is a slide-in opened by the header's gear
 const settings = async page => {
-    if (!(await page.ev(`document.querySelector('dialog.slide-in')?.open`))) {
+    if (!(await page.ev(`document.querySelector('dialog.slide-in[aria-label="Settings"]')?.open`))) {
         await page.click('#settings-btn');
-        await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
+        await page.waitFor(`document.querySelector('dialog.slide-in[aria-label="Settings"]')?.open`, { what: 'Settings' });
     }
 };
 

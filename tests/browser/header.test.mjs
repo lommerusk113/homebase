@@ -72,7 +72,7 @@ export default {
 
     'the picker button signals chats waiting in other projects, and the Work count is only the board\'s own Needs you rows': async ({ page, open, IDS }) => {
         const titleCount = `Number(document.title.match(/^\\((\\d+)\\)/)?.[1] ?? 0)`;
-        const workN = `(() => { const n = document.querySelector('#tabs .work-n'); return n.hidden ? 0 : Number(n.textContent); })()`;
+        const workN = `(() => { const n = document.querySelector('#needs-pill'); return n ? Number(n.textContent.replace(/\\D/g, '')) : 0; })()`;
         const needsRows = `document.querySelectorAll('#masters .g-needs-you tr[data-key]').length`;
         await open({ tracked: '["gamma","beta"]', project: 'gamma' });
         await page.waitFor(`${btn}.dataset.other && ${titleCount} > 0`, { what: 'the cue on the picker button and the global title count' });
@@ -82,7 +82,6 @@ export default {
         assert.equal(await page.ev(`getComputedStyle(${btn}, '::after').content`), `"${other}"`, 'a bare numeral on the button');
         assert.equal(await page.ev(`!!document.getElementById('proj-chips')`), false, 'no project pills');
         assert.equal(await page.ev(needsRows), 0, 'a quiet project: no Needs you rows');
-        await page.click('#tabs [data-tab="issues"]');
         assert.equal(await page.ev(workN), 0, 'no count on Work for the other project\'s items');
         await page.click('#project');
         await page.click('.pp-row[data-value="beta"]');
@@ -91,8 +90,6 @@ export default {
         assert.ok(rows >= 1);
         assert.equal(await page.ev(workN), rows, 'the count equals the Needs you rows on the board');
         assert.ok(!(await page.ev(`${btn}.dataset.other`)), 'nothing waits in the other project now');
-        await page.click('#tabs [data-tab="work"]');
-        assert.equal(await page.ev(`getComputedStyle(document.querySelector('#tabs .work-n')).display`), 'none', 'on Work the group heading says it');
     },
 
     'milestone pill is hidden for a project without milestones and shown for one with': async ({ page, open }) => {

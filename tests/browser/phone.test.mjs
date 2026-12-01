@@ -23,7 +23,7 @@ export default {
     'the bottom bar switches between the chat, Work and Issues, and a tap on an asking row opens its chat': async ({ page, open, IDS }) => {
         await asPhone(page, async () => {
             await open({ project: 'all' });
-            assert.equal(await page.ev(`${shown('feed')} && !${shown('masters')} && !${shown('tabs')}`), true, 'the chat full screen by default, no side-by-side');
+            assert.equal(await page.ev(`${shown('feed')} && !${shown('masters')}`), true, 'the chat full screen by default, no side-by-side');
             await page.waitFor(`/^\\(\\d+\\) Homebase$/.test(document.title) && ${shown('pt-work-n')}`, { what: 'the Work badge, the count in the title' });
             await pane(page, 'work');
             assert.equal(await page.ev(`${shown('masters')} && !${shown('feed')}`), true, 'the board, not the chat');

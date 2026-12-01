@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* On wide windows the milestone's issues open as a modal (header Issues button, or `2` / `t`; Esc closes it) instead of the Work | Issues switch above the board; phones keep the Issues tab in the bottom bar.
 * Five colour themes (Charcoal, Aubergine, Midnight, Forest, Light) replace following the system's light/dark; the choice is saved in the browser. The header drops the refresh button (the `r` key stays) and shows a Needs you pill, a usage ring with the limits in a popover (the footer strip is gone) and a Settings button: theme, desktop alerts, Token saver and the projects dialog (☰ is now Settings → Manage projects…).
 * The chat is now the big left column and the board a right aside. The chat head is one row: the main chat's tab (and the open helper's or chat's) with its kind, the branch, unpushed commits with Push, and Changes with the number of changed files; a focused chat or helper gets its way back on a line under it.
 * A helper sent two or more messages while it worked no longer stays in Doing forever: Claude Code runs them together as one turn with one result, and the board now expects just that.

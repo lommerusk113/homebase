@@ -3,6 +3,8 @@
 // filters the board and fills the Issues tab. No pill for "All my projects", none (and no gap) without milestones.
 import { computed, ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
+import { hooks } from 'old/core.js';
+import { usePanel } from '@/composables/usePanel';
 import { MilestoneFilterKey, useInjected } from '@/keys';
 import PillSummary from './PillSummary.vue';
 import PillMenu from './PillMenu.vue';
@@ -10,6 +12,7 @@ import PillMenu from './PillMenu.vue';
 const { data, busy, empty } = useInjected(MilestoneFilterKey);
 const pick = useTemplateRef('pick');
 const open = ref(false);
+const panel = usePanel();
 
 // no milestones: the answer is the user's own issues, which the Issues tab shows without the pill
 const bare = computed(() => !!data.value && !data.value.milestones.length && !data.value.loading && (!data.value.reason || data.value.reason === 'none'));
@@ -51,5 +54,6 @@ function chosen(e: MouseEvent) {
             <PillSummary />
             <PillMenu @click="chosen" />
         </details>
+        <button v-if="data !== null && !bare" id="milestone-open" type="button" :hidden="panel.current.value === 'milestone'" class="quiet" title="Open the milestone's issues (2)" @click="hooks.showMilestone?.(true)">Issues</button>
     </span>
 </template>

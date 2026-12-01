@@ -3,7 +3,7 @@ import { api, $, el, state, store, syncClock, saveTracked, checkProject, notifyO
 import { renderBoard, select, attentionEvents, askingEvents, sessionTopic } from './list.js';
 import { refreshChat, initChat, bindChat, focusChat, isMaster, chatSession } from './chat.js';
 import { initKeys } from './keys.js';
-import { showTab, activeTab } from './issues.js';
+import { showTab, narrow } from './issues.js';
 import { refreshLog } from './log.js';
 
 /** @param {string} name a tracked project or 'all' */
@@ -367,19 +367,14 @@ async function pollOnce() {
     refreshVersion();
 }
 
-for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('#tabs button'))) {
-    b.onclick = () => showTab(b.dataset.tab);
+// wide windows open the milestone modal only for a saved Issues view from before it was a modal; the choice is not kept
+const savedTab = store.get('tab');
+if (!narrow()) {
+    store.set('tab', 'work');
 }
-// with two segments every arrow key goes to the other one; selection follows focus, as in a tablist
-$('tabs').addEventListener('keydown', e => {
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-        const want = e.key === 'Home' ? 'work' : e.key === 'End' ? 'issues' : activeTab() === 'work' ? 'issues' : 'work';
-        showTab(want);
-        /** @type {HTMLElement} */ (document.querySelector(`#tabs [data-tab="${want}"]`)).focus();
-        e.preventDefault();
-    }
-});
-showTab(store.get('tab'));
+if (narrow()) {
+    showTab(savedTab);
+}
 
 // Narrow windows (≤ 900px, styles.css: phones, and desktops zoomed in): the bottom bar shows the chat or one board tab. body[data-pane] does nothing wider.
 /** @param {string} pane chat, work or issues */
@@ -450,6 +445,10 @@ vue.load().then(m => {
     m?.mount('Header', header);
     m?.mount('Issues', $('issues'));
     m?.mount('Settings', $('settings-host'));
+    m?.mount('MilestoneModal', $('milestone-host'));
+    if (m && !narrow()) {
+        showTab(savedTab);
+    }
     m?.mount('Projects', $('projects-host'));
     m?.mount('NewProject', $('new-dlg-host'));
     if (m && new URLSearchParams(location.search).has('vue')) {

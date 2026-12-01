@@ -1,22 +1,21 @@
-// The board's two views: Work and Issues. The Issues tab's logic is web/src/lib/issues.ts, the tab itself the Issues island
-// (web/src/islands/Issues.vue) drawn from useIssues.ts.
+// The board's two views: Work and Issues (logic: web/src/lib/issues.ts; the tab itself the Issues island). Narrow windows (≤ 900px: phones) switch them with the bottom bar (app.js showPane) and the
+// choice survives reloads; wider ones always show Work, and Issues is the milestone modal (the MilestoneModal island sets
+// hooks.showMilestone / hooks.milestoneOpen). 1 and 2 pick one, t swaps (keys.js).
 import { $, store, hooks } from './core.js';
 
-// The board's two views: Work (the item list) and Issues, switched by the header's segmented control (#tabs).
-// 1 and 2 pick one, t swaps (keys.js); the choice survives reloads.
+export const narrow = () => matchMedia('(max-width: 900px)').matches;
 /** @param {string | null} tab */
 export function showTab(tab) {
     tab = tab === 'issues' ? tab : 'work';
-    store.set('tab', tab);
-    $('tabs').dataset.tab = tab; // moves the selected segment's thumb (styles.css .seg)
-    for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('#tabs button'))) {
-        b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-        b.tabIndex = b.dataset.tab === tab ? 0 : -1;
+    if (!narrow()) {
+        hooks.showMilestone?.(tab === 'issues');
+        return;
     }
+    store.set('tab', tab);
     $('masters').hidden = tab !== 'work';
     $('issues').hidden = tab !== 'issues';
 }
-export const activeTab = () => ($('issues').hidden ? 'work' : 'issues');
+export const activeTab = () => (narrow() ? ($('issues').hidden ? 'work' : 'issues') : hooks.milestoneOpen?.() ? 'issues' : 'work');
 
 // Esc in the Issues tab folds the open card (the Issues island, useIssues); false when there was none.
 export const collapseIssue = () => hooks.collapseIssue?.() ?? false;

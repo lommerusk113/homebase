@@ -10,7 +10,7 @@ const dlg = `document.getElementById('log-dlg')`;
 async function openLog(page) {
     await page.waitFor(`customElements.get('wa-dialog')`, { what: 'the dialog component' }); // right after a reload it may not be loaded yet
     await page.click('#settings-btn');
-    await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
+    await page.waitFor(`document.querySelector('dialog.slide-in[aria-label="Settings"]')?.open`, { what: 'Settings' });
     await page.click('#manage');
     await page.waitFor(`document.querySelector('.d-log-btn')?.checkVisibility()`, { what: 'the ☰ dialog' });
     await page.click('.d-log-btn');

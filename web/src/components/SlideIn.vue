@@ -5,7 +5,7 @@
 import { useTemplateRef, watch } from 'vue';
 import { type Panel, usePanel } from '@/composables/usePanel';
 
-const props = defineProps<{ name: Panel; title: string; modal?: boolean; wide?: boolean }>();
+const props = defineProps<{ name: Panel; title: string; modal?: boolean; wide?: boolean; passKeys?: boolean }>();
 const { current, close } = usePanel();
 const dlg = useTemplateRef<HTMLDialogElement>('dlg');
 
@@ -32,7 +32,7 @@ const onScrim = (e: MouseEvent) => {
 </script>
 
 <template>
-    <dialog ref="dlg" class="slide-in" :class="{ modal, wide }" :aria-label="title" @close="onClose" @click="onScrim" @keydown.stop>
+    <dialog ref="dlg" class="slide-in" :class="{ modal, wide }" :aria-label="title" @close="onClose" @click="onScrim" @keydown="e => passKeys || e.stopPropagation()">
         <div class="si-box">
             <div class="si-head">
                 <h2>{{ title }}</h2>

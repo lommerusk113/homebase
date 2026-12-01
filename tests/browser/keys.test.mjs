@@ -144,7 +144,7 @@ export default {
         try {
             await open();
             await page.click('#settings-btn');
-            await page.waitFor(`document.querySelector('dialog.slide-in')?.open`, { what: 'Settings' });
+            await page.waitFor(`document.querySelector('dialog.slide-in[aria-label="Settings"]')?.open`, { what: 'Settings' });
             await page.click('#bell');
             await page.waitFor(`document.querySelector('wa-tooltip[for="' + document.getElementById('bell').id + '"]')?.open`, { what: 'the note beside the bell', timeout: 3000 });
             assert.equal(await page.ev(`document.getElementById('bell').getAttribute('aria-pressed')`), 'false');
@@ -153,41 +153,20 @@ export default {
         }
     },
 
-    'the Work | Issues switch: a click, 1/2/t and the arrow keys change the view, and the choice survives a reload': async ({ page, open, IDS }) => {
-        const view = `(() => { const t = document.getElementById('tabs'); return { sel: [...t.querySelectorAll('[role="tab"]')].filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.dataset.tab).join(),
-            tabbable: [...t.querySelectorAll('[role="tab"]')].filter(b => b.tabIndex === 0).map(b => b.dataset.tab).join(), work: !document.getElementById('masters').hidden, issues: !document.getElementById('issues').hidden, saved: localStorage.getItem('tab') }; })()`;
-        const on = tab => ({ sel: tab, tabbable: tab, work: tab === 'work', issues: tab === 'issues', saved: tab });
+    'the milestone modal: 2 opens it, 1 or Esc closes it, t swaps, and the Work view is always the board': async ({ page, open, IDS }) => {
+        const modal = `(() => { const d = document.querySelector('dialog.slide-in.modal'); return { open: d.open, issues: !document.getElementById('issues').hidden && d.contains(document.getElementById('issues')), work: !document.getElementById('masters').hidden }; })()`;
+        const on = o => ({ open: o, issues: o, work: true });
         await open({ chat: IDS.worker }); // a chat with no question open: the digits are the views'
-        assert.equal(await page.ev(`document.getElementById('tabs').getAttribute('role') + ' in ' + document.getElementById('tabs').parentElement.localName + ', ' + document.querySelectorAll('#tabs [role="tab"]').length`), 'tablist in div, 2', 'the board title row, two words, no Log');
-        assert.equal(await page.ev(`document.querySelector('.left').firstElementChild.id + ' ' + !!document.querySelector('header.top #tabs')`), 'tabs false', 'the switch is the board pane\'s first child, not in the header');
-        assert.equal(await page.ev(`document.getElementById('tab-open')`), null, 'no count on Issues');
-        assert.equal(await page.ev(`getComputedStyle(document.querySelector('#tabs .work-n')).display`), 'none', 'no Work count while Work is selected');
-        assert.deepEqual(await page.ev(view), on('work'));
-        await page.click('#tabs [data-tab="issues"]');
-        assert.deepEqual(await page.ev(view), on('issues'), 'one click');
-        await page.waitFor(`getComputedStyle(document.querySelector('#tabs .work-n')).display !== 'none' && Number(document.querySelector('#tabs .work-n').textContent) > 0`, { what: 'the needs-you count beside Work, shown on Issues' });
-        // focus is on the clicked segment: an arrow key moves to the other one and selects it
-        await page.key('ArrowLeft', 'ArrowLeft');
-        assert.deepEqual(await page.ev(view), on('work'), 'ArrowLeft');
-        assert.equal(await page.ev(`document.activeElement.dataset.tab`), 'work', 'focus follows');
-        await page.key('ArrowRight', 'ArrowRight');
-        assert.deepEqual(await page.ev(view), on('issues'), 'ArrowRight');
-        await page.ev(`document.activeElement?.blur()`);
-        await page.key('1', 'Digit1');
-        assert.deepEqual(await page.ev(view), on('work'), '1');
+        assert.equal(await page.ev(`document.getElementById('tabs')`), null, 'no Work | Issues switch on wide windows');
+        assert.deepEqual(await page.ev(modal), on(false));
         await page.key('2', 'Digit2');
-        assert.deepEqual(await page.ev(view), on('issues'), '2');
+        await page.waitFor(`document.querySelector('dialog.slide-in.modal').open`, { what: 'the modal' });
+        assert.deepEqual(await page.ev(modal), on(true), '2');
+        await page.waitFor(`document.querySelector('#issues .card')`, { what: 'the issue cards in the modal' });
+        await page.key('Escape', 'Escape');
+        await page.waitFor(`!document.querySelector('dialog.slide-in.modal').open`, { what: 'Esc closes it' });
+        assert.deepEqual(await page.ev(modal), on(false));
         await page.key('t');
-        assert.deepEqual(await page.ev(view), on('work'), 't swaps');
-        await page.key('t');
-        assert.deepEqual(await page.ev(view), on('issues'), 't swaps back');
-        await page.key('3', 'Digit3');
-        assert.deepEqual(await page.ev(view), on('issues'), '3 is no view any more');
-        await page.goto(await page.ev('location.href'));
-        await page.waitFor(`document.querySelector('#issues .card')`, { what: 'the Issues view after a reload' });
-        assert.deepEqual(await page.ev(view), on('issues'), 'remembered');
-        // a saved Log tab from before falls back to Work
-        await open({ tab: 'log' });
-        assert.deepEqual(await page.ev(view), on('work'));
+        await page.waitFor(`document.querySelector('dialog.slide-in.modal').open`, { what: 't opens it' });
     }
 };

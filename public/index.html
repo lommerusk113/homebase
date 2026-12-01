@@ -38,14 +38,9 @@
 </header>
 <div class="main">
   <div class="left" role="main">
-    <!-- the board's title and view switch (issues.js showTab); phones use the bottom bar instead -->
-    <span class="vtitle" id="tabs" role="tablist" aria-label="Board view">
-      <button role="tab" id="tab-work" data-tab="work" aria-selected="true" aria-controls="masters" title="Work items (1, or t to swap)"><span class="vt-word">Work</span><span class="count hot work-n" hidden></span></button>
-      <button role="tab" id="tab-issues" data-tab="issues" aria-selected="false" aria-controls="issues" tabindex="-1" title="Milestone issues by person (2, or t to swap)"><span class="vt-word">Issues</span></button>
-    </span>
     <div class="stale-note" role="status">Disconnected — showing the last known data</div>
     <div class="masters" id="masters" role="tabpanel" aria-labelledby="tab-work"></div>
-    <div class="masters issues" id="issues" role="tabpanel" aria-labelledby="tab-issues" hidden></div><!-- the Vue Issues island (web/src/islands/Issues.vue) -->
+    <div class="masters issues" id="issues" hidden></div><!-- the Vue Issues island (web/src/islands/Issues.vue) -->
   </div>
   <aside id="chat" aria-label="Chat">
     <div class="c-head" id="chat-head"></div><!-- tabs, branch, Push, Changes, the newer-session note: the ChatHead island (web/src/islands/ChatHead.vue) -->
@@ -81,6 +76,7 @@
   <wa-button slot="footer" size="s" appearance="outlined" data-dialog="close">Close</wa-button>
   <wa-button slot="footer" size="s" variant="brand" id="pair-new">New code</wa-button>
 </wa-dialog>
+<span id="milestone-host"></span><!-- the Vue MilestoneModal island: the milestone issues as a modal on wide windows (web/src/islands/MilestoneModal.vue) -->
 <span id="settings-host"></span><!-- the Vue Settings island: the slide-in with theme, alerts and Token saver (web/src/islands/Settings.vue) -->
 <span id="projects-host"></span><!-- the Vue Projects island: the projects dialog (web/src/islands/Projects.vue) -->
 <span id="new-dlg-host"></span><!-- the Vue NewProject island: the New project dialog (web/src/islands/NewProject.vue) -->

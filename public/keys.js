@@ -4,7 +4,7 @@
 import { $, el, waButton, state, store, hooks, plainKeysOff } from './core.js';
 import { select, renderBoard } from './list.js';
 import { openOptions, focusQuestionOf } from './chat.js';
-import { showTab, activeTab, collapseIssue } from './issues.js';
+import { showTab, activeTab, collapseIssue, narrow } from './issues.js';
 import { openLog } from './log.js';
 
 const SHORTCUTS = [
@@ -197,7 +197,9 @@ function onKey(e) {
         chat: () => $('msg').focus(),
         escape: () => {
             if (activeTab() === 'issues') {
-                collapseIssue();
+                if (!collapseIssue() && !narrow()) {
+                    showTab('work'); // Esc on the milestone modal with no card open closes it
+                }
             } else if (state.selected) {
                 state.selected = null;
                 renderBoard();

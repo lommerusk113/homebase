@@ -84,7 +84,7 @@ The old page can't import them, so `src/old.ts` fills `lib` in `public/core.js` 
 
 ## Porting order
 
-Ported: the board (`Board`), the chat feed (`Feed`), the composer and question cards (`Composer`, `Ask`), the Changes viewer (`Diff`), the chat head (`ChatHead`: tabs, branch, Push, Changes, the way back), the header and Issues tab (`Header`, `Issues`), the waiting and rules strips (`Wait`, `Rules`), the limits strip (`Limits`, mounted into `#limits` itself), the footer's Token saver switch (`TokenSaver`, with `useTokenSaver`; the setting lives on the server, `server/saver.mjs`), and the bell, projects dialog and new-project dialog (`Bell`, `Projects`, `NewProject`).
+Ported: the board and its slide-ins (`Board`, the Done list; `Chats` slide-in), the chat feed (`Feed`), the composer and question cards (`Composer`, `Ask`), the Changes viewer as a slide-in (`Diff`), the chat head (`ChatHead`: tabs, branch, Push, Changes, the way back), the header (`Header`: project picker, milestone pill, needs-you pill, usage ring and popover, notes), the milestone modal and phone Issues tab (`Issues`, `MilestoneModal`), the Settings slide-in (`Settings`: theme, `Bell`, Token saver via `TokenSaver`/`useTokenSaver`, projects link; the setting lives on the server, `server/saver.mjs`), the waiting and rules strips (`Wait`, `Rules`), and the projects and new-project dialogs (`Projects`, `NewProject`). Shared shells: `components/SlideIn.vue`, `RowMenu.vue`, with the open panel in `usePanel`.
 
 Left in old code: keyboard handling (`public/keys.js`), and the shell (bootstrapping, polling, the phone tabs).
 Next: the phone layout, then the shell itself, after which `public/` is deleted. Pure logic has moved to `web/src/lib/`.

@@ -8,32 +8,63 @@
   --r-xs:4px; --r-s:6px; --r-m:10px; --r-pill:999px;
   /* header pills (project, milestone): one height; hover is a step darker than --chip in either theme, the picked one a softened --fg */
   --pill-h:26px; --chip-hover:color-mix(in srgb, var(--fg) 13%, var(--bg)); --pill-on:color-mix(in srgb, var(--fg) 88%, var(--bg));
-  /* surfaces and lines: cards are flat (a hairline, no shadow); only things that float get --shadow */
-  --bg:#ffffff; --canvas:#f6f7f9; --fg:#1f2328; --muted:#59636e; --line:#dce1e6; --line-soft:#e9edf1;
-  --hover:#f2f4f7; --chip:#eef1f4; --strong:#000; --box-bg:color-mix(in srgb, var(--canvas) 50%, var(--bg));
-  /* status and topic colours are also text on their own 9-16% tint (pills, badges): each keeps 4.5:1 there, in both themes */
-  --accent:#0964cf; --accent-bg:color-mix(in srgb, var(--accent) 9%, var(--bg));
-  --c-doing:#0964cf; --c-needs:#a44200; --c-review:#7a4bd2; --c-ready:#166d2f; --c-done:#59636e; --c-idle:#5a5f66;
-  --c-warn:#805500; --c-danger:#b41f28; --c-interrupted:var(--c-warn);
-  --shadow:0 8px 24px rgba(31,35,40,.12);
-  /* topic hues (chat.js topicHue): no amber/red, those mean needs-you and errors */
-  --t0:var(--c-doing); --t1:var(--c-review); --t2:var(--c-ready); --t3:#b43681; --t4:#0f756d; --t5:#48730e; --t6:#4338ca; --t7:#0e718c;
+  --shadow:0 8px 24px rgba(0,0,0,.5);
   --ease:cubic-bezier(.2,.8,.2,1);
+  /* topic hues (chat.js topicHue): no amber/red, those mean needs-you and errors */
+  --t0:var(--c-doing); --t1:var(--c-review); --t2:var(--c-ready); --t3:#dd69a7; --t4:#2dd4bf; --t5:#a3e635; --t6:#b18a6a; --t7:#22d3ee;
+}
+/* Themes (web/src/lib/theme.ts lists them; useTheme sets data-theme on <html>, charcoal until then). Each preset is the design's palette:
+   --th-* are its raw colours, below them the old token names are mapped on so unported CSS recolours with it.
+   One colour per state: needs = amber, working = blue, failed = red, ready = green, review = violet, idle = grey. */
+:root, :root[data-theme=charcoal] {
+  color-scheme:dark;
+  --th-bg:#1A1D21; --th-surface:#1F2226; --th-board:#222529; --th-raised:#2B2E33; --th-line:#3A3D42; --th-divider:#45484D;
+  --th-ink:#D1D2D3; --th-strong:#F8F8F8; --th-muted:#A7AAAE; --th-faint:#9C9FA3; --th-brand:#4FB3E0; --th-on-brand:#0E1114;
+  --th-pass:#45D294; --th-fail:#FF8E88; --th-work:#70B8FF; --th-rev:#C5AAFF; --th-acc:#FFB224; --th-scroll:#3A3D42; --th-scroll-hover:#5A5E64;
+}
+:root[data-theme=aubergine] {
+  --th-bg:#1E1020; --th-surface:#2A1530; --th-board:#3F0E40; --th-raised:#35203B; --th-line:#4A3350; --th-divider:#5C3A63;
+  --th-ink:#DDD2E0; --th-strong:#FAF6FB; --th-muted:#BCA9C1; --th-faint:#B39FB8; --th-brand:#5CBDE8; --th-on-brand:#120A14;
+  --th-scroll:#5C3A63; --th-scroll-hover:#6E5276;
+}
+:root[data-theme=midnight] {
+  --th-bg:#0B1220; --th-surface:#101A2B; --th-board:#0E1726; --th-raised:#18243A; --th-line:#26344D; --th-divider:#2E3E5C;
+  --th-ink:#D3DAE6; --th-strong:#F5F7FA; --th-muted:#A2AEC2; --th-faint:#94A1B8; --th-brand:#6CB6FF; --th-on-brand:#0B1220;
+  --th-scroll:#2E3E5C; --th-scroll-hover:#40527A;
+}
+:root[data-theme=forest] {
+  --th-bg:#141A17; --th-surface:#18201C; --th-board:#1B231F; --th-raised:#24302A; --th-line:#34433B; --th-divider:#3E4F46;
+  --th-ink:#D2DAD5; --th-strong:#F5F8F6; --th-muted:#A3B0A8; --th-faint:#97A59D; --th-brand:#6FD0BC; --th-on-brand:#101614;
+  --th-scroll:#3E4F46; --th-scroll-hover:#55695E;
+}
+:root[data-theme=light] {
+  color-scheme:light;
+  --th-bg:#E4E4E7; --th-surface:#FFFFFF; --th-board:#F0F0F2; --th-raised:#F8F8F9; --th-line:#DCDCE0; --th-divider:#C9C9CF;
+  --th-ink:#1D1C1D; --th-strong:#000000; --th-muted:#5E5E66; --th-faint:#666670; --th-brand:#0C4F85; --th-on-brand:#FFFFFF;
+  --th-pass:#14603C; --th-fail:#A51F14; --th-work:#0A529A; --th-rev:#5B34B5; --th-acc:#844A00;
+  --th-scroll:#C9C9CF; --th-scroll-hover:#A8A8B0;
+  --shadow:0 8px 24px rgba(0,0,0,.12);
+  --t3:#b43681; --t4:#0f756d; --t5:#48730e; --t6:#4338ca; --t7:#0e718c;
+}
+:root {
+  --bg:var(--th-surface); --canvas:var(--th-bg); --fg:var(--th-ink); --muted:var(--th-muted); --line:var(--th-line);
+  --line-soft:color-mix(in srgb, var(--th-line) 55%, var(--th-surface)); --hover:var(--th-raised); --chip:var(--th-raised); --strong:var(--th-strong);
+  --box-bg:var(--th-board);
+  --accent:var(--th-brand); --accent-bg:color-mix(in srgb, var(--accent) 15%, var(--bg));
+  --c-doing:var(--th-work); --c-needs:var(--th-acc); --c-review:var(--th-rev); --c-ready:var(--th-pass); --c-done:var(--th-muted); --c-idle:var(--th-faint);
+  --c-warn:var(--th-acc); --c-danger:var(--th-fail); --c-interrupted:var(--c-warn);
   /* needs-you: a tint and a strip, the one loud colour */
-  --needs-bg:color-mix(in srgb, var(--c-needs) 5%, var(--bg)); --needs-line:color-mix(in srgb, var(--c-needs) 22%, var(--line));
+  --needs-bg:color-mix(in srgb, var(--c-needs) 14%, var(--bg)); --needs-line:color-mix(in srgb, var(--c-needs) 30%, var(--line));
+  --hb-scroll:var(--th-scroll); --hb-scroll-hover:var(--th-scroll-hover);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg:#14171c; --canvas:#0d0f13; --fg:#e4e8ed; --muted:#959ca6; --line:#2b3038; --line-soft:#22262d;
-    --hover:#1b1f25; --chip:#23282f; --strong:#fff;
-    --accent:#4493f8; --accent-bg:color-mix(in srgb, var(--accent) 15%, var(--bg));
-    --c-doing:#4493f8; --c-needs:#df7c3e; --c-review:#ab7df8; --c-ready:#45bb55; --c-done:#959ca6; --c-idle:#a3a7ad;
-    --c-warn:#d29a24; --c-danger:#fa7e78;
-    --shadow:0 8px 24px rgba(0,0,0,.5);
-    --t3:#dd69a7; --t4:#2dd4bf; --t5:#a3e635; --t6:#b18a6a; --t7:#22d3ee;
-    --needs-bg:color-mix(in srgb, var(--c-needs) 8%, var(--bg));
-  }
-}
+/* custom scrollbar: thin, quiet until hovered (#feed, #masters, #issues) */
+.hb-scroll, #feed, #masters, #issues { scrollbar-width:thin; scrollbar-color:var(--hb-scroll) transparent; }
+.hb-scroll::-webkit-scrollbar, #feed::-webkit-scrollbar, #masters::-webkit-scrollbar, #issues::-webkit-scrollbar { width:6px; height:6px; }
+.hb-scroll::-webkit-scrollbar-track, #feed::-webkit-scrollbar-track, #masters::-webkit-scrollbar-track, #issues::-webkit-scrollbar-track { background:transparent; }
+.hb-scroll::-webkit-scrollbar-button, #feed::-webkit-scrollbar-button, #masters::-webkit-scrollbar-button, #issues::-webkit-scrollbar-button { display:none; width:0; height:0; }
+.hb-scroll::-webkit-scrollbar-thumb, #feed::-webkit-scrollbar-thumb, #masters::-webkit-scrollbar-thumb, #issues::-webkit-scrollbar-thumb { background:var(--hb-scroll); border-radius:3px; }
+.hb-scroll::-webkit-scrollbar-thumb:hover, #feed::-webkit-scrollbar-thumb:hover, #masters::-webkit-scrollbar-thumb:hover, #issues::-webkit-scrollbar-thumb:hover { background:var(--hb-scroll-hover); }
+.hb-scroll:hover, #feed:hover, #masters:hover, #issues:hover { scrollbar-color:var(--hb-scroll-hover) transparent; }
 /* Web Awesome theme tokens mapped onto ours. Unlayered, so they win over the theme's layered values in light and dark. */
 :root {
   --wa-font-family-body:Inter, -apple-system, system-ui, sans-serif; --wa-font-family-heading:var(--wa-font-family-body);
@@ -54,7 +85,6 @@
   --wa-border-radius-s:var(--r-xs); --wa-border-radius-m:var(--r-s); --wa-border-radius-l:var(--r-m); --wa-panel-border-radius:var(--r-m);
   --wa-tooltip-background-color:var(--fg); --wa-tooltip-content-color:var(--bg); --wa-tooltip-font-size:var(--fs-s);
   --wa-shadow-l:var(--shadow); --wa-shadow-m:var(--shadow);
-  color-scheme:light dark;
 }
 /* tooltips are hidden text until their element is defined */
 wa-tooltip:not(:defined), wa-dialog:not(:defined) { display:none; }

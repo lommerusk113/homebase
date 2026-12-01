@@ -30,8 +30,8 @@
     --ui-ring: oklch(0.708 0 0);
 }
 
-/* the old page follows the system theme too (styles.css), so dark: stays Tailwind's default prefers-color-scheme */
-@media (prefers-color-scheme: dark) {
+/* dark = every theme but light (styles.css: data-theme on <html>) */
+:root:not([data-theme=light]) {
     .hb-island {
         --ui-background: oklch(0.145 0 0);
         --ui-foreground: oklch(0.985 0 0);
@@ -53,6 +53,8 @@
         --ui-ring: oklch(0.556 0 0);
     }
 }
+
+@custom-variant dark (&:where(:root:not([data-theme=light]) *));
 
 @theme inline {
     --radius-sm: calc(var(--ui-radius) - 4px);

@@ -2,6 +2,7 @@
 import { createApp, type Component } from 'vue';
 import './old';
 import './style.css';
+import './composables/useTheme.ts'; // applies the saved theme as soon as the bundle loads
 
 // Every src/islands/<Name>.vue, so adding an island edits no shared file.
 const islands = import.meta.glob<{ default: Component }>('./islands/*.vue', { eager: true });

@@ -6,12 +6,6 @@ import { initKeys } from './keys.js';
 import { showTab, activeTab } from './issues.js';
 import { refreshLog } from './log.js';
 
-// Web Awesome's dark theme is a class; follow the OS like the rest of the page does.
-const dark = matchMedia('(prefers-color-scheme: dark)');
-const syncTheme = () => document.documentElement.classList.toggle('wa-dark', dark.matches);
-dark.addEventListener('change', syncTheme);
-syncTheme();
-
 /** @param {string} name a tracked project or 'all' */
 function setProject(name) {
     if (name === state.project) {

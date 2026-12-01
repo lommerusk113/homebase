@@ -29,6 +29,13 @@ export const store = {
         } catch {}
     }
 };
+
+// First paint in the saved theme (data-theme drives the tokens in styles.css), before the Vue bundle loads; web/src/composables/useTheme.ts owns it after.
+if (typeof document !== 'undefined') {
+    const t = store.get('hb-theme') || 'charcoal';
+    document.documentElement.dataset.theme = t;
+    document.documentElement.classList.toggle('wa-dark', t !== 'light');
+}
 // The ? overlay's switch: with single-character shortcuts off, a letter, digit or symbol key does nothing outside a
 // text field. Enter, Space, the arrows, Esc and ? (the way back to the switch) stay.
 /** @param {KeyboardEvent} e */

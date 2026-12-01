@@ -78,6 +78,9 @@ function glab(path) {
     if (p === 'projects/acme%2Falpha/milestones/11/issues') {
         return out(ISSUES);
     }
+    if (p === 'projects/acme%2Falpha/milestones/12/issues') {
+        return out([]); // Backlog: none of the fixture's issues
+    }
     if (p === 'projects/acme%2Falpha/issues') {
         const q = new URLSearchParams(path.split('?')[1]);
 

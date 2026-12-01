@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* The board reads one line per row: the title, then its stage word in the section's colour and how long ago, over the next step; a dismissable "How to read this" strip explains the dots until Got it.
 * The chat head's Chats button opens a Chats slide-in: every chat of the project as a row (state dot, Main chat / Helper / Chat / Subagent tag, what it does and how long ago), helpers nested under their chat, a legend of the dots and Back to main chat.
 * Changes (the chat head's button, a row's ± or `d`) opens as a wide slide-in over the page, closed by its ×, Esc or a click beside it.
 * On wide windows the milestone's issues open as a modal (header Issues button, or `2` / `t`; Esc closes it) instead of the Work | Issues switch above the board; phones keep the Issues tab in the bottom bar.

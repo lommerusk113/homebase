@@ -18,6 +18,7 @@ import Welcome from './Board/Welcome.vue';
 import ForgeNotes from './Board/ForgeNotes.vue';
 import BoardSection from './Board/BoardSection.vue';
 import DoneRows from './Board/DoneRows.vue';
+import BoardLegend from './Board/BoardLegend.vue';
 
 const marks = useSentMarks(), work = useWorkItems(marks), chats = useChatRows(work), reviews = useReviews();
 const { hasProjects, sections, loading, empty, needsCount } = provideAll();
@@ -58,6 +59,7 @@ onUpdated(drawn);
         <ForgeNotes />
         <div v-if="empty" class="welcome">{{ empty }}</div>
         <template v-else>
+            <BoardLegend />
             <div v-if="loading" class="d-empty">Loading the milestone…</div>
             <BoardSection v-for="s in sections" :key="s.key" :section="s.key" />
             <DoneRows />
@@ -83,6 +85,16 @@ onUpdated(drawn);
 }
 /* the gutter once held Dismiss, now in the row's ⋮: the state dot leads the title instead */
 #masters .rows .what { padding-left: 12px; }
+/* the board column (design: one line per row): the title, then its stage word in the column's colour and its age;
+   the stage bar (styles.css) and the age column give way to it */
+#masters .rows .what-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+#masters .rows .what-top > b { flex: 0 1 auto; min-width: 0; }
+#masters .rows .stage-word { display: none; flex: none; font-size: 12px; font-weight: 600; color: var(--c); }
+@container (max-width: 900px) {
+    #masters .rows .stage-word { display: inline; }
+    #masters .rows .when { width: 0; padding: 0; }
+    #masters .rows .act { padding-right: 8px; } /* buttons clear the card's edge once the age column is gone */
+}
 /* while Stop asks "Stop helper?", it takes the icons' room */
 #masters .rows .sl-b:has(.cs-q) { width: auto; }
 #masters .rows .slots:has(.cs-q) .sl-i { display: none; }

@@ -46,7 +46,6 @@ declare const DOMPurify: { sanitize(html: string, config?: object): string; addH
 interface WaDialog extends HTMLElement { open: boolean }
 interface WaInput extends HTMLElement { value: string; hint: string; disabled: boolean }
 interface WaSwitch extends HTMLElement { checked: boolean; disabled: boolean }
-interface WaDetails extends HTMLElement { open: boolean }
 interface WaDropdown extends HTMLElement { open: boolean }
 interface WaDropdownItem extends HTMLElement { value: string; checked: boolean; disabled: boolean }
 interface WaButton extends HTMLElement { disabled: boolean }
@@ -60,7 +59,6 @@ interface WaTextarea extends HTMLElement {
 
 interface HTMLElementTagNameMap {
     'wa-dialog': WaDialog;
-    'wa-details': WaDetails;
     'wa-dropdown': WaDropdown;
     'wa-dropdown-item': WaDropdownItem;
     'wa-button': WaButton;

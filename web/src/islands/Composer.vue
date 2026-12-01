@@ -61,6 +61,7 @@ function drop(e: DragEvent) {
 </template>
 
 <style>
-/* the dock grows with the working band and the options bar instead of overflowing over the feed */
-.c-input { height: auto; min-height: 88px; }
+/* the dock's fixed height now fits the status line, one-line box and options bar; taller content still overflows upward */
+.c-input { height: 112px; }
+.c-input:has(.c-attached:not([hidden])), .c-input:has(#c-err:not(:empty)) { height: auto; min-height: 112px; }
 </style>

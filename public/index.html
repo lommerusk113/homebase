@@ -34,12 +34,8 @@
   <span class="demo" data-demo hidden title="Invented data: nothing is sent to Claude">Demo</span><!-- shown by the server in --demo -->
   <span class="sep">/</span>
   <!-- the Vue Header island (web/src/islands/Header.vue): project picker, milestone pill, and the update, offline and format notes -->
-  <span id="header-island"></span>
+  <span id="header-island"></span><!-- also the needs-you pill, usage ring and Settings button -->
   <span id="bell-host"></span><!-- the Vue Bell island (web/src/islands/Bell.vue) -->
-  <button class="quiet" id="reload" aria-label="Refresh from GitLab/GitHub">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-  </button>
-  <wa-tooltip for="reload" id="reload-tip">Refresh from GitLab/GitHub (r)</wa-tooltip>
   <span id="projects-host"></span><!-- the Vue Projects island: the ☰ button and its dialog (web/src/islands/Projects.vue) -->
 </header>
 <div class="main">
@@ -52,7 +48,7 @@
     <div class="stale-note" role="status">Disconnected — showing the last known data</div>
     <div class="masters" id="masters" role="tabpanel" aria-labelledby="tab-work"></div>
     <div class="masters issues" id="issues" role="tabpanel" aria-labelledby="tab-issues" hidden></div><!-- the Vue Issues island (web/src/islands/Issues.vue) -->
-    <div class="foot"><div class="limits" id="limits" hidden></div><!-- the Vue Limits island (web/src/islands/Limits.vue) --><div class="saver" id="saver"></div><!-- the Token saver switch: the TokenSaver island (web/src/islands/TokenSaver.vue) --></div>
+    <div class="foot"><div class="saver" id="saver"></div><!-- the Token saver switch: the TokenSaver island (web/src/islands/TokenSaver.vue) --></div>
   </div>
   <aside id="chat" aria-label="Chat">
     <div class="c-head" id="chat-head"></div><!-- tabs, branch, Push, Changes, the newer-session note: the ChatHead island (web/src/islands/ChatHead.vue) -->

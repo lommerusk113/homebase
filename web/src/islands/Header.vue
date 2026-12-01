@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The header's live parts, laid out as the header's own children: the project picker, the milestone pill, and the
-// update, offline and format notes.
+// The header's live parts, laid out as the header's own children: the project picker, the milestone pill, the
+// update, offline and format notes, and on the right the Needs you pill, the usage ring and the Settings button.
 import { provide } from 'vue';
 import { hooks } from 'old/core.js';
 import { ConnectionKey, FormatWarnKey, MilestoneFilterKey, PickerKey, ProjectKey, UpdateKey } from '@/keys';
@@ -15,6 +15,9 @@ import MilestonePill from './Header/MilestonePill.vue';
 import UpdateNote from './Header/UpdateNote.vue';
 import OfflineNote from './Header/OfflineNote.vue';
 import FormatWarn from './Header/FormatWarn.vue';
+import NeedsPill from './Header/NeedsPill.vue';
+import UsageMenu from './Header/UsageMenu.vue';
+import SettingsButton from './Header/SettingsButton.vue';
 
 const project = useProject();
 const picker = usePicker('pp', project.items, project.project, project.setProject);
@@ -34,4 +37,8 @@ provide(FormatWarnKey, useFormatWarn());
     <UpdateNote />
     <OfflineNote />
     <FormatWarn />
+    <span class="ml-auto"></span>
+    <NeedsPill />
+    <UsageMenu />
+    <SettingsButton />
 </template>

@@ -212,34 +212,22 @@ function notify(e) {
         document.querySelector('.rows tr.sel')?.scrollIntoView({ block: 'center' });
     };
 }
-// Refresh button (and r): the server refetches every GitLab/GitHub cache, keeping the old data meanwhile; the icon spins
-// until that is done, then the list and the milestone pill poll at once. Ignored while running and within 5 s of the last start.
-const reload = $('reload');
-let refreshedAt = 0, refreshStarted = 0;
-const renderReload = () => {
-    const s = (Date.now() - refreshedAt) / 1000 | 0, when = s < 60 ? `${s}s` : ago(refreshedAt);
-    $('reload-tip').replaceChildren('Refresh from GitLab/GitHub (r)', ...(refreshedAt ? [el('br'), `Last refreshed ${when} ago`] : []));
-};
+// Refresh (r): the server refetches every GitLab/GitHub cache, keeping the old data meanwhile; then the list and the milestone pill
+// poll at once. Ignored while running and within 5 s of the last start.
+let refreshStarted = 0, refreshing = false;
 hooks.refresh = async () => {
-    if (reload.classList.contains('spin') || Date.now() - refreshStarted < 5000) {
+    if (refreshing || Date.now() - refreshStarted < 5000) {
         return;
     }
     refreshStarted = Date.now();
-    reload.classList.add('spin');
-    reload.setAttribute('aria-busy', 'true');
+    refreshing = true;
     try {
-        refreshedAt = /** @type {RefreshState} */ (await api('/api/refresh', { method: 'POST' }).then(r => r.json())).lastRefreshedAt;
+        await api('/api/refresh', { method: 'POST' });
     } catch {}
-    reload.classList.remove('spin');
-    reload.removeAttribute('aria-busy');
+    refreshing = false;
     document.dispatchEvent(new Event('homebase:refresh')); // the milestone pill refetches
     poll();
 };
-reload.onclick = () => hooks.refresh();
-api('/api/refresh').then(r => r.json()).then(/** @param {RefreshState} d */ d => {
-    refreshedAt = d.lastRefreshedAt;
-    renderReload();
-}).catch(() => {});
 
 // Header note when Homebase changed on disk: server code (Reload server: the server replaces itself, and the page reloads
 // once a new server pid answers) or only browser files (Refresh). page.updated is a restart that brought new code.
@@ -375,7 +363,6 @@ async function pollOnce() {
     await findStarting();
     refreshChat();
     hooks.refreshLimits();
-    renderReload();
     refreshLog();
     refreshVersion();
 }
@@ -466,7 +453,6 @@ vue.load().then(m => {
     m?.mount('Bell', $('bell-host'));
     m?.mount('Projects', $('projects-host'));
     m?.mount('NewProject', $('new-dlg-host'));
-    m?.mount('Limits', $('limits'));
     if (m && new URLSearchParams(location.search).has('vue')) {
         const slot = el('span');
         header.after(slot);

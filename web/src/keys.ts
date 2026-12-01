@@ -114,3 +114,6 @@ import type { useProjects } from '@/composables/useProjects';
 
 export const NewProjectKey: InjectionKey<ReturnType<typeof useNewProject>> = Symbol('newProject');
 export const ProjectsKey: InjectionKey<ReturnType<typeof useProjects>> = Symbol('projects');
+
+// Which slide-in is open (composables/usePanel.ts): the state is module-level, so any island may provide it.
+export const PanelKey: InjectionKey<ReturnType<typeof import('@/composables/usePanel').usePanel>> = Symbol('panel');

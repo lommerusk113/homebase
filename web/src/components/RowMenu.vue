@@ -1,0 +1,46 @@
+<script setup lang="ts">
+// A row's ⋮ menu: shows on the row's hover or focus (always on touch), closes on a pick, outside click or Esc.
+// Slot: the items, plain <button>s.
+import { ref, useTemplateRef } from 'vue';
+import { onClickOutside } from '@vueuse/core';
+
+withDefaults(defineProps<{ label?: string }>(), { label: 'More actions' });
+const open = ref(false);
+const root = useTemplateRef<HTMLDetailsElement>('root');
+
+onClickOutside(root, () => {
+    open.value = false;
+});
+const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && open.value) {
+        e.stopPropagation();
+        open.value = false;
+        root.value?.querySelector('summary')?.focus();
+    }
+};
+</script>
+
+<template>
+    <details ref="root" class="row-menu" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" @click.stop @keydown="onKey">
+        <summary :aria-label="label" :title="label">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+        </summary>
+        <div class="rm-list" role="menu" @click="open = false"><slot /></div>
+    </details>
+</template>
+
+<style scoped>
+.row-menu { position: relative; flex: none; }
+summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); cursor: pointer; list-style: none; opacity: .55; }
+summary::-webkit-details-marker { display: none; }
+summary:hover, summary:focus-visible, .row-menu[open] > summary { opacity: 1; }
+@media (hover: hover) {
+    :global(:is(.c-row, .hb-row, tr):not(:hover):not(:focus-within)) .row-menu:not([open]) > summary { opacity: 0; }
+}
+@media (hover: none) {
+    summary { width: 44px; height: 44px; opacity: 1; }
+}
+.rm-list { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 220px; max-width: 86vw; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 14px; }
+.rm-list :slotted(button), .rm-list :slotted(a) { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: none; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.rm-list :slotted(button:hover), .rm-list :slotted(a:hover) { background: var(--hover); }
+</style>

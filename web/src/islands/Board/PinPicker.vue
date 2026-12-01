@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Moves the row to another group by hand: a small select under the next step, with "pinned" beside it while it holds.
+// Moves the row to another group by hand: a small select in the row's ⋮, with "pinned" beside it while it holds.
 // Auto drops the pin; the pin also drops itself when the row's computed state changes (server/pins.mjs).
 import { COLUMNS } from 'old/core.js';
 import { ItemKey, WorkItemsKey, useInjected } from '@/keys';

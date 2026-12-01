@@ -3,7 +3,7 @@ import { renderBoard } from 'old/list.js';
 import { useNotice } from './useNotice';
 
 /** The Stop button of a helper that runs in its own chat (server/helpers.mjs): closes its tmux and worktree, as
- *  `homebase helper stop` does. While it works the user confirms first. */
+ *  `homebase helper stop` does; the button (ConfirmStop) asks first. stopTurn only interrupts a chat's running turn. */
 export function useHelperStop() {
 
     const canStop = (x: WorkItem) => !!x.helperSession && !x.helperClosed;
@@ -12,9 +12,6 @@ export function useHelperStop() {
 
     async function stop(x: WorkItem) {
 
-        if (x.agentStatus === 'running' && !window.confirm(`Stop “${x.title}”? It is still working.`)) {
-            return;
-        }
         const r = await api(`/api/helpers/stop?id=${encodeURIComponent(x.helperSession!)}`, { method: 'POST' }).catch(() => null);
         if (!r?.ok) {
             useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to stop this helper');
@@ -23,5 +20,14 @@ export function useHelperStop() {
         renderBoard();
     }
 
-    return { canStop, attachHint, stop };
+    /** Interrupts the chat's running turn (Esc in Claude), the chat stays open. */
+    async function stopTurn(sid: string) {
+
+        const r = await api(`/api/interrupt?id=${encodeURIComponent(sid)}`, { method: 'POST' }).catch(() => null);
+        if (!r?.ok) {
+            useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to stop this turn');
+        }
+    }
+
+    return { canStop, attachHint, stop, stopTurn };
 }

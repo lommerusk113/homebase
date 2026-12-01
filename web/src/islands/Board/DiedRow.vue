@@ -4,6 +4,8 @@ import { toRef } from 'vue';
 import { touch } from 'old/core.js';
 import { ChatRowsKey, useInjected } from '@/keys';
 import ChatName from './ChatName.vue';
+import StateDot from '@/components/StateDot.vue';
+import ChatTag from '@/components/ChatTag.vue';
 import StepInChat from './StepInChat.vue';
 
 const props = defineProps<{ sid: string }>();
@@ -14,7 +16,7 @@ const s = toRef(() => byId.value.get(props.sid)!);
 <template>
     <tr class="asking died" :data-key="`died:${sid}`" role="button" @click="openDied(s)">
         <td class="what">
-            <b><span class="pulse" />{{ ' ' }}<ChatName :sid="sid" what="stopped mid-turn" /></b>
+            <b><StateDot state="died" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<ChatName :sid="sid" what="stopped mid-turn" /></b>
             <small class="next">{{ `No activity for ${quietFor(s) === 'now' ? 'a moment' : quietFor(s)} — Claude may be stuck or closed${touch() ? '' : ' · click to look'}` }}</small>
         </td>
         <StepInChat :sid="sid" />

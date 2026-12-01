@@ -84,4 +84,9 @@ onUpdated(drawn);
         cursor: revert-layer;
     }
 }
+/* the gutter once held Dismiss, now in the row's ⋮: the state dot leads the title instead */
+#masters .rows .what { padding-left: 12px; }
+/* while Stop asks "Stop helper?", it takes the icons' room */
+#masters .rows .sl-b:has(.cs-q) { width: auto; }
+#masters .rows .slots:has(.cs-q) .sl-i { display: none; }
 </style>

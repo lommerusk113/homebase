@@ -2,9 +2,9 @@
 // A chat's or row's state as a dot, its plain word as the tooltip. One colour per state: amber needs you, blue working,
 // red failed, green ready, violet review, grey idle; a ring is read only.
 import { computed } from 'vue';
-import type { Reason } from '@/lib/rows';
+import type { DotState as State } from '@/lib/rows';
 
-export type DotState = Reason | 'working' | 'review' | 'idle' | 'readonly';
+export type DotState = State;
 
 const props = defineProps<{ state: DotState; tip?: string }>();
 const WORDS: Record<DotState, string> = {

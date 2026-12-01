@@ -23,23 +23,24 @@ export default {
     'a stream helper has no tmux to attach to: Stop points to homebase helper tmux': async ({ page, open, IDS }) => {
         await open();
         await page.ev(asHelper(IDS, null, 'stream'));
-        await page.waitFor(`${row}?.querySelector('wa-button.stop-btn')`, { what: "the helper's row with Stop" });
-        assert.equal(await page.ev(`${row}.querySelector('wa-button.stop-btn').title`), 'Stop this helper · homebase helper tmux aaaaaaaa');
+        await page.waitFor(`${row}?.querySelector('.stop-btn')`, { what: "the helper's row with Stop" });
+        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-ask').title`), 'Stop this helper · homebase helper tmux aaaaaaaa');
     },
 
-    'a helper in its own chat nests under its parent, steps in with Back to the parent, and stops after a confirm while working': async ({ page, open, IDS }) => {
+    'a helper in its own chat nests under its parent, steps in with Back to the parent, and stops after a confirm': async ({ page, open, IDS }) => {
         await open();
         await page.ev(asHelper(IDS, null));
-        await page.waitFor(`${row}?.querySelector('wa-button.stop-btn')`, { what: "the helper's row with Stop" });
-        assert.equal(await page.ev(`${row}.querySelector('wa-button.stop-btn').title`), 'Stop this helper · tmux attach -t cc-aaaaaaaa');
+        await page.waitFor(`${row}?.querySelector('.stop-btn')`, { what: "the helper's row with Stop" });
+        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-ask').title`), 'Stop this helper · tmux attach -t cc-aaaaaaaa');
         assert.equal(await page.ev(`!!document.querySelector('#masters tr[data-key="working:${IDS.other}"], #masters tr[data-key="asking:${IDS.other}"]')`), false, 'no chat row of its own');
 
-        // while it works, Stop asks first: declined, nothing is sent; confirmed, the stop goes out
-        await page.ev(`window.confirm = () => false`);
-        await page.clickOn(`${row}.querySelector('wa-button.stop-btn')`);
-        assert.ok(!page.posts.some(p => p.url.includes('/api/helpers/stop')), 'declined: not stopped');
-        await page.ev(`window.confirm = () => true`);
-        await page.clickOn(`${row}.querySelector('wa-button.stop-btn')`);
+        // Stop asks first: Cancel sends nothing; Stop sends the stop
+        await page.clickOn(`${row}.querySelector('.stop-btn .cs-ask')`);
+        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-q').textContent`), 'Stop helper?');
+        await page.clickOn(`${row}.querySelector('.stop-btn .cs-cancel')`);
+        assert.ok(!page.posts.some(p => p.url.includes('/api/helpers/stop')), 'cancelled: not stopped');
+        await page.clickOn(`${row}.querySelector('.stop-btn .cs-ask')`);
+        await page.clickOn(`${row}.querySelector('.stop-btn .cs-stop')`);
         for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/helpers/stop')); i++) {
             await sleep(100);
         }
@@ -60,7 +61,7 @@ export default {
         await open();
         await page.ev(asHelper(IDS, note));
         await page.waitFor(`${row}?.querySelector('wa-button.step-in')`, { what: "the closed helper's row" });
-        assert.equal(await page.ev(`!!${row}.querySelector('wa-button.stop-btn')`), false, 'no Stop once closed');
+        assert.equal(await page.ev(`!!${row}.querySelector('.stop-btn')`), false, 'no Stop once closed');
         await page.clickOn(`${row}.querySelector('wa-button.step-in')`);
         await page.waitFor(`document.getElementById('msg').getAttribute('placeholder') === ${JSON.stringify(note)}`, { what: "the composer's closed note" });
         assert.equal(await page.ev(`document.getElementById('msg').disabled`), true);

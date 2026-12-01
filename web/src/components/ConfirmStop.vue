@@ -2,18 +2,19 @@
 // Stop with a confirm: the first click asks "Stop helper?" with Stop / Cancel, only Stop emits. Clicks stay off the row.
 import { ref } from 'vue';
 
-withDefaults(defineProps<{ label?: string; question?: string; busy?: boolean }>(), { label: 'Stop', question: 'Stop helper?', busy: false });
+/** tip: the Stop button's tooltip */
+withDefaults(defineProps<{ label?: string; question?: string; tip?: string; busy?: boolean }>(), { label: 'Stop', question: 'Stop helper?', tip: undefined, busy: false });
 defineEmits<{ stop: [] }>();
 const asking = ref(false);
 </script>
 
 <template>
     <span class="confirm-stop" @click.stop>
-        <button v-if="!asking" type="button" class="cs-ghost" :disabled="busy" @click="asking = true">{{ label }}</button>
+        <button v-if="!asking" type="button" class="cs-ghost cs-ask" :title="tip" :disabled="busy" @click="asking = true">{{ label }}</button>
         <template v-else>
             <span class="cs-q">{{ question }}</span>
             <button type="button" class="cs-stop" @click="asking = false; $emit('stop')">Stop</button>
-            <button type="button" class="cs-ghost" @click="asking = false">Cancel</button>
+            <button type="button" class="cs-ghost cs-cancel" @click="asking = false">Cancel</button>
         </template>
     </span>
 </template>

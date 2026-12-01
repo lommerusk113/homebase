@@ -84,7 +84,7 @@ export default {
             ['Needs you · 3', 'Review requested · 2', 'Doing · 3', 'In review (3)', 'Ready to merge · 1', 'Recently finished (1)', 'Merged (1)']);
         assert.match(await page.ev(`${row('agent-stopped')}.querySelector('.next').textContent`), /^Next: No output for \d+m — may still be working/);
         assert.equal(await page.ev(`${row('agent-stopped')}.querySelector('.act-btn').textContent`), 'Continue');
-        assert.equal(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('b').textContent.trim()`), 'Should I tag the release now or wait for QA?', 'the needs-you title is what the reply asks');
+        assert.equal(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('b bdi').textContent`), 'Should I tag the release now or wait for QA?', 'the needs-you title is what the reply asks');
         assert.match(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('.next').textContent`), /^alpha · Login work · \w+( ago)?$/);
         assert.equal(await page.ev(`${row(MR(104))}.querySelector('.next').textContent`), "Next: Reply to Ann Reviewer's comment💬 1");
         assert.equal(await page.ev(`${row(MR(104))}.querySelector('.act-btn').textContent`), 'Fix & reply');
@@ -205,7 +205,7 @@ export default {
             await open();
             const ask = row(`asking:${IDS.worker}`);
             await page.waitFor(`document.querySelector('#masters .g-needs-you tr[data-key="asking:${IDS.worker}"]')`, { what: 'the asking row in Needs you' });
-            assert.equal(await page.ev(`${ask}.querySelector('b').textContent.trim()`), 'Refactor the session store is asking');
+            assert.equal(await page.ev(`${ask}.querySelector('b').textContent.split(' ').filter(Boolean).join(' ')`), 'Main chat Refactor the session store is asking');
             assert.equal(await page.ev(`${ask}.querySelector('.next').textContent`), 'Merge it now? · click to answer in the chat');
             assert.equal(await page.ev(`document.querySelector('#masters .g-needs-you .g-head').textContent`), 'Needs you · 4');
             await page.click(`#masters tr[data-key="asking:${IDS.worker}"]`);
@@ -224,7 +224,7 @@ export default {
         await page.ev(`(() => { window.t0 = Date.now(); const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith("/api/sessions")) return r; const j = await r.json(); for (const s of j) if (s.id === "${IDS.master}" && !window.idle) { Object.assign(s, { status: 'working', asking: false, needsYou: false, needsText: null, step: null, topic: 'Where the move stands', now: 'Check the newest request', stepAt: window.t0 - 125_000, since: window.t0 - 300_000 }); } return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
         const key = `working:${IDS.master}`;
         await page.waitFor(`document.querySelector('#masters .g-doing tr[data-key="${key}"]')`, { what: 'the main chat row in Doing' });
-        assert.equal(await page.ev(`${row(key)}.querySelector('b').textContent.trim()`), 'Login work main chat', "the chat's own name, as the pane header shows it");
+        assert.equal(await page.ev(`${row(key)}.querySelector('b').textContent.split(' ').filter(Boolean).join(' ')`), 'Main chat Login work', "the chat's own name, as the pane header shows it");
         assert.equal(await page.ev(`${row(key)}.querySelector('.next').textContent`), 'alpha · Now: Where the move stands · for 2m', 'the reply topic is what it does now');
         assert.equal(await page.ev(`(() => { const r = ${row(key)}, t = r.querySelector('b').getBoundingClientRect(), i = r.querySelector('td.act wa-button.step-in').getBoundingClientRect(); return i.left > t.left && i.top < t.bottom; })()`), true, 'the Open chat icon sits in the action column on the title line');
         assert.equal(await page.ev(`!!document.querySelector('#masters tr[data-key="asking:${IDS.master}"]')`), false, 'working, so not in Needs you');
@@ -269,15 +269,15 @@ export default {
 
     'Dismiss puts away a row without an MR on every device, until its helper works again': async ({ page, open, IDS, homebase, answerPosts }) => {
         const file = join(dirname(homebase), 'home', '.claude', 'projects', '-fx-alpha', IDS.master, 'subagents', 'agent-stopped.jsonl');
-        const was = statSync(file).mtime, button = `${row('agent-stopped')}?.querySelector('wa-button[aria-label="Dismiss"]')`;
+        const was = statSync(file).mtime, button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
         await open();
         await page.waitFor(`${button} && ${row(MR(104))}`, { what: 'the stopped helper with its Dismiss button' });
-        assert.deepEqual(await page.ev(`[...document.querySelectorAll('#masters wa-button[aria-label="Dismiss"]')].map(b => b.closest('tr').dataset.key)`), ['agent-stopped', 'agent-notes'],
+        assert.deepEqual(await page.ev(`[...document.querySelectorAll('#masters .row-menu .dismiss-btn')].map(b => b.closest('tr').dataset.key)`), ['agent-stopped', 'agent-notes'],
             'only on the rows with no MR whose helper is not working: the stopped one and the finished one');
-        assert.ok(await page.ev(`(() => { const b = ${button}.getBoundingClientRect(), td = ${button}.closest('td').getBoundingClientRect(); return b.width > 0 && b.left >= td.left && b.right <= td.right; })()`), 'it fits its cell');
-        assert.equal(await page.ev(`${button}.title || ${button}.getAttribute('title')`), 'Dismiss', 'its tooltip');
+        assert.equal(await page.ev(`${button}.textContent`), 'Dismiss · handled elsewhere', "in the row's ⋮");
         try {
             page.route = q => (q.url.includes('/api/dismissed') ? null : answerPosts(q)); // this POST only writes the fixture's dismissed.json
+            await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
             await page.clickOn(button);
             await page.waitFor(`!${row('agent-stopped')}`, { what: 'the row gone' });
             assert.equal(await page.ev(`import('/core.js').then(m => m.state.selected)`), null, 'dismissing does not open the row');
@@ -296,11 +296,12 @@ export default {
     },
 
     'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
-        const button = `${row('agent-stopped')}?.querySelector('wa-button[aria-label="Dismiss"]')`;
+        const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
         await open();
         await page.waitFor(button, { what: 'the Dismiss button' });
         assert.ok(await page.ev(`!!${row('agent-stopped')}.querySelector('small.next').title`), 'the next line carries the state reason');
         page.route = q => (q.url.includes('/api/dismissed') ? { status: 500, body: 'disk full', headers: { 'content-type': 'text/plain' } } : null);
+        await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
         await page.clickOn(button);
         await page.waitFor(`document.getElementById('c-err').textContent.trim() !== ''`, { what: 'the error line' });
         assert.ok(await page.ev(`!!${row('agent-stopped')}`), 'the row stays');
@@ -308,11 +309,12 @@ export default {
     },
 
     'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
-        const button = `${row('agent-stopped')}?.querySelector('wa-button[aria-label="Dismiss"]')`;
+        const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
         await open();
         await page.waitFor(button, { what: 'the Dismiss button' });
         assert.ok(await page.ev(`!!${row('agent-stopped')}.querySelector('small.next').title`), 'the next line carries the state reason');
         page.route = q => (q.url.includes('/api/dismissed') ? { status: 500, body: 'disk full', headers: { 'content-type': 'text/plain' } } : null);
+        await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
         await page.clickOn(button);
         await page.waitFor(`document.getElementById('c-err').textContent.trim() !== ''`, { what: 'the error line' });
         assert.ok(await page.ev(`!!${row('agent-stopped')}`), 'the row stays');

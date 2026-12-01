@@ -24,7 +24,7 @@ provide(ItemKey, item);
         <td class="pr"><PrParts /></td>
         <td class="br"><span v-if="item.branch" class="chip mono">{{ item.branch }}</span></td>
         <ItemActions />
-        <td class="when">{{ item.updated ? ago(item.updated) : '' }}</td>
+        <td class="when" :title="item.updated ? new Date(item.updated).toLocaleString() : undefined">{{ item.updated ? ago(item.updated) : '' }}</td>
     </tr>
     <tr v-if="selected === id" class="detail">
         <td colspan="6"><ItemDetail /></td>

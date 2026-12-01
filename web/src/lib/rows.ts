@@ -5,6 +5,15 @@ import { waitsOnYou } from './waiting.ts';
 /** Why a row needs you: amber asks, red failed (or died), green ready to merge. */
 export type Reason = 'asks' | 'failed' | 'ready' | 'died';
 
+/** A dot's state: why it needs you, else what it does. */
+export type DotState = Reason | 'working' | 'review' | 'idle' | 'readonly';
+
+/** A work item's dot: its reason, else blue in Doing, violet in review, grey for the rest. */
+export function itemDot(x: WorkItem): DotState {
+
+    return reasonOf(x) ?? (x.column === 'doing' ? 'working' : x.column === 'review' ? 'review' : 'idle');
+}
+
 /** A chat (Session) or a work item (WorkItem): null when it doesn't need you. */
 export function reasonOf(row: Session | WorkItem): Reason | null {
 

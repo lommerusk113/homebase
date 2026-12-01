@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { reasonOf, stuckHint, elapsed } from '../../web/src/lib/rows.ts';
+import { reasonOf, stuckHint, elapsed, itemDot } from '../../web/src/lib/rows.ts';
 
 {
     const item = (column, pipeline = null) => ({ column, prState: pipeline ? { pipeline: { status: pipeline } } : null });
@@ -21,4 +21,7 @@ import { reasonOf, stuckHint, elapsed } from '../../web/src/lib/rows.ts';
     assert.equal(elapsed(now - 30_000, now), '<1m');
     assert.equal(elapsed(now - 12 * 60_000, now), '12m');
     assert.equal(elapsed(now - 80 * 60_000, now), '1h20m');
+}
+{
+    assert.deepEqual(['doing', 'review', 'ready', 'needs-you', 'finished'].map(column => itemDot({ column, prState: null })), ['working', 'review', 'ready', 'asks', 'idle']);
 }

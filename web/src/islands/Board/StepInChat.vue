@@ -5,9 +5,12 @@ import { toRef } from 'vue';
 import { ago } from '@/lib/time';
 import { ChatRowsKey, useInjected } from '@/keys';
 import ChatIcon from '@/components/ChatIcon.vue';
+import ChatMenu from './ChatMenu.vue';
 
 const props = defineProps<{ sid: string }>();
-const { byId, focus } = useInjected(ChatRowsKey);
+const { byId, died, focus, openDied } = useInjected(ChatRowsKey);
+// a died row's chat opened from here clears the row, as a click on the row does
+const openChat = () => (died.value.some(d => d.id === props.sid) ? openDied(byId.value.get(props.sid)!) : focus(props.sid));
 const s = toRef(() => byId.value.get(props.sid)!);
 </script>
 
@@ -18,9 +21,10 @@ const s = toRef(() => byId.value.get(props.sid)!);
     <td class="act">
         <span class="slots">
             <span class="sl sl-i" />
-            <span class="sl sl-i"><ChatIcon @click="focus(sid)" /></span>
+            <span class="sl sl-i"><ChatIcon @click="openChat()" /></span>
             <span class="sl sl-b" />
+            <span class="sl sl-i"><ChatMenu :sid="sid" /></span>
         </span>
     </td>
-    <td class="when">{{ ago(s.lastActivity ?? s.updated) }}</td>
+    <td class="when" :title="new Date(s.lastActivity ?? s.updated).toLocaleString()">{{ ago(s.lastActivity ?? s.updated) }}</td>
 </template>

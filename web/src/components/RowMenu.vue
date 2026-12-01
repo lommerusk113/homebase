@@ -1,16 +1,28 @@
 <script setup lang="ts">
 // A row's ⋮ menu: shows on the row's hover or focus (always on touch), closes on a pick, outside click or Esc.
-// Slot: the items, plain <button>s.
+// Slot: the items, plain <button>s. The list is fixed to the ⋮, so a row cell's overflow never clips it; a scroll closes it.
 import { ref, useTemplateRef } from 'vue';
-import { onClickOutside } from '@vueuse/core';
+import { onClickOutside, useEventListener } from '@vueuse/core';
 
 withDefaults(defineProps<{ label?: string }>(), { label: 'More actions' });
 const open = ref(false);
 const root = useTemplateRef<HTMLDetailsElement>('root');
 
+const at = ref({ top: 0, right: 0 });
+
 onClickOutside(root, () => {
     open.value = false;
 });
+useEventListener(window, 'scroll', () => {
+    open.value = false;
+}, { capture: true, passive: true });
+const onToggle = (e: Event) => {
+    open.value = (e.target as HTMLDetailsElement).open;
+    const r = root.value?.querySelector('summary')?.getBoundingClientRect();
+    if (open.value && r) {
+        at.value = { top: r.bottom + 4, right: window.innerWidth - r.right };
+    }
+};
 const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && open.value) {
         e.stopPropagation();
@@ -21,11 +33,11 @@ const onKey = (e: KeyboardEvent) => {
 </script>
 
 <template>
-    <details ref="root" class="row-menu" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" @click.stop @keydown="onKey">
+    <details ref="root" class="row-menu" :open="open" @toggle="onToggle" @click.stop @keydown="onKey">
         <summary :aria-label="label" :title="label">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
         </summary>
-        <div class="rm-list" role="menu" @click="open = false"><slot /></div>
+        <div class="rm-list" role="menu" :style="{ top: `${at.top}px`, right: `${at.right}px` }" @click="open = false"><slot /></div>
     </details>
 </template>
 
@@ -40,7 +52,7 @@ summary:hover, summary:focus-visible, .row-menu[open] > summary { opacity: 1; }
 @media (hover: none) {
     summary { width: 44px; height: 44px; opacity: 1; }
 }
-.rm-list { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 220px; max-width: 86vw; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 14px; }
+.rm-list { position: fixed; z-index: 30; display: flex; flex-direction: column; min-width: 220px; max-width: 86vw; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 14px; }
 .rm-list :slotted(button), .rm-list :slotted(a) { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: none; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .rm-list :slotted(button:hover), .rm-list :slotted(a:hover) { background: var(--hover); }
 </style>

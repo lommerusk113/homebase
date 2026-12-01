@@ -788,7 +788,6 @@ ul.comments li.seen a { color:var(--muted); }
 .ms-pick.off > summary:hover, .ms-pick.off[open] > summary { background:var(--hover); }
 .ms-pick.off.err > summary, .ms-pick.off.err > summary > :first-child { color:var(--c-needs); }
 /* a row's milestone: the same pill, small and quiet */
-.ms-tag { margin-right:6px; padding:0 7px; font-size:var(--fs-xs); font-weight:500; color:var(--muted); vertical-align:1px; }
 
 /* Activity log dialog (log.js) */
 #log-dlg { --width:min(760px, calc(100vw - 32px)); }

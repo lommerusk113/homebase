@@ -17,29 +17,29 @@
    --th-* are its raw colours, below them the old token names are mapped on so unported CSS recolours with it.
    One colour per state: needs = amber, working = blue, failed = red, ready = green, review = violet, idle = grey. */
 :root, :root[data-theme=charcoal] {
-  color-scheme:dark;
-  --th-bg:#1A1D21; --th-head:#1A1D21; --th-surface:#1F2226; --th-board:#222529; --th-raised:#2B2E33; --th-line:#3A3D42; --th-divider:#45484D;
+  color-scheme:dark; --th-shade:rgba(0,0,0,.5);
+  --th-bg:#1A1D21; --th-head:#1A1D21; --th-surface:#1F2226; --th-board:#222529; --th-raised:#2B2E33; --th-line:#3A3D42; --th-divider:#45484D; --th-edge:#5A5E64;
   --th-ink:#D1D2D3; --th-strong:#F8F8F8; --th-muted:#A7AAAE; --th-faint:#9C9FA3; --th-brand:#4FB3E0; --th-on-brand:#0E1114;
   --th-pass:#45D294; --th-fail:#FF8E88; --th-work:#70B8FF; --th-rev:#C5AAFF; --th-acc:#FFB224; --th-scroll:#3A3D42; --th-scroll-hover:#5A5E64;
 }
 :root[data-theme=aubergine] {
-  --th-bg:#1E1020; --th-head:#3F0E40; --th-surface:#2A1530; --th-board:#3F0E40; --th-raised:#35203B; --th-line:#4A3350; --th-divider:#5C3A63;
+  --th-bg:#1E1020; --th-head:#3F0E40; --th-surface:#2A1530; --th-board:#3F0E40; --th-raised:#35203B; --th-line:#4A3350; --th-divider:#5C3A63; --th-edge:#6E5276;
   --th-ink:#DDD2E0; --th-strong:#FAF6FB; --th-muted:#BCA9C1; --th-faint:#B39FB8; --th-brand:#5CBDE8; --th-on-brand:#120A14;
   --th-scroll:#5C3A63; --th-scroll-hover:#6E5276;
 }
 :root[data-theme=midnight] {
-  --th-bg:#0B1220; --th-head:#0B1220; --th-surface:#101A2B; --th-board:#0E1726; --th-raised:#18243A; --th-line:#26344D; --th-divider:#2E3E5C;
+  --th-bg:#0B1220; --th-head:#0B1220; --th-surface:#101A2B; --th-board:#0E1726; --th-raised:#18243A; --th-line:#26344D; --th-divider:#2E3E5C; --th-edge:#40527A;
   --th-ink:#D3DAE6; --th-strong:#F5F7FA; --th-muted:#A2AEC2; --th-faint:#94A1B8; --th-brand:#6CB6FF; --th-on-brand:#0B1220;
   --th-scroll:#2E3E5C; --th-scroll-hover:#40527A;
 }
 :root[data-theme=forest] {
-  --th-bg:#141A17; --th-head:#141A17; --th-surface:#18201C; --th-board:#1B231F; --th-raised:#24302A; --th-line:#34433B; --th-divider:#3E4F46;
+  --th-bg:#141A17; --th-head:#141A17; --th-surface:#18201C; --th-board:#1B231F; --th-raised:#24302A; --th-line:#34433B; --th-divider:#3E4F46; --th-edge:#55695E;
   --th-ink:#D2DAD5; --th-strong:#F5F8F6; --th-muted:#A3B0A8; --th-faint:#97A59D; --th-brand:#6FD0BC; --th-on-brand:#101614;
   --th-scroll:#3E4F46; --th-scroll-hover:#55695E;
 }
 :root[data-theme=light] {
-  color-scheme:light;
-  --th-bg:#E4E4E7; --th-head:#FFFFFF; --th-surface:#FFFFFF; --th-board:#F0F0F2; --th-raised:#F8F8F9; --th-line:#DCDCE0; --th-divider:#C9C9CF;
+  color-scheme:light; --th-shade:rgba(0,0,0,.12);
+  --th-bg:#E4E4E7; --th-head:#FFFFFF; --th-surface:#FFFFFF; --th-board:#F0F0F2; --th-raised:#F8F8F9; --th-line:#DCDCE0; --th-divider:#C9C9CF; --th-edge:#A8A8B0;
   --th-ink:#1D1C1D; --th-strong:#000000; --th-muted:#5E5E66; --th-faint:#666670; --th-brand:#0C4F85; --th-on-brand:#FFFFFF;
   --th-pass:#14603C; --th-fail:#A51F14; --th-work:#0A529A; --th-rev:#5B34B5; --th-acc:#844A00;
   --th-scroll:#C9C9CF; --th-scroll-hover:#A8A8B0;

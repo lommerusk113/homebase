@@ -30,7 +30,8 @@ watch(() => status.value.kind, kind => {
 </template>
 
 <style>
-.c-status.working { border-radius: var(--r-m) var(--r-m) 0 0; background: color-mix(in srgb, var(--c-doing) 12%, transparent); }
+/* the working band: its own small raised strip above the box (design: band) */
+.c-status.working { height: 30px; margin-bottom: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--th-raised); color: var(--fg); font-size: 13px; }
 .c-status { margin-top: 0; } /* not the page's .error rule: the dock must keep its height */
 .c-status .c-stop { margin-left: auto; }
 .c-status.working .pulse { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); border-top-color: transparent; background: none; animation: hb-spin .8s linear infinite; }

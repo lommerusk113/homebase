@@ -62,6 +62,10 @@ function drop(e: DragEvent) {
 
 <style>
 /* the dock's fixed height now fits the status line, one-line box and options bar; taller content still overflows upward */
-.c-input { height: 112px; }
+/* the dock: centred at the transcript's 760px; the box a raised card with a strong edge and a shadow (design: composer) */
+.c-input { height: 112px; align-items: center; padding-inline: 16px; }
+.c-input > * { width: 100%; max-width: 760px; }
+.composer { margin: 0; }
+.composer .c-row { background: var(--th-raised); border-color: var(--th-edge); border-radius: 14px; box-shadow: 0 6px 20px var(--th-shade); }
 .c-input:has(.c-attached:not([hidden])), .c-input:has(#c-err:not(:empty)) { height: auto; min-height: 112px; }
 </style>

@@ -45,7 +45,7 @@ Ctrl+C stops it and removes the temp folder.
 * **A composer with a menu.** Type a message, paste or drop images, or run a slash command. The + menu adds files, hides earlier messages, starts a fresh conversation (in the chat's own folder, even after it cd'd into a worktree), compacts, restarts the chat and switches notifications on.
 
   ![The + menu above the message box](docs/screenshots/composer.png)
-* **Auto-compact.** A chat that has been idle for 2 minutes with more than 100k tokens of context, and no subagent running, gets `/compact` typed for it, at most once an hour. From 70k the chat offers "Compact?". It is on by default, the + menu switches it off, and it only happens while a Homebase page is open. A message you send while a chat compacts is held and typed once the compaction ends.
+* **Auto-compact.** A chat that has been idle for 2 minutes with more than 100k tokens of context, and no subagent running, gets `/compact` typed for it, at most once an hour. From 70k the chat offers "Compact". It is on by default, the + menu switches it off, and it only happens while a Homebase page is open. A message you send while a chat compacts is held and typed once the compaction ends.
 * **Token saver.** A switch in Settings (the gear in the header) that tells the main chat to run fewer helpers and keep them on cheaper models. It turns itself on at 90% of the five-hour usage limit and stays off after you switch it off until usage drops back under 90%.
 * **Remote access.** The same page on your phone through Tailscale, with every device paired by a one-time code, and Web Push when a chat needs you. See [Security](#security) and [Use from your phone](#use-from-your-phone-tailscale).
 

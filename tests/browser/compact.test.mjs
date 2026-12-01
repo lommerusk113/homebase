@@ -15,7 +15,7 @@ export default {
     'the nudge asks first, then POSTs /api/compact once for the bound session': async ({ page, open, IDS }) => {
         await open({ 'auto-compact': '0' });
         await loaded(page);
-        assert.equal(await page.ev(`${nudge}.textContent`), 'Compact?');
+        assert.equal(await page.ev(`${nudge}.textContent`), 'Compact');
         await page.click('#compact-nudge');
         await page.waitFor(`document.getElementById('compact-dlg').open`, { what: 'the confirm' });
         await page.waitFor(`document.activeElement?.id === 'compact-go'`, { what: 'focus on Compact, so Enter confirms', timeout: 3000 });

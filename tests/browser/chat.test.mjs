@@ -136,7 +136,7 @@ export default {
         await ready(page);
         const last = `[...document.querySelectorAll('#feed .bubble.needs')].at(-1)`;
         const inView = `(() => { const f = document.getElementById('feed').getBoundingClientRect(), b = ${last}.getBoundingClientRect(); return b.top >= f.top - 1 && b.bottom <= f.bottom + 1; })()`;
-        for (const go of ['#status-text button', '#feed .need-pill']) {
+        for (const go of ['#feed .need-pill']) {
             await page.ev(`document.activeElement.blur(), document.getElementById('feed').scrollTop = 0`);
             await page.click(go);
             await page.waitFor(`document.activeElement === ${last}`, { what: `${go} to focus the needs-you bubble` });

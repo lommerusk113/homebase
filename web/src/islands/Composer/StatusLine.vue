@@ -30,6 +30,8 @@ watch(() => status.value.kind, kind => {
 </template>
 
 <style>
+/* "Claude needs your answer" is the ask card's job (and the feed's pill): no line of its own above the box */
+.c-status.asking, .c-status.idle:has(#status-text .show) { visibility: hidden; } /* hidden, not removed: the dock keeps its height */
 /* the working band: its own small raised strip above the box (design: band) */
 .c-status.working { height: 30px; margin-bottom: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--th-raised); color: var(--fg); font-size: 13px; }
 .c-status { margin-top: 0; } /* not the page's .error rule: the dock must keep its height */

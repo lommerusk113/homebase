@@ -107,13 +107,12 @@ export default {
         await page.waitFor(`!document.querySelector('.dv')`, { what: 'closed' });
     },
 
-    'the Changes panel sits in the board card: the chat and its composer stay beside it, Esc closes it, nothing is inert': async ({ page, open, IDS }) => {
+    'the Changes panel is a slide-in over the page, and Esc closes it': async ({ page, open, IDS }) => {
         await open(gamma(IDS));
         await page.waitFor(`document.getElementById('c-diff') && !document.getElementById('c-diff').hidden`, { what: 'the Changes button' });
         await page.click('#c-diff');
         await page.waitFor(`document.querySelector('.dv.empty .dv-note')`, { what: 'the panel' });
-        assert.equal(await page.ev(`!!document.querySelector('.left .dv') && document.getElementById('chat').offsetParent !== null && document.getElementById('msg').offsetParent !== null`), true, 'inside the board card, chat usable');
-        assert.equal(await page.ev(`document.querySelectorAll('[inert]').length`), 0, 'nothing inert');
+        assert.equal(await page.ev(`document.querySelector('dialog.slide-in[open] .dv') !== null`), true, 'inside the open slide-in');
         await page.key('Escape', 'Escape');
         await page.waitFor(`!document.querySelector('.dv')`, { what: 'closed' });
     },
@@ -216,7 +215,7 @@ export default {
                 await shots(page, '390');
                 await page.click('.dv-back');
                 await page.waitFor(`${shown('dv-files')} && !${shown('dv-pane')}`, { what: 'the list again' });
-                await page.click('.dv-close');
+                await page.click('dialog.slide-in[open] .si-x');
                 await page.waitFor(`!document.querySelector('.dv')`, { what: 'closed' });
             });
         });

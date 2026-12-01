@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The board: work items grouped by what they wait on, the chats' own rows and review requests. Mounted once into
+// The board: work items, review requests and the chats' own rows in three sections by who acts next, and Done behind a button. Mounted once into
 // #masters by renderBoard() (public/list.js); every redraw of the old page is a bump it follows.
 import { onBeforeUpdate, onMounted, onUpdated, provide, watchEffect } from 'vue';
 import { hooks, setWorkCount } from 'old/core.js';
-import { BoardGroupsKey, ChatRowsKey, CommentsKey, FoldsKey, ForgeNotesKey, ProjectKey, ReviewsKey, SelectionKey, SentMarksKey, UnfoldKey, WorkItemsKey } from '@/keys';
+import { BoardGroupsKey, ChatRowsKey, CommentsKey, ForgeNotesKey, ProjectKey, ReviewsKey, SelectionKey, SentMarksKey, UnfoldKey, WorkItemsKey } from '@/keys';
 import { useProject } from '@/composables/useProject';
 import { useSentMarks } from '@/composables/useSentMarks';
 import { useWorkItems } from '@/composables/useWorkItems';
@@ -11,22 +11,20 @@ import { useSelection } from '@/composables/useSelection';
 import { useComments } from '@/composables/useComments';
 import { useChatRows } from '@/composables/useChatRows';
 import { useReviews } from '@/composables/useReviews';
-import { useFolds } from '@/composables/useFolds';
 import { useForgeNotes } from '@/composables/useForgeNotes';
 import { useUnfold } from '@/composables/useUnfold';
 import { useBoardGroups } from '@/composables/useBoardGroups';
 import Welcome from './Board/Welcome.vue';
 import ForgeNotes from './Board/ForgeNotes.vue';
-import OpenGroup from './Board/OpenGroup.vue';
-import FoldGroup from './Board/FoldGroup.vue';
-import ReviewGroup from './Board/ReviewGroup.vue';
+import BoardSection from './Board/BoardSection.vue';
+import DoneRows from './Board/DoneRows.vue';
 
-const marks = useSentMarks(), work = useWorkItems(marks), chats = useChatRows(work), reviews = useReviews(), folds = useFolds();
-const { hasProjects, groups, empty, needsCount } = provideAll();
+const marks = useSentMarks(), work = useWorkItems(marks), chats = useChatRows(work), reviews = useReviews();
+const { hasProjects, sections, loading, empty, needsCount } = provideAll();
 
 function provideAll() {
 
-    const board = useBoardGroups(work, chats, reviews, folds);
+    const board = useBoardGroups(work, chats, reviews);
     provide(ProjectKey, useProject());
     provide(SentMarksKey, marks);
     provide(WorkItemsKey, work);
@@ -34,7 +32,6 @@ function provideAll() {
     provide(CommentsKey, useComments());
     provide(ChatRowsKey, chats);
     provide(ReviewsKey, reviews);
-    provide(FoldsKey, folds);
     provide(ForgeNotesKey, useForgeNotes());
     provide(UnfoldKey, useUnfold());
     provide(BoardGroupsKey, board);
@@ -59,11 +56,11 @@ onUpdated(drawn);
     <Welcome v-if="!hasProjects" />
     <template v-else>
         <ForgeNotes />
-        <div v-if="empty" :class="empty.cls">{{ empty.text }}</div>
-        <template v-for="g in groups" :key="g.key">
-            <ReviewGroup v-if="g.key === 'reviews'" />
-            <FoldGroup v-else-if="g.fold" :column="g.key" />
-            <OpenGroup v-else :column="g.key" />
+        <div v-if="empty" class="welcome">{{ empty }}</div>
+        <template v-else>
+            <div v-if="loading" class="d-empty">Loading the milestone…</div>
+            <BoardSection v-for="s in sections" :key="s.key" :section="s.key" />
+            <DoneRows />
         </template>
     </template>
 </template>

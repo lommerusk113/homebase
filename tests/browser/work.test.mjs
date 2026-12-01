@@ -72,16 +72,15 @@ export default {
         await open();
         await page.waitFor(`${row(MR(102))} && ${row(MR(106))}`, { what: 'the !102 row and the forge-seeded !106' });
         assert.deepEqual(await page.ev(groups), {
-            'needs-you': ['agent-stopped', MR(104), `asking:${IDS.master}`], // newest work first (MRs by creation, helpers by start; docs/row-states.md), then the chats; the master's last reply asks for a decision
-            reviews: [MR(201), MR(202)].map(u => `review:${u}`), // newest first; my own !102 is dropped
+            // newest work first (MRs by creation, helpers by start; docs/row-states.md), then review requests, then the chats; the master's last reply asks for a decision
+            'needs-you': ['agent-stopped', MR(104), MR(102), ...[MR(201), MR(202)].map(u => `review:${u}`), `asking:${IDS.master}`], // my own !102 review request is dropped; ready to merge needs you
             doing: [MR(105), MR(101), `starting:${IDS.worker}:7`], // placeholders after the item rows
-            review: [MR(107), MR(106), MR(103)],
-            ready: [MR(102)],
-            finished: ['agent-notes'],
-            done: [MR(100)]
+            waiting: [MR(107), MR(106), MR(103)],
+            done: ['agent-notes', MR(100)] // finished, merged and closed, in the Done slide-in
         });
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#masters .g-head')].map(h => h.textContent)`),
-            ['Needs you · 3', 'Review requested · 2', 'Doing · 3', 'In review (3)', 'Ready to merge · 1', 'Recently finished (1)', 'Merged (1)']);
+            ['Needs you · 6', 'Claude is working · 3', 'Waiting on others · 3']);
+        assert.equal(await page.ev(`document.querySelector('#masters .done-btn').textContent`), 'Done 2 · finished, merged, closed ›');
         assert.match(await page.ev(`${row('agent-stopped')}.querySelector('.next').textContent`), /^Next: No output for \d+m — may still be working/);
         assert.equal(await page.ev(`${row('agent-stopped')}.querySelector('.act-btn').textContent`), 'Continue');
         assert.equal(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('b bdi').textContent`), 'Should I tag the release now or wait for QA?', 'the needs-you title is what the reply asks');
@@ -207,7 +206,7 @@ export default {
             await page.waitFor(`document.querySelector('#masters .g-needs-you tr[data-key="asking:${IDS.worker}"]')`, { what: 'the asking row in Needs you' });
             assert.equal(await page.ev(`${ask}.querySelector('b').textContent.split(' ').filter(Boolean).join(' ')`), 'Main chat Refactor the session store is asking');
             assert.equal(await page.ev(`${ask}.querySelector('.next').textContent`), 'Merge it now? · click to answer in the chat');
-            assert.equal(await page.ev(`document.querySelector('#masters .g-needs-you .g-head').textContent`), 'Needs you · 4');
+            assert.equal(await page.ev(`document.querySelector('#masters .g-needs-you .g-head').textContent`), 'Needs you · 7'); // with !102 ready to merge and the two review requests
             await page.click(`#masters tr[data-key="asking:${IDS.worker}"]`);
             await page.waitFor(`document.getElementById('status-text').textContent.startsWith('Claude is asking')`, { what: 'the chat status to say asking' });
             assert.equal(await page.ev(`document.getElementById('c-back').hidden`), false);
@@ -234,37 +233,16 @@ export default {
         await page.waitFor(`!document.querySelector('tr[data-key="${key}"]')`, { what: 'the row to leave Doing once idle' });
     },
 
-    'Recently finished is folded until opened': async ({ page, open }) => {
+    'Done rows open in a slide-in, and Esc closes it': async ({ page, open }) => {
         await open();
-        await page.waitFor(`document.querySelector('#masters .group.g-finished')`, { what: 'the finished group' });
-        assert.equal(await page.ev(`document.querySelector('.group.g-finished').hasAttribute('open')`), false);
-        assert.equal(await page.ev(`${row('agent-notes')}.checkVisibility()`), false, 'its row is hidden');
-        await page.click('.group.g-finished .g-head');
-        await page.waitFor(`${row('agent-notes')}.checkVisibility()`, { what: 'the row to show' });
-        assert.equal(await page.ev(`localStorage.getItem('fold:finished:alpha')`), 'open');
-    },
-
-    'a reload never paints a closed Recently finished with its rows showing': async ({ page, open }) => {
-        await open();
-        await page.waitFor(`document.querySelector('#masters .group.g-finished')`, { what: 'the finished group' });
-        // from the first frame of the reloaded page, note every frame where a closed finished group shows a row (also before wa-details is defined)
-        await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `window.__shown = 0;
-            const tick = () => { const g = document.querySelector('.group.g-finished'); if (g && !g.open && !g.hasAttribute('open') && [...g.querySelectorAll('tr')].some(r => r.checkVisibility())) window.__shown++; requestAnimationFrame(tick); };
-            requestAnimationFrame(tick);` });
-        await page.cmd('Page.reload', {});
-        await page.waitFor(`customElements.get('wa-details') && document.querySelector('#masters .group.g-finished')`, { what: 'the finished group after the reload' });
-        await page.ev(`new Promise(r => setTimeout(r, 500))`);
-        assert.equal(await page.ev(`window.__shown`), 0, 'frames with a closed group showing rows');
-    },
-
-    'In review folds per project when chosen, with its count': async ({ page, open }) => {
-        await open({ 'fold:review:alpha': 'closed' });
-        await page.waitFor(`document.querySelector('#masters .group.g-review')`, { what: 'the review group' });
-        assert.equal(await page.ev(`document.querySelector('.group.g-review').hasAttribute('open')`), false);
-        assert.equal(await page.ev(`${row(MR(103))}.checkVisibility()`), false, 'its rows are hidden');
-        await page.click('.group.g-review .g-head');
-        await page.waitFor(`${row(MR(103))}.checkVisibility()`, { what: 'the rows to show' });
-        assert.equal(await page.ev(`localStorage.getItem('fold:review:alpha')`), 'open');
+        await page.waitFor(`document.querySelector('#masters .done-btn')`, { what: 'the Done button' });
+        assert.equal(await page.ev(`${row('agent-notes')}.checkVisibility()`), false, 'its rows are hidden');
+        await page.click('#masters .done-btn');
+        await page.waitFor(`${row('agent-notes')}.checkVisibility()`, { what: 'the Done rows to show' });
+        assert.equal(await page.ev(`document.querySelector('#masters dialog.slide-in[open]').getAttribute('aria-label')`), 'Done');
+        await page.cmd('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await page.cmd('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await page.waitFor(`!${row('agent-notes')}.checkVisibility()`, { what: 'the slide-in closed' });
     },
 
     'Dismiss puts away a row without an MR on every device, until its helper works again': async ({ page, open, IDS, homebase, answerPosts }) => {

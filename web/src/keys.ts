@@ -56,7 +56,6 @@ import type { useSelection } from '@/composables/useSelection';
 import type { useComments } from '@/composables/useComments';
 import type { useChatRows } from '@/composables/useChatRows';
 import type { useReviews } from '@/composables/useReviews';
-import type { useFolds } from '@/composables/useFolds';
 import type { useForgeNotes } from '@/composables/useForgeNotes';
 import type { useBoardGroups } from '@/composables/useBoardGroups';
 
@@ -66,7 +65,6 @@ export const SelectionKey: InjectionKey<ReturnType<typeof useSelection>> = Symbo
 export const CommentsKey: InjectionKey<ReturnType<typeof useComments>> = Symbol('comments');
 export const ChatRowsKey: InjectionKey<ReturnType<typeof useChatRows>> = Symbol('chatRows');
 export const ReviewsKey: InjectionKey<ReturnType<typeof useReviews>> = Symbol('reviews');
-export const FoldsKey: InjectionKey<ReturnType<typeof useFolds>> = Symbol('folds');
 export const ForgeNotesKey: InjectionKey<ReturnType<typeof useForgeNotes>> = Symbol('forgeNotes');
 export const BoardGroupsKey: InjectionKey<ReturnType<typeof useBoardGroups>> = Symbol('boardGroups');
 /** The work item a row shows: provided by Board/ItemRows.vue to the row's own parts. */

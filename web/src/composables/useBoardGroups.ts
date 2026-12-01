@@ -1,48 +1,42 @@
 import { computed, toRef } from 'vue';
-import { COLUMNS, hooks, inView } from 'old/core.js';
+import { hooks, inView } from 'old/core.js';
 import { forgeWords } from '@/lib/forge';
-import { reviewNote } from '@/lib/board';
+import { DONE_COLUMNS, SECTIONS, type Section } from '@/lib/rows';
 import { oldState } from '@/old';
 import type { useWorkItems } from '@/composables/useWorkItems';
 import type { useChatRows } from '@/composables/useChatRows';
 import type { useReviews } from '@/composables/useReviews';
-import type { useFolds } from '@/composables/useFolds';
 
-/** The board's groups, top to bottom: one per column that has rows, and "Review requested" after Needs you. */
+/** The board's sections: Needs you (always), Claude is working and Waiting on others when they have rows, and Done behind a button. */
 export function useBoardGroups(work: ReturnType<typeof useWorkItems>,
                                chats: ReturnType<typeof useChatRows>,
-                               reviews: ReturnType<typeof useReviews>,
-                               folds: ReturnType<typeof useFolds>) {
+                               reviews: ReturnType<typeof useReviews>) {
 
     const hasProjects = toRef(() => oldState.value.tracked.length > 0);
-    // the chats' own rows a column also holds
-    const extra = (column: Column) => (column === 'doing' ? chats.starting.value.length + chats.working.value.length
-        : column === 'needs-you' ? chats.asking.value.length + chats.died.value.length : 0);
+    const columnsOf = (key: Section): readonly Column[] => SECTIONS.find(s => s.key === key)!.columns;
+    /** the section's work items, newest work first (items come sorted) */
+    const items = (key: Section) => work.items.value.filter(x => columnsOf(key).includes(x.column));
+    const done = computed(() => work.items.value.filter(x => DONE_COLUMNS.includes(x.column)));
+    // a review request waits on you until its findings went out, then on its author
+    const reviewsIn = (key: Section) => (key === 'doing' ? [] : reviews.reviews.value.filter(r => (reviews.findings(r)?.kind === 'sent') === (key === 'waiting')));
+    // the chats' own rows and review requests a section also holds
+    const extra = (key: Section) => (key === 'doing' ? chats.starting.value.length + chats.working.value.length
+        : key === 'needs-you' ? chats.asking.value.length + chats.died.value.length + reviewsIn(key).length
+            : reviewsIn(key).length);
+    const count = (key: Section) => items(key).length + extra(key);
 
-    const groups = computed(() => {
-        const out: { key: Column | 'reviews'; fold: boolean }[] = COLUMNS.filter(c => work.inColumn(c.key).length || extra(c.key))
-            .map(c => ({ key: c.key, fold: folds.folds(c.key) }));
-        if (reviews.reviews.value.length) { // after Needs you, else first
-            out.splice(out.findIndex(g => g.key === 'needs-you') + 1, 0, { key: 'reviews', fold: false });
-        }
-
-        return out;
-    });
-    // nothing open to look at: said in words, as the welcome when the board is empty
+    const sections = computed(() => SECTIONS.filter(s => s.key === 'needs-you' || count(s.key)));
+    const loading = computed(() => !!hooks.milestoneHolding?.());
+    // a board with no rows at all says so in words, as the welcome does
     const empty = computed(() => {
-        if (groups.value.some(g => !g.fold || g.key === 'review')) {
+        if (SECTIONS.some(s => count(s.key)) || done.value.length) {
             return null;
-        }
-        if (hooks.milestoneHolding?.()) {
-            return { cls: groups.value.length ? 'd-empty' : 'welcome', text: 'Loading the milestone…' };
         }
         const mr = forgeWords(oldState.value.sessions.filter(inView).find(s => s.forge)?.forge?.name).mr;
 
-        return { cls: groups.value.length ? 'd-empty' : 'welcome', text: `No ${mr}s or subagents right now` };
+        return loading.value ? 'Loading the milestone…' : `No ${mr}s or subagents right now`;
     });
-    // the Needs you group's own count
-    const needsCount = computed(() => work.inColumn('needs-you').length + extra('needs-you'));
-    const note = (column: Column) => (column === 'review' ? reviewNote(work.inColumn(column)) : '');
+    const needsCount = computed(() => count('needs-you'));
 
-    return { hasProjects, groups, empty, extra, needsCount, note };
+    return { hasProjects, sections, items, done, reviewsIn, count, loading, empty, needsCount };
 }

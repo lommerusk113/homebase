@@ -54,3 +54,15 @@ export function elapsed(since: number | null | undefined, now: number): string {
 
     return min < 1 ? '<1m' : hoursMinutes(min);
 }
+
+/** The board's sections, top to bottom, and the columns each shows; the rest is Done (finished, merged, closed), behind a button. */
+export const SECTIONS = [
+    { key: 'needs-you', label: 'Needs you', dot: 'asks', columns: ['needs-you', 'ready'] },
+    { key: 'doing', label: 'Claude is working', dot: 'working', columns: ['doing', 'unknown'] },
+    { key: 'waiting', label: 'Waiting on others', dot: 'review', columns: ['review'] },
+] as const satisfies readonly { key: string, label: string, dot: DotState, columns: readonly Column[] }[];
+export type Section = typeof SECTIONS[number]['key'];
+export const DONE_COLUMNS: readonly Column[] = ['finished', 'done', 'closed', 'idle'];
+
+/** The dots' legend, as a section heading's tooltip. */
+export const LEGEND = 'amber = needs you · blue = working · violet = waiting on review · red = failed · green = ready to merge · grey = idle';

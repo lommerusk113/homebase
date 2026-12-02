@@ -12,7 +12,7 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
-import { streamDriver, isStream, startChild, closeChild } from './stream.mjs';
+import { streamDriver, isStream, startChild, closeChild, view as streamView } from './stream.mjs';
 
 const run = promisify(execFile);
 const gitRun = (args) => run('git', args, { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -45,9 +45,10 @@ export function loadHelpers(dir) {
     }
 }
 
+let saves = 0;
 async function save(dir) {
 
-    const file = join(dir, 'helpers.json'), tmp = `${file}.tmp`;
+    const file = join(dir, 'helpers.json'), tmp = `${file}.${process.pid}.${++saves}.tmp`; // own name: an old server mid-reload saves too
     await mkdir(dir, { recursive: true });
     await writeFile(tmp, JSON.stringify([...helpers.values()].slice(-MAX)), { mode: 0o600 });
     await rename(tmp, file);
@@ -260,8 +261,9 @@ export function readHelper(h, list, live, now = Date.now()) {
 
 // The reaper's rules, so no dead tmux or worktree lingers: which open registered helpers to close, as [{ id, why }].
 // Only registered helpers are ever looked at, never other cc-* chats. live: the names of running tmux sessions.
+// awake: since when Homebase has watched without a gap (the Mac's wake); quiet time counts from there at the earliest.
 export const PARENT_GONE_MS = 10 * 60_000, IDLE_MS = 30 * 60_000, WAITS_MS = 24 * 3600_000;
-export function reapDecisions(registry, list, live, now = Date.now()) {
+export function reapDecisions(registry, list, live, now = Date.now(), awake = 0) {
 
     const out = [];
     // Nothing loaded yet (just after a server start, or tmux/sessions failed to answer): every helper would look gone or idle.
@@ -273,7 +275,7 @@ export function reapDecisions(registry, list, live, now = Date.now()) {
             continue;
         }
         const v = helperView(h, list, live, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
-        const quiet = since == null ? 0 : now - since;
+        const quiet = since == null ? 0 : now - Math.max(since, awake);
         const parent = chatIn(list, parentTmux(h));
         const parentGone = !live.has(parentTmux(h));
         const why = v.status === 'exited' ? 'its claude exited'
@@ -291,10 +293,21 @@ export function reapDecisions(registry, list, live, now = Date.now()) {
 }
 
 // Runs the reaper's decisions through closeHelper; a failed close is logged and tried again next time. Returns the closed ids.
-export async function reapHelpers(dir, list, live, now = Date.now(), close = (id, why) => closeHelper(dir, id, { reason: `reaper: ${why}` }, { now })) {
+// A gap of SLEPT_MS between two runs is the Mac asleep (lid closed): nothing ran or was sent meanwhile, so idleness restarts at the wake.
+// state: a stream helper's live state, newer than the polled list, so a helper a send just woke is left alone.
+export const SLEPT_MS = 5 * 60_000;
+let lastReap = 0, awake = 0;
+export async function reapHelpers(dir, list, live, now = Date.now(), close = (id, why) => closeHelper(dir, id, { reason: `reaper: ${why}` }, { now }), state = id => streamView(id)?.state) {
 
+    if (lastReap && now - lastReap > SLEPT_MS) {
+        awake = now;
+    }
+    lastReap = now;
     const closed = [];
-    for (const { id, why } of reapDecisions(helpers, list, live, now)) {
+    for (const { id, why } of reapDecisions(helpers, list, live, now, awake)) {
+        if (['working', 'asking', 'compacting'].includes(state(id))) {
+            continue;
+        }
         try {
             await close(id, why);
             closed.push(id);

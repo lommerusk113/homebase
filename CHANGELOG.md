@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Helpers are no longer closed as idle right after the Mac wakes from sleep, or the moment a message from their chat wakes them: idle time counts from the wake, and a helper that just got to work is left open.
 * A helper closes itself once its final report was read; its branch and worktree stay while unmerged, and Re-open on its row (or `homebase helper reopen`, or a send to it) resumes the same session. Closed helpers no longer count toward the per-chat limit.
 * The board reads one line per row: the title, then its stage word in the section's colour and how long ago, over the next step; a dismissable "How to read this" strip explains the dots until Got it.
 * The chat head's Chats button opens a Chats slide-in: every chat of the project as a row (state dot, Main chat / Helper / Chat / Subagent tag, what it does and how long ago), helpers nested under their chat, a legend of the dots and Back to main chat.

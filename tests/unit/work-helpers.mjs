@@ -350,6 +350,24 @@ console.log('ok helper nesting');
     });
     assert.deepEqual(tried, [uuid(1), uuid(2), uuid(4), uuid(9)]);
     assert.deepEqual(closed, [uuid(1), uuid(4), uuid(9)]);
+
+    // a send that just started a turn (its live state, newer than the polled list) keeps the helper open
+    helpers.clear();
+    helpers.set(...h(2));
+    const busyList = [list[0], s(2, { lastActivity: T - 31 * M })];
+    assert.deepEqual(await reapHelpers('/nowhere', busyList, live, T + M, async () => {}, id => (id === uuid(2) ? 'working' : null)), [], 'a send just arrived');
+
+    // a Mac asleep is not idle: the 30 min count from the wake (a gap between reaper ticks), not from the last activity before it
+    assert.deepEqual(reapDecisions(helpers, busyList, live, T, T - M), [], 'woke a minute ago');
+    const W = T + 10 * 3600_000, sleepy = [{ id: P, tmux: 'cc-00000090', lastActivity: W }, s(2, { lastActivity: T - M })];
+    const reaped = [];
+    for (let t = W; t <= W + 31 * M; t += M) {
+        reaped.push(...await reapHelpers('/nowhere', sleepy, live, t, async () => {}, () => null));
+        if (t < W + 30 * M) {
+            assert.deepEqual(reaped, [], `reaped ${(t - W) / M} min after the wake`);
+        }
+    }
+    assert.deepEqual(reaped, [uuid(2)], 'closed once idle 30 min after the wake');
     helpers.clear();
 }
 console.log('ok helper reaper');

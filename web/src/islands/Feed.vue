@@ -35,7 +35,7 @@ provide(UnreadKey, useUnread());
 
 <style>
 /* the transcript: one centred column, at most 760px wide, in the wide chat */
-#feed.c-feed { padding-inline:max(16px, calc((100% - 760px) / 2)); gap:14px; }
+#feed.c-feed { padding-inline:max(16px, calc((100% - 760px) / 2)); padding-bottom:28px; gap:14px; }
 /* design type sizes: Claude's replies 16px, your messages 15px */
 #feed .bubble.assistant { font-size:16px; } #feed .bubble.user { font-size:15px; }
 #feed .bubble .body { font-size:inherit; }

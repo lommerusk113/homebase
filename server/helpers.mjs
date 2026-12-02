@@ -24,6 +24,8 @@ const MODEL = /^[\w.-]{1,40}$/;
 const TITLE = /^[^\x00-\x1f\x7f]{1,80}$/;
 
 const bad = (status, message, extra) => Object.assign(new Error(message), { status }, extra);
+const firstLine = e => (e.stderr || e.message).trim().split('\n')[0]; // what a failed git said
+const addFailed = e => { throw bad(409, `git worktree add: ${firstLine(e)}`); };
 export const running = () => [...helpers.values()].filter(h => !h.closedAt);
 
 // At server start: what was saved, or nothing when the file is missing or broken (a broken one is set aside).
@@ -131,9 +133,7 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
             from = base ?? (await git(['-C', parent.cwd, 'rev-parse', 'HEAD'])).stdout.trim();
             br = branch ?? `helper/${s}`;
             cwd = join(top, '.claude', 'worktrees', s);
-            await git(['-C', top, 'worktree', 'add', '-b', br, cwd, from]).catch(e => {
-                throw bad(409, `git worktree add: ${(e.stderr || e.message).trim().split('\n')[0]}`);
-            });
+            await git(['-C', top, 'worktree', 'add', '-b', br, cwd, from]).catch(addFailed);
         }
 
         const name = tmuxName(id);
@@ -191,7 +191,7 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
                 await git(['-C', h.top, 'branch', '-D', h.branch]); // -D: checked above, -d refuses an empty branch off another base
                 out.branch = 'deleted';
             } catch (e) {
-                out.worktree ??= `kept: ${(e.stderr || e.message).trim().split('\n')[0]}`;
+                out.worktree ??= `kept: ${firstLine(e)}`;
                 out.branch = 'kept';
             }
         }
@@ -225,7 +225,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
             await git(['-C', h.top, 'worktree', 'prune']).catch(() => {}); // a folder deleted by hand stays registered, and add refuses its path
             await git(['-C', h.top, 'worktree', 'add', h.cwd, h.branch])
                 .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd]))
-                .catch(e => { throw bad(409, `git worktree add: ${(e.stderr || e.message).trim().split('\n')[0]}`); });
+                .catch(addFailed);
         }
         Object.assign(h, { closedAt: null, closedReason: null, kept: null, reportRead: null });
         if (start && !streamDriver()) {

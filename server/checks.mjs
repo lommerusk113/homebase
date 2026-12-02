@@ -79,9 +79,9 @@ export function checksStatus(id, d = dir(), now = Date.now()) {
     return { state: s.state, at: s.at };
 }
 
-const git = (cwd, args) => {
+const git = (cwd, args, input = null) => {
     try {
-        return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+        return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 << 20, input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
     } catch {
         return '';
     }
@@ -100,10 +100,13 @@ export function projectOfCwd(cwd) {
 }
 
 // `git diff HEAD` has no untracked files' content, so their blob hashes go in too: editing a new file counts as a change.
+// One hash-object for all of them (a spawn per file made the Stop hook slow in a folder of new files); a name with a
+// newline can't go through --stdin-paths and counts by name only.
 export function changeHash(cwd) {
 
-    const untracked = git(cwd, ['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(Boolean)
-        .map(f => `${f}:${git(cwd, ['hash-object', '--', f]).trim()}`);
+    const files = git(cwd, ['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(f => f && !f.includes('\n'));
+    const hashes = files.length ? git(cwd, ['hash-object', '--stdin-paths'], files.join('\n')).split('\n') : [];
+    const untracked = files.map((f, i) => `${f}:${hashes[i] ?? ''}`);
 
     return createHash('sha1').update(git(cwd, ['status', '--porcelain'])).update('\0').update(git(cwd, ['diff', 'HEAD'])).update('\0').update(untracked.join('\n')).digest('hex');
 }

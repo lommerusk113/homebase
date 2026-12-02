@@ -88,12 +88,20 @@ assert.equal(removed(await run([chat()], [], { inMr: true, unpushed: 5 })).lengt
 }
 // the reason is logged once, and a kept worktree is looked at again after CHECK_MS
 {
-    const f = fake({ dirty: 'M a.js' }), logs = [], opts = now => ({ git: f.git, now, log: m => logs.push(m) });
-    await cleanupWorktrees([chat()], [], opts(5_000_000));
-    await cleanupWorktrees([chat()], [], opts(5_000_000 + CHECK_MS - 1));
+    const f = fake({ dirty: 'M a.js' }), logs = [], opts = now => ({ git: f.git, now, log: m => logs.push(m) }), t = (clock += 2 * CHECK_MS);
+    await cleanupWorktrees([chat()], [], opts(t));
+    await cleanupWorktrees([chat()], [], opts(t + CHECK_MS - 1));
     assert.equal(logs.length, 1);
-    await cleanupWorktrees([chat()], [], opts(5_000_000 + CHECK_MS));
+    await cleanupWorktrees([chat()], [], opts(t + CHECK_MS));
     assert.equal(logs.length, 1, 'same reason: not logged again');
+}
+// a failed remove is logged once too, and tried again only after CHECK_MS
+{
+    const f = fake({ removeFails: true }), logs = [], opts = now => ({ git: f.git, now, log: m => logs.push(m) }), t = (clock += 2 * CHECK_MS);
+    await cleanupWorktrees([chat()], [], opts(t));
+    await cleanupWorktrees([chat()], [], opts(t + 1000));
+    assert.equal(logs.length, 1, 'not logged on every pass');
+    assert.equal(f.calls.filter(c => c.includes('worktree remove')).length, 1, 'not retried before CHECK_MS');
 }
 assert.equal(await blocker(WT, 'abc', [], [], fake().git), null);
 console.log('ok worktree cleanup');

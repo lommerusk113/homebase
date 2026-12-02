@@ -65,18 +65,22 @@ export async function cleanupWorktrees(list, tmuxList, { git = gitRun, now = Dat
     const done = [];
     const items = new Map(list.flatMap(s => s.items ?? []).filter(i => isGitLabMr(i.pr) && ['merged', 'closed'].includes(i.prState?.state) && ISSUE_BRANCH.test(i.branch ?? '')).map(i => [i.key, i]));
     for (const i of items.values()) {
+        let hit = null, last = null;
+        const keep = why => {
+            checked.set(hit.wt, { at: now, why });
+            if (last?.why !== why) {
+                log(`worktree ${hit.wt} kept: ${why}`);
+            }
+        };
         try {
-            const hit = await find(i.project, i.branch, list, git);
-            const last = hit && checked.get(hit.wt);
+            hit = await find(i.project, i.branch, list, git);
+            last = hit && checked.get(hit.wt);
             if (!hit || (last && now - last.at < CHECK_MS)) {
                 continue;
             }
             const why = await blocker(hit.wt, i.prState.sha, list, tmuxList, git);
             if (why) {
-                checked.set(hit.wt, { at: now, why });
-                if (last?.why !== why) {
-                    log(`worktree ${hit.wt} kept: ${why}`);
-                }
+                keep(why);
                 continue;
             }
             await git(['-C', hit.repo, 'worktree', 'remove', hit.wt]); // refuses a dirty or locked one by itself
@@ -85,7 +89,12 @@ export async function cleanupWorktrees(list, tmuxList, { git = gitRun, now = Dat
             log(`worktree ${hit.wt} removed (its MR is ${i.prState.state}); branch ${i.branch} ${branch}`);
             done.push({ wt: hit.wt, branch });
         } catch (e) {
-            log(`worktree of ${i.branch} kept: ${(e.stderr || e.message).trim().split('\n')[0]}`);
+            const why = (e.stderr || e.message).trim().split('\n')[0];
+            if (hit) {
+                keep(why);
+            } else {
+                log(`worktree of ${i.branch} kept: ${why}`);
+            }
         }
     }
 

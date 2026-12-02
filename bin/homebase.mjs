@@ -32,7 +32,7 @@ export function callerTmux(env = process.env, exec = execFileSync) {
         return null;
     }
     try {
-        return exec('tmux', ['display', '-p', '-t', env.TMUX_PANE, '#{session_name}'], { encoding: 'utf8' }).trim() || null;
+        return exec('tmux', ['display', '-p', '-t', env.TMUX_PANE, '#{session_name}'], { encoding: 'utf8', timeout: 5000 }).trim() || null;
     } catch {
         return null;
     }
@@ -56,7 +56,8 @@ export function parseArgs(argv) {
     return { flags, words };
 }
 
-async function api(path, { method = 'GET', body, env = process.env } = {}) {
+// A GET gives up after timeoutMs as unreachable (wait retries it); a POST is never cut short, as it may have done its work.
+export async function api(path, { method = 'GET', body, env = process.env, timeoutMs = 30_000 } = {}) {
 
     const dir = env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase');
     let token;
@@ -66,9 +67,10 @@ async function api(path, { method = 'GET', body, env = process.env } = {}) {
         fail(`no token in ${dir}: is Homebase running?`);
     }
     const res = await fetch(`http://localhost:${env.HOMEBASE_PORT ?? 4321}${path}`, {
-        method, body, headers: { 'x-homebase-token': token, ...(method === 'POST' && { 'x-codetool': '1' }) }
+        method, body, headers: { 'x-homebase-token': token, ...(method === 'POST' && { 'x-codetool': '1' }) },
+        ...(method === 'GET' && { signal: AbortSignal.timeout(timeoutMs) })
     }).catch(e => { throw Object.assign(new Error(`Homebase is not reachable: ${e.message}`), { unreachable: true }); });
-    const text = await res.text();
+    const text = await res.text().catch(e => { throw Object.assign(new Error(`Homebase is not reachable: ${e.message}`), { unreachable: true }); });
     if (!res.ok) {
         let err = text;
         try {

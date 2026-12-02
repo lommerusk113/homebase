@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
-import { callerTmux, parseArgs, readOut, wait, sendTo } from '../../bin/homebase.mjs';
+import { callerTmux, parseArgs, readOut, wait, sendTo, api } from '../../bin/homebase.mjs';
+import { createServer } from 'node:http';
 import { now } from './helpers.mjs';
 import { workItems } from '../../server/items.mjs';
 import { send } from '../../server/control.mjs';
@@ -251,6 +252,18 @@ console.log('ok helper view');
     await assert.rejects(wait(['h'], {}, { ...base, get: async () => { throw new Error('boom'); } }), /boom/);
 }
 console.log('ok helper wait');
+// a GET to a Homebase that accepts but never answers (hung mid-reload) gives up as unreachable, so wait retries instead of hanging
+{
+    const dir = mkdtempSync(join(tmpdir(), 'hb-api-'));
+    writeToken(dir, 't');
+    const server = createServer(() => {}).listen(0);
+    await new Promise(r => server.once('listening', r));
+    const env = { HOMEBASE_DIR: dir, HOMEBASE_PORT: String(server.address().port) };
+    await assert.rejects(api('/api/helpers/x', { env, timeoutMs: 50 }), e => e.unreachable === true);
+    server.closeAllConnections();
+    server.close();
+}
+console.log('ok helper api timeout');
 
 // send: a reload (ship, then `helper send` at once) refuses it with 503 or has no server for a moment: sent again, never dropped
 {

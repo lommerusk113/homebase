@@ -6,6 +6,7 @@ Notable changes to Homebase, newest first.
 
 * Re-opening a helper whose worktree folder was deleted by hand adds it back instead of failing, and `homebase helper wait/read/list` give up on a Homebase that stops answering after 30 s (wait keeps retrying) instead of hanging.
 * Steadier server: an odd request path no longer stops Homebase, a helper whose folder is gone no longer shows as working forever or hangs a close or reload, the activity log no longer lists a chat's topics twice, and an odd transcript line no longer drops a chat off the board.
+* A corrupt `devices.json` is moved to `.bak` with a log line instead of silently dropped, and one that is valid JSON but no list no longer breaks every remote request; a paired phone is let in even when its last-seen time can't be saved.
 * Push notifications survive a corrupt `vapid.json` or `subscriptions.json`: the file is moved to `.bak` with a log line and push goes on (new keys, or devices subscribe again), instead of every push failing until a restart or all subscriptions being overwritten silently.
 * A `homebase helper send` right after a ship no longer gets lost: the restarting server refuses it and the CLI sends it again to the new one, so the helper gets it next to "Homebase restarted".
 * Helpers are no longer closed as idle right after the Mac wakes from sleep, or the moment a message from their chat wakes them: idle time counts from the wake, and a helper that just got to work is left open.

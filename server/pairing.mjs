@@ -5,6 +5,7 @@
 // The server keeps only each cookie's SHA-256, in devices.json.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
+import { keepAside } from './account.mjs';
 
 export const CODE_TTL_MS = 5 * 60_000;
 export const MAX_FAILS = 5; // wrong codes per FAIL_WINDOW_MS, for all devices together (they all arrive from 127.0.0.1)
@@ -42,10 +43,14 @@ export function setupPairing(path, remoteConfig) {
     remote = remoteConfig;
     code = null;
     fails = [];
+    devices = [];
     try {
-        devices = JSON.parse(readFileSync(file, 'utf8'));
-    } catch {
-        devices = [];
+        const saved = JSON.parse(readFileSync(file, 'utf8'));
+        devices = Array.isArray(saved) ? saved.filter(d => typeof d?.hash === 'string') : [];
+    } catch (e) {
+        if (e.code !== 'ENOENT') {
+            keepAside(file, e.message, 'every device has to pair again');
+        }
     }
 }
 
@@ -117,7 +122,11 @@ export function deviceOf(secret, now = Date.now()) {
     const d = devices.find(x => x.hash === hash);
     if (d && now - d.lastSeen >= SEEN_EVERY_MS) {
         d.lastSeen = now;
-        save();
+        try {
+            save();
+        } catch (e) { // only the lastSeen shown in Settings is lost; the device stays paired in memory and on disk
+            console.error(`devices.json: lastSeen not saved (${e.message})`);
+        }
     }
 
     return d ?? null;

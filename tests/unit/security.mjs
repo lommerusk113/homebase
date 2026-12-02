@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { vendorPath, localHosts, allowedHost, allowedOrigin, tokenOk, remoteFrom, setupPairing, newCode, pair, deviceOf, cookieOf, deviceCookie, pairedDevices, revoke, isRemote, loginOk, isPairedRequest, CODE_TTL_MS, MAX_FAILS, FAIL_WINDOW_MS } from '../../server.mjs';
@@ -122,6 +122,24 @@ console.log('ok access checks');
     // no remote config: nothing is remote
     setupPairing(file, null);
     assert.ok(!isRemote(req(4322)) && loginOk(req(4322)));
+    // a devices.json that is no list, or no JSON, means no devices (set aside, never a crash per request); a lastSeen that
+    // can't be saved still lets the paired device in
+    const err = console.error;
+    console.error = () => {};
+    try {
+        writeFileSync(file, '{}');
+        setupPairing(file, { host: 'mac.tail1.ts.net', port: 4322, login: '' });
+        assert.equal(deviceOf('f'.repeat(64), later), null);
+        writeFileSync(file, '[{"id":');
+        setupPairing(file, { host: 'mac.tail1.ts.net', port: 4322, login: '' });
+        assert.deepEqual(pairedDevices(), []);
+        assert.equal(readFileSync(`${file}.bak`, 'utf8'), '[{"id":');
+        const s2 = pair(newCode(later).code, 'Phone', later);
+        rmSync(dir, { recursive: true, force: true }); // the next lastSeen write fails
+        assert.equal(deviceOf(s2, later + 120_000)?.name, 'Phone');
+    } finally {
+        console.error = err;
+    }
     rmSync(dir, { recursive: true, force: true });
 }
 console.log('ok pairing');

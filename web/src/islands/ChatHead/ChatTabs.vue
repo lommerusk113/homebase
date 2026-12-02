@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// The main chat's tab and, when one is open, the focused chat's or helper's; every chat is in the Chats panel.
+// The main chat's tab, its open feature chats' tabs and, when one is open, the focused chat's or helper's; every chat is in the Chats panel.
 import { ChatHeadKey, PanelKey, useInjected } from '@/keys';
 import StateDot from '@/components/StateDot.vue';
 import ChatTag from '@/components/ChatTag.vue';
+import FeatureStart from './FeatureStart.vue';
 
 const { tabs, helpers, subagents, pick } = useInjected(ChatHeadKey);
 const panel = useInjected(PanelKey);
@@ -19,6 +20,7 @@ const panel = useInjected(PanelKey);
         <button id="c-chats" class="ch-more" type="button" @click="panel.open('chats')">
             Chats<template v-if="helpers"> · {{ helpers }} {{ helpers === 1 ? 'helper' : 'helpers' }}</template><template v-if="subagents"> · {{ subagents }} {{ subagents === 1 ? 'subagent' : 'subagents' }}</template> ›
         </button>
+        <FeatureStart />
     </nav>
 </template>
 

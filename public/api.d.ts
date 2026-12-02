@@ -78,6 +78,8 @@ interface Session {
     /** a work repo on its default branch: Homebase never pushes it, so the Push button is hidden */
     pushBlocked?: boolean;
     manual?: boolean; // a manual-mode chat (server/manual.mjs)
+    /** a feature chat (Start feature): homebase-rules-feature.md on top of the rules */
+    feature?: boolean;
     /** context window used, % (from the status-line dump); null when there is none */
     context: number | null;
     /** context window size in tokens (from the same dump); null when unknown */

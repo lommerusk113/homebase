@@ -16,7 +16,7 @@ import { restoreQueue, advanceQueue } from './queue.mjs';
 import { startActionHelper } from './actions.mjs';
 import { loadStore, record, seeds, flush, gateHeadsOf, seedForge, STORE_FILE } from './store.mjs';
 import { PR_TTL_MS, openMrUrls, prState, prError, problemText, forgeWords, forgeStatus, swrEntry, fetchComments, withThreads, swr, prs } from './forge.mjs';
-import { isManual } from './manual.mjs';
+import { isManual, isFeature } from './manual.mjs';
 import { reports, forgetReport } from './reports.mjs';
 import { sentRows, saveSent } from './once.mjs';
 import { canned } from '../web/src/lib/canned.ts';
@@ -930,6 +930,7 @@ export async function sessions() {
     attachItems(out, await itemsOf(out), now);
     for (const s of out) {
         s.manual = isManual(s.id);
+        s.feature = isFeature(s.id);
         s.items?.forEach(it => { it.manual = isManual(it.sessionId);
             it.action ??= it.manual && it.sessionId ? canned('plan') : null;
         });

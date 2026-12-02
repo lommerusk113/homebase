@@ -167,6 +167,29 @@ export async function startIssue(body, deps = {}) {
     }
 }
 
+/** POST /api/features/start { session, title }: a feature chat (homebase-rules-feature.md on top of the rules) in the main chat's folder, its title sent as the first message. */
+export async function startFeature(body, deps = {}) {
+
+    const { tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions, now = Date.now } = deps;
+    const title = String(body?.title ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    if (!title || title.length > 500) {
+        throw bad('describe the feature in 1-500 characters');
+    }
+    const main = typeof body?.session === 'string' ? (await known()).find(s => s.id === body.session && !s.parentId) : null;
+    if (!main?.cwd) {
+        throw bad('unknown main chat', 404);
+    }
+
+    const dir = main.home ?? main.cwd;
+    const steps = [{ id: 'chat', label: 'Starting chat', state: 'pending' }];
+    // ends in "-feature": an issue chat's cc-new-<project>-<iid> pattern (switchesToManual) never matches it
+    const name = `${main.project ?? 'chat'}-${now().toString(36)}-feature`.replace(/[^A-Za-z0-9._-]/g, '-');
+    const started = await startChat({ name, dir, steps, fail: failer(steps), tm, nap, transcripts, waitMs, trustMs, before: new Set(await transcripts(dir)), feature: true, known }, 0, `Starting Claude in ${dir} failed:`);
+    await typePrompt(started.tmux, `Feature: ${title}`, true, { tm, nap, waitMs });
+
+    return { ok: true, dir, tmux: started.tmux, sessionId: started.sessionId };
+}
+
 /** The prompt of a review chat: read-only, so nothing leaves the machine. */
 export const reviewPrompt = r => `Review MR !${r.iid} of ${r.project} (${r.url}) using the review-gate skill, then the polish-loop skill on the diff, reporting what it would change instead of applying it. Read it with glab (mr view, mr diff), do not check it out. Read-only: do not push, comment, approve or edit anything on GitLab or in the checkout. End with the findings and a TLDR.`;
 

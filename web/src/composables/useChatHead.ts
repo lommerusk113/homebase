@@ -35,14 +35,20 @@ export function useChatHead() {
         return { s, main, helper, off, parent };
     };
 
-    // Main chat first, then the focused chat or helper: the Chats panel has the rest.
+    // Main chat first, then its project's open feature chats, then the focused chat or helper: the Chats panel has the rest.
     const tabs = toRef((): ChatTab[] => {
         const { s, main, helper, off } = view();
         const list: ChatTab[] = [];
         if (main) {
             list.push({ id: main.id, name: name(main), kind: 'main', state: dot(main), current: !off });
+            // open: its tmux runs (home), so an idle-closed one drops out
+            for (const f of state.sessions.filter(o => o.feature && o.home && !o.parentId && o.project === main.project && o.id !== main.id)) {
+                list.push({ id: f.id, name: name(f), kind: 'feature', state: dot(f), current: off && !helper && s?.id === f.id });
+            }
         }
-        if (helper && s) {
+        if (list.some(t => t.current && t.kind === 'feature')) {
+            // the focused chat is a pinned feature tab already
+        } else if (helper && s) {
             list.push({ id: `${s.id}:${helper.id}`, name: helper.description, kind: 'helper', state: dot(s), current: true });
         } else if (off && s) {
             list.push({ id: s.id, name: name(s), kind: s.parentId ? 'helper' : 'chat', state: dot(s), current: true });

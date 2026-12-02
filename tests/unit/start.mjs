@@ -132,3 +132,35 @@ import { join } from 'node:path';
     assert.ok(!typed.some(a => a[0] === 'kill-session'));
     assert.match(reviewPrompt(rr), /!9 of acme\/alpha .*review-gate skill, then the polish-loop skill.*do not push, comment.*TLDR/);
 }
+
+// feature mode: only a feature chat gets homebase-rules-feature.md after the normal rules, and keeps it on resume
+{
+    const { startFeature } = await import('../../server.mjs');
+    const { rulesFile } = await import('../../server/tmux.mjs');
+    const { isFeature } = await import('../../server/manual.mjs');
+    const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+    process.env.HOMEBASE_DIR = mkdtempSync(join(tmpdir(), 'hb-feature-'));
+
+    const d = mkdtempSync(join(tmpdir(), 'rf-')), out = mkdtempSync(join(tmpdir(), 'rfo-'));
+    writeFileSync(join(d, 'homebase-rules.md'), 'tracked\n');
+    writeFileSync(join(d, 'homebase-rules-feature.md'), 'feature\n');
+    assert.equal(rulesFile(d, out), join(d, 'homebase-rules.md'), 'a normal chat: no feature rules');
+    assert.equal(readFileSync(rulesFile(d, out, true), 'utf8'), 'tracked\n\nfeature\n', 'a feature chat: appended last');
+    writeFileSync(join(d, 'homebase-rules.local.md'), 'mine');
+    assert.equal(readFileSync(rulesFile(d, out, true), 'utf8'), 'tracked\n\nmine\n\nfeature\n', 'after the local rules too');
+    assert.ok(!readFileSync(rulesFile(d, out), 'utf8').includes('feature'));
+
+    const calls = [], main = { id: 'main-1111', cwd: '/w/app', home: '/w/app', project: 'app' };
+    let files = [];
+    const deps = { tmux: async a => { calls.push(a); if (a[0] === 'new-session') { files = ['feat-2222-3333.jsonl']; } return { stdout: '❯ \n' }; },
+        nap: async () => {}, waitMs: 1000, trustMs: 0, transcripts: async () => files, known: async () => [main, { id: 'h1', cwd: '/w/h', parentId: 'main-1111' }], now: () => 1 };
+    const statusOf = body => startFeature(body, deps).then(() => 200, e => e.status);
+    assert.deepEqual(await Promise.all([{ session: 'main-1111' }, { session: 'main-1111', title: 'x'.repeat(501) }, { session: 'nope', title: 'X' }, { session: 'h1', title: 'X' }].map(statusOf)), [400, 400, 404, 404]);
+    const r = await startFeature({ session: 'main-1111', title: 'Dark mode toggle' }, deps);
+    assert.deepEqual([r.sessionId, r.tmux, r.dir], ['feat-2222-3333', 'cc-new-app-1-feature', '/w/app']);
+    const ns = calls.find(a => a[0] === 'new-session');
+    assert.ok(ns.includes('/w/app') && ns.at(-1).includes('rules-feature.md'), 'started with the feature rules');
+    assert.ok(calls.some(a => a.some(x => String(x).includes('Feature: Dark mode toggle'))), 'title sent as the first message');
+    assert.deepEqual([isFeature('feat-2222-3333'), isFeature('main-1111')], [true, false], 'marked, so a resume keeps the rules');
+    delete process.env.HOMEBASE_DIR;
+}

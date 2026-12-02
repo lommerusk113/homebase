@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// What kind of chat a row or tab is: Main chat, Helper, Chat or Subagent, explained in its tooltip.
-export type ChatKind = 'main' | 'helper' | 'chat' | 'subagent';
+// What kind of chat a row or tab is: Main chat, Feature, Helper, Chat or Subagent, explained in its tooltip.
+export type ChatKind = 'main' | 'feature' | 'helper' | 'chat' | 'subagent';
 
 defineProps<{ kind: ChatKind }>();
 const TAGS: Record<ChatKind, [string, string]> = {
     main: ['Main chat', 'Your main conversation; it starts and steers the helpers'],
+    feature: ['Feature', 'A chat you started for one feature: it asks first, plans, then builds; it closes after 15 min idle'],
     helper: ['Helper', 'A Claude working in its own copy of the code, started by your main chat'],
     chat: ['Chat', 'A separate conversation with Claude'],
     subagent: ['Subagent', 'A read-only Claude that looks things up for its chat; you can\'t message it'],

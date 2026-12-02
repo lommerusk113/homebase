@@ -9,23 +9,27 @@ export const MANUAL_RULE = 'Manual mode: the user drives this chat. Discuss the 
 export const MANUAL_SWITCH = `${MANUAL_RULE} Stay in manual mode until the user asks to leave it; then run \`homebase manual off\` and carry on with your task.`;
 
 const dir = () => process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase');
-const ids = () => {
+const ids = (file = 'manual-chats') => {
     try {
-        return new Set(readFileSync(join(dir(), 'manual-chats'), 'utf8').split('\n').filter(Boolean));
+        return new Set(readFileSync(join(dir(), file), 'utf8').split('\n').filter(Boolean));
     } catch {
         return new Set();
     }
 };
+const mark = (file, id) => {
+
+    if (/^[A-Za-z0-9-]{8,64}$/.test(id ?? '') && !ids(file).has(id)) {
+        mkdirSync(dir(), { recursive: true });
+        appendFileSync(join(dir(), file), `${id}\n`, { mode: 0o600 });
+    }
+};
 
 export const isManual = id => !!id && ids().has(id);
+export const markManual = id => mark('manual-chats', id);
 
-export function markManual(id) {
-
-    if (/^[A-Za-z0-9-]{8,64}$/.test(id ?? '') && !isManual(id)) {
-        mkdirSync(dir(), { recursive: true });
-        appendFileSync(join(dir(), 'manual-chats'), `${id}\n`, { mode: 0o600 });
-    }
-}
+// Feature chats (Start feature): their session ids in feature-chats, so a resume keeps homebase-rules-feature.md
+export const isFeature = id => !!id && ids('feature-chats').has(id);
+export const markFeature = id => mark('feature-chats', id);
 
 // A chat that runs on its own (a helper, or one Homebase started for an issue or MR: tmux cc-new-<project>[-review]-<iid>) switches
 // when the user types into it; a chat the user opened and drives (the main chat, a new project) never does.

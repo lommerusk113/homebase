@@ -6,7 +6,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saverOn, SAVER_RULE } from './saver.mjs';
-import { isManual, MANUAL_RULE } from './manual.mjs';
+import { isManual, isFeature, MANUAL_RULE } from './manual.mjs';
 import { settingsFlag } from './checks.mjs';
 
 const run = promisify(execFile);
@@ -35,17 +35,17 @@ export const tmux = args => {
 // A gitignored homebase-rules.local.md next to it is appended after it, so your own rules survive a git pull and the tracked ones still apply.
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 export const RULES_FILE = join(REPO, 'homebase-rules.md');
-// The rules files that exist, tracked first, local after it
-export const rulesSources = (dir = REPO) => ['homebase-rules.md', 'homebase-rules.local.md'].map(f => join(dir, f)).filter(f => existsSync(f));
+// The rules files that exist, tracked first, local after it; a feature chat (Start feature) gets homebase-rules-feature.md last
+export const rulesSources = (dir = REPO, feature = false) => ['homebase-rules.md', 'homebase-rules.local.md', ...(feature ? ['homebase-rules-feature.md'] : [])].map(f => join(dir, f)).filter(f => existsSync(f));
 // The one file --append-system-prompt-file gets: the tracked file alone, or both joined into rules-combined.md in the Homebase dir
 // (one flag, because a repeated flag may keep only the last). Rewritten only when the text changed.
-export const rulesFile = (dir = REPO, out = process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase')) => {
-    const src = rulesSources(dir);
+export const rulesFile = (dir = REPO, out = process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase'), feature = false) => {
+    const src = rulesSources(dir, feature);
     if (src.length < 2) {
         return src[0] ?? join(dir, 'homebase-rules.md');
     }
 
-    const file = join(out, 'rules-combined.md'), text = src.map(f => readFileSync(f, 'utf8').trimEnd()).join('\n\n') + '\n';
+    const file = join(out, feature ? 'rules-feature.md' : 'rules-combined.md'), text = src.map(f => readFileSync(f, 'utf8').trimEnd()).join('\n\n') + '\n';
     try {
         if (!existsSync(file) || readFileSync(file, 'utf8') !== text) {
             mkdirSync(out, { recursive: true });
@@ -78,7 +78,7 @@ export const loginShell = (shell = process.env.SHELL, exists = existsSync) => sh
 const claudeCmd = id => {
     const h = helpers.get(id);
 
-    return [loginShell(), '-lic', claudeLine(`${h ? ` --model ${quoted(h.model)}` : ''} --resume ${id}`, rulesFile(), { manual: isManual(id), helper: !!h })];
+    return [loginShell(), '-lic', claudeLine(`${h ? ` --model ${quoted(h.model)}` : ''} --resume ${id}`, rulesFile(undefined, undefined, isFeature(id)), { manual: isManual(id), helper: !!h })];
 };
 
 // tmux keeps Claude running between messages; `tmux attach -t cc-<id8>` reaches it from any terminal.

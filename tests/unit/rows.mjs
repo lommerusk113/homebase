@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { reasonOf, stuckHint, elapsed, itemDot } from '../../web/src/lib/rows.ts';
+import { reasonOf, stuckHint, elapsed, itemDot, openHelpers } from '../../web/src/lib/rows.ts';
 
 {
     const item = (column, pipeline = null) => ({ column, prState: pipeline ? { pipeline: { status: pipeline } } : null });
@@ -24,4 +24,8 @@ import { reasonOf, stuckHint, elapsed, itemDot } from '../../web/src/lib/rows.ts
 }
 {
     assert.deepEqual(['doing', 'review', 'ready', 'needs-you', 'finished'].map(column => itemDot({ column, prState: null })), ['working', 'review', 'ready', 'asks', 'idle']);
+}
+{
+    const sessions = [{ id: 'm' }, { id: 'a', parentId: 'm', helper: { closed: null } }, { id: 'b', parentId: 'm', helper: { closed: 'Closed — Re-open it' } }, { id: 'c', parentId: 'x', helper: { closed: null } }];
+    assert.equal(openHelpers(sessions, 'm'), 1, 'closed helpers and other chats\' helpers do not count');
 }

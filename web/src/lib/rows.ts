@@ -87,3 +87,9 @@ export function stateWord(x: WorkItem): string {
 
     return WORDS[kind] ?? (x.column === 'review' ? 'Review requested' : x.stageLabel);
 }
+
+/** How many helpers of a main chat are still open: closed ones (kept for unmerged work) stay in the list but don't count. */
+export function openHelpers(sessions: Pick<Session, 'parentId' | 'helper'>[], mainId: string): number {
+
+    return sessions.filter(o => o.parentId === mainId && !o.helper?.closed).length;
+}

@@ -5,7 +5,7 @@ import { api, state, vue } from 'old/core.js';
 import { activeHelper, bindChat, focusChat, head, mainSession, toMain, unfocusChat } from 'old/chat.js';
 import { oldState } from '@/old';
 import { sessionTopic } from '@/lib/board';
-import { reasonOf } from '@/lib/rows';
+import { openHelpers, reasonOf } from '@/lib/rows';
 import type { ChatKind } from '@/components/ChatTag.vue';
 import type { DotState } from '@/components/StateDot.vue';
 
@@ -79,7 +79,7 @@ export function useChatHead() {
     const helpers = toRef(() => {
         const { main } = view();
 
-        return main ? state.sessions.filter(o => o.parentId === main.id).length : 0;
+        return main ? openHelpers(state.sessions, main.id) : 0;
     });
 
     // running subagents of the main chat and its helpers

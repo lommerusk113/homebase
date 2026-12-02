@@ -1,7 +1,7 @@
 // Idle main chats: a chat in Homebase's own cc-* tmux (main, manual or review chat; never a helper, helpers.mjs reaps those)
 // that did nothing for IDLE_CHAT_MS is closed: its tmux and its claude end, its transcript and row stay. Opening it again
 // (GET /api/transcript, which only the open chat polls) resumes it with `claude --resume` where it started; a send resumes
-// it through control.mjs send() anyway. Which chats Homebase closed is kept in idle-closed.json in the Homebase dir.
+// it through control.mjs send() anyway. The row's Dismiss closes one at once (closeChat). Which chats Homebase closed is kept in idle-closed.json in the Homebase dir.
 import { readFileSync, existsSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -116,6 +116,31 @@ export async function closeIdleChats(dir, list, tmuxList, reg, { now = Date.now(
     }
 
     return done;
+}
+
+// The row's Dismiss (POST /api/chats/close): closes chat id now, idle or not, with the same never-close guards, and refused
+// while a page shows it (viewed within OPEN_MS). It resumes like an idle-closed one. -> { id, tmux }.
+export const OPEN_MS = 10_000;
+const refuse = (status, msg) => Object.assign(new Error(msg), { status });
+export async function closeChat(dir, id, list, tmuxList, reg, { now = Date.now(), tm = tmux, log = console.log, viewed: seen = viewed } = {}) {
+
+    const s = list.find(x => x.id === id);
+    if (!ID.test(id ?? '') || !s) {
+        throw refuse(404, 'unknown chat');
+    }
+    const t = tmuxList.find(x => x.name === s.tmux);
+    if (!t || !reg) {
+        throw refuse(409, 'This chat is not running');
+    }
+    const o = occupants(t, list, reg);
+    const why = keptOpen(t, o, reg) ?? ([...o.ids, ...o.chats.map(c => c.id)].some(x => now - (seen.get(x) ?? 0) < OPEN_MS) ? 'it is open on screen' : null);
+    if (why) {
+        throw refuse(409, `Not closed: ${why}`);
+    }
+    await closeOne(dir, { id: o.ids[0], tmux: t.name, cwd: t.path, why: 'dismissed' }, { now, tm, log });
+    await save(dir);
+
+    return { id: o.ids[0], tmux: t.name };
 }
 
 // A chat reopenChat just started: send() waits for its prompt before typing (control.mjs), as Claude may still be booting.

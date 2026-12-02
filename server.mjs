@@ -38,7 +38,7 @@ import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
-import { loadIdleClosed, closeIdleChats, reopenChat, markViewed } from './server/idle.mjs';
+import { loadIdleClosed, closeIdleChats, closeChat, reopenChat, markViewed } from './server/idle.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
@@ -668,6 +668,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     return deny(400, 'expected a JSON body');
                 }
                 return json(await pushSession(input?.session));
+            }
+            // a main or manual chat row's Dismiss: ends its Claude and tmux now, its transcript and row stay (server/idle.mjs)
+            if (isPost('/api/chats/close')) {
+                const out = await closeChat(DATA_DIR, url.searchParams.get('id'), await polledSessions(), await liveTmux(), await liveSessions());
+                polledSessions.stale();
+                return json(out);
             }
             if (isPost('/api/interrupt')) {
                 await interrupt(url.searchParams.get('id'));

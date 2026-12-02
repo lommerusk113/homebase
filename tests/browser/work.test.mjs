@@ -291,6 +291,40 @@ export default {
         assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/stop?id=${IDS.other}`)), 'closed by its id');
     },
 
+    'Dismiss chat in a row\'s ⋮ closes its main chat after a confirm, a manual chat without one': async ({ page, open, answerPosts }) => {
+        await open();
+        // the row's chat runs (home: its tmux) and is quiet; manual flips per run
+        await page.ev(`(() => { window.manualChat = false; window.asked = []; window.confirm = q => { window.asked.push(q); return window.confirmAnswer; }; const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) if ((s.items ?? []).some(i => i.key === 'agent-stopped')) { Object.assign(s, { home: s.cwd, status: 'idle', asking: false, needsYou: false, parentId: undefined, helper: undefined, manual: window.manualChat }); for (const i of s.items) if (i.key === 'agent-stopped') i.helperSession = null; } return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
+        const button = `${row('agent-stopped')}?.querySelector('.row-menu .close-chat-btn')`;
+        await page.waitFor(button, { what: 'Dismiss chat in the row\'s menu' });
+        page.route = answerPosts;
+        const closes = () => page.posts.filter(p => p.url.includes('/api/chats/close?id=')).length;
+        const click = async () => {
+            await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
+            await page.clickOn(button);
+        };
+        await page.ev('window.confirmAnswer = false');
+        await click();
+        await sleep(300);
+        assert.equal(await page.ev('window.asked.length'), 1, 'a main chat asks first');
+        assert.equal(closes(), 0, 'declined: nothing closed');
+        await page.ev('window.confirmAnswer = true');
+        await click();
+        for (let i = 0; i < 50 && !closes(); i++) {
+            await sleep(100);
+        }
+        assert.equal(closes(), 1, 'confirmed: closed by its chat id');
+        await page.ev('window.manualChat = true; window.asked = []');
+        await sleep(3500); // the next sessions poll marks the chat manual
+        await click();
+        for (let i = 0; i < 50 && closes() < 2; i++) {
+            await sleep(100);
+        }
+        assert.equal(closes(), 2, 'a manual chat closes');
+        assert.equal(await page.ev('window.asked.length'), 0, 'without a confirm');
+        page.route = null;
+    },
+
     'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
         const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
         await open();

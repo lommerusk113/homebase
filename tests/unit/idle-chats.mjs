@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { idleDecisions, closeIdleChats, reopenChat, takeResumed, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
+import { idleDecisions, closeIdleChats, closeChat, reopenChat, takeResumed, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
 import { helpers } from '../../server/tmux.mjs';
 import { now as T } from './helpers.mjs';
 
@@ -91,5 +91,23 @@ assert.ok(!isIdleClosed(uuid(3)));
 // markViewed feeds the default viewed map
 markViewed(uuid(4), T - 1000);
 assert.deepEqual(ids(idleDecisions([s(4)], [t(4)], reg(4), { now: T })), [], 'just viewed');
+
+// the row's Dismiss: closes at once, idle or not, with the same guards, and not while a page shows it
+running = new Set(['cc-00000006']);
+calls.length = 0;
+const fresh = { lastActivity: T - MIN };
+assert.deepEqual(await closeChat(dir, uuid(6), [s(6, fresh)], [t(6)], reg(6), { now: T, tm, log: () => {}, viewed: new Map() }), { id: uuid(6), tmux: 'cc-00000006' });
+assert.deepEqual(calls, [['kill-session', '-t', '=cc-00000006']]);
+assert.ok(isIdleClosed(uuid(6)), 'resumes on open like an idle-closed one');
+const refused = async (msg, list, opts = {}, r = reg(6), tl = [t(6)]) => assert.rejects(closeChat(dir, uuid(6), list, tl, r, { now: T, tm, log: () => {}, viewed: new Map(), ...opts }), e => e.status === 409 && e.message.includes(msg), msg);
+await refused('its turn is running', [s(6, { status: 'working' })]);
+await refused('it waits on you', [s(6, { needsYou: true })]);
+await refused('its row is pinned', [s(6, { items: [{ pinned: true }] })]);
+await refused('open on screen', [s(6)], { viewed: new Map([[uuid(6), T - 2000]]) });
+await refused('not running', [s(6)], {}, reg(6), []);
+helpers.set(uuid(6), { id: uuid(6) });
+await refused('a helper', [s(6)]);
+helpers.delete(uuid(6));
+await assert.rejects(closeChat(dir, uuid(7), [s(6)], [t(6)], reg(6), { now: T, tm }), e => e.status === 404);
 
 console.log('idle-chats ok');

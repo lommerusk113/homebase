@@ -344,6 +344,9 @@ export async function refreshChat() {
         }
         data = await r.json();
     } catch (e) {
+        if (helper && e.status === 404 && activeHelper() === helper) {
+            return focusChat(helper.sid); // the helper's feed is gone (server/transcripts.mjs agentFeed): back to its chat, not offline
+        }
         setOffline(true, e.status);
         return composer.turn({ error: true });
     }

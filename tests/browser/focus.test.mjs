@@ -62,8 +62,9 @@ export default {
         await page.waitFor(`${name}.startsWith('Main chat') && ${msg} === 'Message main chat…' && !document.querySelector('${row(IDS.asker)}').classList.contains('viewing')`, { what: 'the main chat header back' });
     },
 
-    'a helper is named in the header, and switching project leaves it': async ({ page, open, IDS }) => {
+    'a helper is named in the header, and switching project leaves it': async ({ page, open, IDS, answerPosts }) => {
         await open({ project: 'all', chat: IDS.worker });
+        page.route = q => (q.url.includes('/api/agent-feed') ? { body: JSON.stringify({ items: [], working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         await page.waitFor(`document.querySelector('${row(IDS.asker)}')`, { what: 'the row' });
         await page.ev(`import('/chat.js').then(m => m.focusChat(${JSON.stringify(IDS.asker)}, { id: 'agent-x', description: 'Port the header' }))`);
         await page.waitFor(`document.getElementById('c-name').textContent === 'Helper · Port the header'`, { what: 'the helper in the header' });
@@ -71,6 +72,17 @@ export default {
         await page.ev(`import('/app.js').catch(() => {}); import('/core.js').then(m => m.hooks.setProject('alpha'))`);
         await page.waitFor(`document.getElementById('c-name').textContent.startsWith('Main chat')`, { what: 'the main chat after the project switch' });
         assert.equal(await page.ev(`import('/core.js').then(m => m.state.helper)`), null);
+    },
+
+    'a helper whose feed is gone goes back to its chat, and the page does not read as offline': async ({ page, open, IDS }) => {
+        await open({ project: 'all', chat: IDS.worker });
+        await page.waitFor(`document.querySelector('${row(IDS.asker)}')`, { what: 'the row' });
+        await page.ev(`import('/chat.js').then(m => m.focusChat(${JSON.stringify(IDS.asker)}, { id: 'agent-gone', description: 'Gone helper' }))`); // no such helper: 404
+        await page.waitFor(`import('/core.js').then(m => m.state.helper === null && m.state.focus === ${JSON.stringify(IDS.asker)})`, { what: 'back on the chat that started it' });
+        for (let i = 0; i < 4; i++) {
+            assert.equal(await page.ev(`document.body.classList.contains('disconnected')`), false, 'not offline');
+            await new Promise(r => setTimeout(r, 400));
+        }
     },
 
     'focusing or leaving a chat ends a Discuss started on the one before': async ({ page, open, IDS }) => {

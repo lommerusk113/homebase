@@ -3,7 +3,6 @@ import { api, composer, setFormatWarn } from 'old/core.js';
 import { seenHash } from '@/lib/text';
 import { answered } from 'old/chat.js';
 import { useChat } from './useChat';
-import { useDiscuss } from './useDiscuss';
 import { useComposerFocus } from './useComposerFocus';
 import { useModel } from './useModel';
 import { useNotice } from './useNotice';
@@ -18,6 +17,8 @@ export interface Card {
     question: string;
     options: CardOption[];
     answer: ((n: number) => Promise<void>) | null;
+    /** Discuss first: picks Claude's "Chat about this", so Claude drops the question and asks what to talk about */
+    discuss?: (() => Promise<void>) | null;
     /** a permission prompt's command or diff, in red when the server flags it risky */
     detail?: string;
     risky?: boolean;
@@ -46,7 +47,6 @@ const { picked } = useModel();
 const { showError } = useNotice();
 const { send } = useSend();
 const { focus } = useComposerFocus();
-const discuss = useDiscuss();
 
 const card = shallowRef<Card | null>(null);
 const shown = ref(false); // shown once filled, never empty
@@ -65,7 +65,6 @@ async function readPane(url: string): Promise<PaneQuestion | null> {
 }
 
 function hide() {
-    discuss.end();
     shown.value = false;
     drawn = null;
 }
@@ -130,28 +129,29 @@ async function check(s: Session, data: Transcript) {
     }
 
     const known = questions.find(q => flat(q.question).endsWith(pane.question)); // a question taller than the pane shows only its end
-    const options = pane.options.map((label, i) => ({ i, label, desc: known?.descriptions?.[known.options.indexOf(label)] || pane.descriptions[i], quiet: CHAT.test(label) || GRANT.test(label) }))
-        .filter(o => !TEXT_BOX.test(o.label))
-        .sort((a, b) => Number(a.quiet) - Number(b.quiet)); // quiet ones last: Yes and No stay the big pair
-    // not on a dialog that isn't the transcript's question ("Switch model?"): Esc there declines nothing
-    if (data.questions?.length && (known || /^Review your answers/.test(pane.question)) && !options.some(o => CHAT.test(o.label))) {
-        options.push({ i: -1, label: 'Chat about this', desc: '', quiet: true }); // no such entry on the pane: Esc declines instead
-    }
+    const all = pane.options.map((label, i) => ({ i, label, desc: known?.descriptions?.[known.options.indexOf(label)] || pane.descriptions[i], quiet: GRANT.test(label) }))
+        .filter(o => !TEXT_BOX.test(o.label));
+    // "Chat about this" is the card's Discuss first, not an option. Not on a dialog that isn't the transcript's question
+    // ("Switch model?"): Esc there declines nothing
+    const chat = all.find(o => CHAT.test(o.label))
+        ?? (data.questions?.length && (known || /^Review your answers/.test(pane.question)) ? { i: -1, label: 'Chat about this', desc: '', quiet: true } : null); // no such entry on the pane: Esc declines instead
+    const options = all.filter(o => o !== chat).sort((a, b) => Number(a.quiet) - Number(b.quiet)); // quiet ones last: Yes and No stay the big pair
+    const pick = async (o: typeof all[number]) => {
+        try {
+            await postAnswer(`${url}&${o.i < 0 ? 'dismiss=1' : `option=${o.i}&label=${encodeURIComponent(o.label)}&seen=${seenHash(pane)}`}`);
+            answeredAsk = data.asking;
+            answered(s.id);
+            if (o === chat) {
+                focus(); // the user's turn to say what they want instead
+            }
+        } finally {
+            again();
+        }
+    };
     card.value = {
         tmux, stream: s.helper?.driver === 'stream', options, question: known?.question ?? pane.question, detail: pane.detail, risky: pane.risky, helper: data.helperAsking, topic: s.topic,
-        async answer(n) {
-            const o = options[n];
-            try {
-                await postAnswer(`${url}&${o.i < 0 ? 'dismiss=1' : `option=${o.i}&label=${encodeURIComponent(o.label)}&seen=${seenHash(pane)}`}`);
-                answeredAsk = data.asking;
-                answered(s.id);
-                if (CHAT.test(o.label)) {
-                    focus(); // the user's turn to say what they want instead
-                }
-            } finally {
-                again();
-            }
-        }
+        answer: n => pick(options[n]),
+        discuss: chat && (() => pick(chat))
     };
 }
 
@@ -165,13 +165,6 @@ composer.ask = async (s, data) => {
 export function useAsk() {
     return {
         card, shown,
-        /** Discuss was chosen: the next message is a discussion of this question. */
-        discussing: discuss.discussing,
-        discuss() {
-            discuss.start();
-            focus();
-        },
-        undiscuss: discuss.end,
         /** Esc in the chat: the transcript then shows the question declined. */
         async dismiss() {
             shown.value = false;

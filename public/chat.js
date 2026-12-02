@@ -94,7 +94,6 @@ export function bindChat(id) {
 export function focusChat(id, helper = null) {
     clearTimeout(returnTimer);
     const shown = !activeHelper() && chatSession()?.id;
-    composer.endDiscuss(); // a Discuss started on the chat we leave is not about this one
     state.helper = helper && { sid: id, ...helper };
     head.next = null;
     state.focus = id;
@@ -155,7 +154,6 @@ export function unfocusChat() {
 export function toMain() {
     clearTimeout(returnTimer);
     if (state.focus) {
-        composer.endDiscuss();
         state.focus = null;
         state.helper = null;
         renderBoard();

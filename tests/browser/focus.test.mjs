@@ -85,16 +85,6 @@ export default {
         }
     },
 
-    'focusing or leaving a chat ends a Discuss started on the one before': async ({ page, open, IDS }) => {
-        const msg = `document.getElementById('msg').getAttribute('placeholder')`;
-        await open({ project: 'beta', chat: IDS.asker });
-        await page.waitFor(`!document.getElementById('ask').hidden && document.getElementById('ask-discuss')`, { what: 'the ask card' });
-        await page.click('#ask-discuss');
-        await page.waitFor(`${msg} === 'Discuss this question…'`, { what: 'discussing' });
-        await page.ev(`import('/chat.js').then(m => m.focusChat(${JSON.stringify(IDS.asker)}))`);
-        await page.waitFor(`${msg} !== 'Discuss this question…'`, { what: 'Discuss ended by the focus' });
-    },
-
     'a chat with a pending question shows Needs you on its row, and the row opens the question in that chat': async ({ page, open, IDS }) => {
         await open({ project: 'all', chat: IDS.worker });
         await page.waitFor(`document.querySelector('${row(IDS.asker)}')`, { what: 'the asking row' });

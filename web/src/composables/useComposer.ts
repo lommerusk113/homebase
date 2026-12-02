@@ -4,7 +4,6 @@ import { oldState } from '@/old';
 import { sessionTopic } from '@/lib/board';
 import { useChat } from './useChat';
 import { useComposerFocus } from './useComposerFocus';
-import { useDiscuss } from './useDiscuss';
 import { useDraft } from './useDraft';
 import { useAttachments } from './useAttachments';
 import { useNotice } from './useNotice';
@@ -20,7 +19,6 @@ export function useComposer() {
     const { attached, remove, upload } = useAttachments();
     const { error, showError } = useNotice();
     const { send } = useSend();
-    const discuss = useDiscuss();
 
     // a helper's box has a draft of its own, apart from the chat that started it
     /** a closed helper's chat, and an in-process lookup's, is read-only: what its box says instead */
@@ -67,7 +65,6 @@ export function useComposer() {
         // cleared at once (the "sending…" bubble shows progress), and the draft with it: a reload during a slow send
         // must not bring the sent text back
         draft.put(id!, '');
-        text = discuss.take(text); // a failed send gives the wrapped text back, which is not wrapped twice
         const ok = await send(to, text);
         if (draft.chat() !== id) {
             // switched chats meanwhile: the box is the other chat's now, so a failed text goes back into its own chat's draft
@@ -88,6 +85,6 @@ export function useComposer() {
         entersLine: touch,
         label: toRef(() => (session.value ? `Message Claude in ${session.value.project}` : 'Message Claude')),
         /** the box's placeholder */
-        hint: toRef(() => closed.value ?? (discuss.discussing.value ? 'Discuss this question…' : `Message ${session.value && (oldState.value, state.focus === session.value.id) ? session.value.title || sessionTopic(session.value) : 'main chat'}…`))
+        hint: toRef(() => closed.value ?? `Message ${session.value && (oldState.value, state.focus === session.value.id) ? session.value.title || sessionTopic(session.value) : 'main chat'}…`)
     };
 }

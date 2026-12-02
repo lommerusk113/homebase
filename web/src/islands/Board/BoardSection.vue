@@ -22,6 +22,8 @@ const def = computed(() => SECTIONS.find(s => s.key === props.section)!);
     <section :id="section === 'needs-you' ? 'needs-you' : undefined" :class="`group g-${section}`">
         <h2 class="g-head" :title="LEGEND"><StateDot :state="def.dot" :tip="LEGEND" />{{ def.label }} · {{ count(section) }}</h2>
         <table class="rows" role="grid" :aria-label="def.label">
+            <!-- widths come from here, not from the first row: a review row there spans columns and leaves the hidden ones to share the room -->
+            <colgroup><col class="what" /><col class="prog" /><col class="pr" /><col class="br" /><col class="act" /><col class="when" /></colgroup>
             <ItemRows v-for="x in items(section)" :id="x.key" :key="x.key" />
             <!-- after the item rows: a fixed-layout table takes its column widths from the first row, and these span them all -->
             <ReviewRow v-for="r in reviewsIn(section)" :key="r.url" :url="r.url" />

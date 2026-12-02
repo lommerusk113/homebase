@@ -593,6 +593,7 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .d-mr { display:none; }
 .rows tr.starting b, .rows tr.asking b { display:flex; align-items:center; gap:6px; color:var(--muted); }
 .rows tr.asking b { color:inherit; }
+.rows tr.asking b .needs-you-mark { flex:none; } .rows tr.asking b bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; } /* the question's text gives way, not the mark */
 .rows tr.rv td { white-space:normal; }
 .rows tr.rv .next { white-space:normal; overflow:visible; }
 .rows tr.rv .chip { margin-right:2px; }
@@ -646,7 +647,14 @@ ul.comments li.seen a { color:var(--muted); }
 
 .rows .prog { width:150px; }
 /* the board column (at most 640px): the title gets the room, the stage reads from its dot and Next line */
-@container (max-width: 900px) { .rows .prog { width:0; padding:0; } .rows .act { width:200px; } }
+/* act and age size to their content (auto layout), and the title cell takes the rest and ellipsizes; empty slots add no width */
+@container (max-width: 900px) {
+  .rows { table-layout:auto; }
+  .rows .prog, .rows .pr, .rows .br, .rows .when { width:0; max-width:0; padding:0; } /* auto layout: content would widen a zero-width column */
+  .rows .what { width:100%; max-width:0; }
+  .rows .act { width:1%; }
+  .rows .sl:empty { display:none; }
+}
 .stage { display:flex; flex-direction:column; gap:3px; }
 .stage .bar { display:flex; gap:3px; }
 .stage .bar i { flex:1; height:4px; border-radius:2px; background:var(--line-soft); }
@@ -861,13 +869,13 @@ ul.comments li.seen a { color:var(--muted); }
   .rows tr:first-child { border-top:0; }
   .rows td { border-top:0; padding:4px 8px 10px; }
   .rows .what, .rows td[colspan] { grid-column:1 / -1; }
-  .rows .what { padding:10px 14px 2px 44px; }
+  .rows .what { padding:10px 14px 2px 44px; max-width:none; }
   .rows .what wa-button.dismiss-btn { --wa-form-control-height:36px; left:4px; top:4px; transform:none; }
-  .rows .prog { width:auto; padding-left:14px; }
+  .rows .prog { width:auto; max-width:none; padding-left:14px; }
   .rows .pr, .rows .br { display:none; }
   .rows tr.asking b { white-space:normal; } /* the question wraps: as a flex row it has no ellipsis to end on */
   .d-mr { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-  .rows .act, .rows .when { width:auto; }
+  .rows .act, .rows .when { width:auto; max-width:none; }
   .rows .sl:empty { display:none; } .rows .sl-b { width:auto; }
   .rows .act wa-button[size="s"] { --wa-form-control-height:40px; font-size:var(--fs-m); }
 

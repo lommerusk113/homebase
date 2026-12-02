@@ -87,12 +87,12 @@ onUpdated(drawn);
 #masters .rows .what { padding-left: 12px; }
 /* the board column (design: one line per row): the title, then its stage word in the column's colour and its age;
    the stage bar (styles.css) and the age column give way to it */
-#masters .rows .what-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-#masters .rows .what-top > b { flex: 0 1 auto; min-width: 0; }
+#masters .rows .what-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; } /* the stage word drops under a title that would shrink to nothing */
+#masters .rows .what-top > b { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 #masters .rows .stage-word { display: none; flex: none; font-size: 12px; font-weight: 600; color: var(--c); }
 @container (max-width: 900px) {
     #masters .rows .stage-word { display: inline; }
-    #masters .rows .when { width: 0; padding: 0; }
+    #masters .rows .when { width: 0; max-width: 0; padding: 0; }
     #masters .rows .act { padding-right: 8px; } /* buttons clear the card's edge once the age column is gone */
 }
 /* while Stop asks "Stop helper?", it takes the icons' room */

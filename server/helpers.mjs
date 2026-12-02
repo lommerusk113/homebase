@@ -166,7 +166,7 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
 // branch has nothing unmerged (no commits since its base, or merged into the main checkout's HEAD), so a re-open finds them;
 // the worktree is removed without --force (changes keep it). Closing a closed helper again tidies what got merged since.
 // The transcript and the registry entry stay.
-export async function closeHelper(dir, ref, { keepWorktree = false, reason = null } = {}, { tm = tmux, git = gitRun, now = Date.now(), stop = closeChild } = {}) {
+export async function closeHelper(dir, ref, { keepWorktree = false, reason = null } = {}, { tm = tmux, git = gitRun, now = Date.now(), stop = closeChild, exists = existsSync } = {}) {
 
     const h = findHelper(ref);
     const out = { id: h.id, worktree: null, branch: null };
@@ -176,7 +176,12 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
     if (h.branch && !keepWorktree) {
         const empty = await git(['-C', h.top, 'rev-list', '--count', `${h.base}..${h.branch}`]).then(r => Number(r.stdout.trim()) === 0, () => false);
         const merged = empty || await git(['-C', h.top, 'merge-base', '--is-ancestor', h.branch, 'HEAD']).then(() => true, () => false);
-        if (!merged) {
+        // both checks also fail for a branch that is already gone (merged and cleaned up elsewhere): say so, not "unmerged"
+        const there = merged || await git(['-C', h.top, 'rev-parse', '--verify', '--quiet', `refs/heads/${h.branch}`]).then(() => true, () => false);
+        if (!there) {
+            out.worktree = exists(h.cwd) ? 'kept' : 'gone';
+            out.branch = 'gone';
+        } else if (!merged) {
             out.worktree = 'kept: unmerged commits';
             out.branch = 'kept: not merged';
         } else {

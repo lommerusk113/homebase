@@ -433,6 +433,23 @@ console.log('ok helper parent survives /clear');
 }
 console.log('ok helper closes when finished');
 
+// closing a helper whose branch and worktree are already gone (merged and cleaned up elsewhere) says so, not "kept: unmerged"
+{
+    const dir = mkdtempSync(join(tmpdir(), 'hb-help-'));
+    helpers.clear();
+    const { opts } = fakes();
+    const h = await startHelper(dir, parent, { brief: 'x', title: 'Gone already' }, opts);
+    const gone = async args => {
+        if (args.includes('--verify')) {
+            throw new Error('not a valid ref');
+        }
+        throw new Error('bad revision');
+    };
+    assert.deepEqual(await closeHelper(dir, h.id, {}, { ...opts, git: gone, exists: () => false }), { id: h.id, worktree: 'gone', branch: 'gone' });
+    assert.equal(helpers.get(h.id).kept, null);
+}
+console.log('ok close already gone');
+
 // close keeps the worktree and branch while the branch has unmerged commits; a re-open brings the closed helper back
 {
     const dir = mkdtempSync(join(tmpdir(), 'hb-help-'));

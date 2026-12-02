@@ -27,6 +27,21 @@ const bad = (status, message, extra) => Object.assign(new Error(message), { stat
 const firstLine = e => (e.stderr || e.message).trim().split('\n')[0]; // what a failed git said
 const addFailed = e => { throw bad(409, `git worktree add: ${firstLine(e)}`); };
 export const running = () => [...helpers.values()].filter(h => !h.closedAt);
+// A closed helper with nothing left to re-open (its work merged or its branch gone: not `kept`) is hidden from the board and `helper list`.
+export const isHidden = h => !!h.closedAt && !h.kept;
+export const FORGET_MS = 24 * 3600_000;
+
+// Forgets the hidden helpers closed more than a day ago (their transcripts stay); returns their ids.
+export async function pruneHelpers(dir, now = Date.now()) {
+
+    const old = [...helpers.values()].filter(h => isHidden(h) && now - h.closedAt > FORGET_MS).map(h => h.id);
+    if (old.length) {
+        old.forEach(id => helpers.delete(id));
+        await save(dir);
+    }
+
+    return old;
+}
 
 // At server start: what was saved, or nothing when the file is missing or broken (a broken one is set aside).
 export function loadHelpers(dir) {
@@ -323,6 +338,8 @@ export async function reapHelpers(dir, list, live, now = Date.now(), close = (id
         }
     }
 
+    await pruneHelpers(dir, now);
+
     return closed;
 }
 
@@ -340,7 +357,7 @@ export function nestHelpers(list, live, now = Date.now(), registry = helpers) {
             s.parentId = parent?.id ?? h.parent;
             s.helper = { closed: h.closedAt ? closedNote(h) : null, tmux: tmuxName(h.id), driver: isStream(h, live) ? 'stream' : 'tmux' };
         }
-        if (!parent || (!s && h.closedAt)) {
+        if (!parent || isHidden(h) || (!s && h.closedAt)) {
             continue;
         }
         const v = helperView(h, list, live, now), running = !v.done;

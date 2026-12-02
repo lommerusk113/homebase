@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
 import { callerTmux, parseArgs, readOut, wait, sendTo, api } from '../../bin/homebase.mjs';
 import { createServer } from 'node:http';
@@ -285,8 +285,8 @@ console.log('ok helper send retry');
 // a helper saved without a branch keeps its worktree path, so the milestone filter can place its row
 {
     helpers.clear();
-    const h = { id: uuid(1), parent: P, title: 'Add dimension renaming', at: now, closedAt: now + 1, branch: null, cwd: '/w/.claude/worktrees/2263-dimension-links-only' };
-    const plain = { id: uuid(2), parent: P, title: 'Look around', at: now, closedAt: now + 1, branch: null, cwd: '/w' };
+    const h = { id: uuid(1), parent: P, title: 'Add dimension renaming', at: now, closedAt: now + 1, kept: 'kept: unmerged commits', branch: null, cwd: '/w/.claude/worktrees/2263-dimension-links-only' };
+    const plain = { id: uuid(2), parent: P, title: 'Look around', at: now, closedAt: now + 1, kept: 'kept', branch: null, cwd: '/w' };
     helpers.set(h.id, h);
     helpers.set(plain.id, plain);
     const list = [{ id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] }, { id: uuid(1), project: 'alpha', prs: [] }, { id: uuid(2), project: 'alpha', prs: [] }];
@@ -299,18 +299,20 @@ console.log('ok helper send retry');
 {
     helpers.clear();
     const open = { id: uuid(1), parent: P, title: 'Fix it', at: now, closedAt: null, branch: 'helper/fix-it', cwd: '/x/alpha/.claude/worktrees/fix-it' };
-    const shut = { id: uuid(2), parent: P, title: 'Old one', at: now, closedAt: now + 1, branch: null, cwd: '/x/alpha' };
+    const shut = { id: uuid(2), parent: P, title: 'Old one', at: now, closedAt: now + 1, kept: 'kept: unmerged commits', branch: null, cwd: '/x/alpha' };
+    const merged = { id: uuid(4), parent: P, title: 'Merged', at: now, closedAt: now + 1, kept: null, branch: null, cwd: '/x/alpha' };
     const gone = { id: uuid(3), parent: P, title: 'Aged out', at: now, closedAt: now + 1, branch: null, cwd: '/x/alpha' };
-    [open, shut, gone].forEach(h => helpers.set(h.id, h));
+    [open, shut, gone, merged].forEach(h => helpers.set(h.id, h));
     const list = [
         { id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] },
         { id: uuid(1), project: 'alpha', status: 'working', step: 'running npm test', lastActivity: now + 5, prs: [], files: [], head: '2284-x' },
-        { id: uuid(2), project: 'alpha', status: 'idle', lastReply: 'Looked.\nTLDR: nothing wrong', prs: [] }
+        { id: uuid(2), project: 'alpha', status: 'idle', lastReply: 'Looked.\nTLDR: nothing wrong', prs: [] },
+        { id: uuid(4), project: 'alpha', status: 'idle', prs: [] }
     ];
     nestHelpers(list, new Set(['cc-00000001']), now + 10);
     assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001', driver: 'tmux' }]);
     assert.equal(list[2].helper.closed, 'Closed — Re-open it from its row to continue');
-    assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out closed helper has no row');
+    assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out or merged closed helper has no row, a kept one does');
     assert.equal(list[0].agents[0].step, 'running npm test');
     assert.deepEqual(list[0].agents[0].branches, ['helper/fix-it', '2284-x'], 'and the branch its folder has now, after a cd into an MR worktree');
     assert.equal(list[0].agents[1].tldr, 'nothing wrong');
@@ -371,7 +373,7 @@ console.log('ok helper nesting');
     helpers.clear();
     reg.forEach((v, k) => helpers.set(k, v));
     const tried = [];
-    const closed = await reapHelpers('/nowhere', list, live, T, async id => {
+    const closed = await reapHelpers(mkdtempSync(join(tmpdir(), 'hb-reap-')), list, live, T, async id => {
         tried.push(id);
         if (id === uuid(2)) {
             throw new Error('git busy');
@@ -529,3 +531,21 @@ console.log('ok close already gone');
     helpers.clear();
 }
 console.log('ok helper reopen');
+
+const DAY = 24 * 3600_000;
+// closed helpers: hidden once nothing is left to re-open, forgotten a day after closing unless kept for unmerged work
+{
+    helpers.clear();
+    const dir = mkdtempSync(join(tmpdir(), 'hb-prune-'));
+    const mk = (n, extra) => helpers.set(uuid(n), { id: uuid(n), parent: P, title: `H${n}`, at: now, cwd: '/x', ...extra });
+    mk(1, { closedAt: now - DAY - 1, kept: null });
+    mk(2, { closedAt: now - DAY - 1, kept: 'kept: unmerged commits' });
+    mk(3, { closedAt: now - 1000, kept: null });
+    mk(4, { closedAt: null });
+    assert.deepEqual([isHidden(helpers.get(uuid(1))), isHidden(helpers.get(uuid(2))), isHidden(helpers.get(uuid(3))), isHidden(helpers.get(uuid(4)))], [true, false, true, false]);
+    assert.deepEqual(await pruneHelpers(dir, now), [uuid(1)]);
+    assert.deepEqual([...helpers.keys()], [uuid(2), uuid(3), uuid(4)]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'helpers.json'), 'utf8')).map(h => h.id), [uuid(2), uuid(3), uuid(4)]);
+    assert.deepEqual(await pruneHelpers(dir, now), []);
+}
+console.log('ok helper prune');

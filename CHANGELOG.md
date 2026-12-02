@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Closed helpers whose work is merged or whose branch is gone no longer clutter the board or `homebase helper list` and are forgotten a day after closing; ones kept for unmerged work stay with Re-open, and `helper list --all` shows everything.
 * Re-opening a helper whose worktree folder was deleted by hand adds it back instead of failing, and `homebase helper wait/read/list` give up on a Homebase that stops answering after 30 s (wait keeps retrying) instead of hanging.
 * Steadier server: an odd request path no longer stops Homebase, a helper whose folder is gone no longer shows as working forever or hangs a close or reload, the activity log no longer lists a chat's topics twice, and an odd transcript line no longer drops a chat off the board.
 * A corrupt `devices.json` is moved to `.bak` with a log line instead of silently dropped, and one that is valid JSON but no list no longer breaks every remote request; a paired phone is let in even when its last-seen time can't be saved.

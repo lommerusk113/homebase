@@ -40,7 +40,7 @@ import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
-import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers } from './server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
 
 import { version, replaceSelf, listenRetry } from './server/reload.mjs';
 import { vapidKeys, validSub, addSub, removeSub, removeDeviceSubs, readSubs, watchSessions, watchedAt, pageFocused } from './server/push.mjs';
@@ -309,7 +309,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 }
                 if (url.pathname === '/api/helpers' && req.method === 'GET') {
                     const parent = q.has('all') ? null : parentOf(list, q.get('parent'));
-                    const mine = [...helpers.values()].filter(h => parent ? parentTmux(h) === parent.tmux : true);
+                    const mine = [...helpers.values()].filter(h => (parent ? parentTmux(h) === parent.tmux : true) && (q.has('all') || !isHidden(h)));
                     return json(await Promise.all(mine.map(async h => ({ ...helperView(h, list, live), ahead: await ahead(h) }))));
                 }
                 const one = url.pathname.match(/^\/api\/helpers\/([\w-]{1,64})$/);

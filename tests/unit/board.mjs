@@ -122,6 +122,7 @@ console.log('ok keys');
     const wt = '/w/pracsys/.claude/worktrees/2263-dimension-links-only';
     assert.equal(isMaster({ cwd: wt, home: '/w/pracsys' }), true);
     assert.equal(isMaster({ cwd: wt, home: wt }), false);
+    assert.equal(isMaster({ cwd: '/w/pracsys', home: '/w/pracsys', feature: true }), false, 'a feature chat in the main chat folder never becomes the main chat');
     assert.equal(isMaster({ cwd: wt }), false);
     console.log('ok main chat by home');
 }

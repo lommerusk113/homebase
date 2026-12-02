@@ -7,7 +7,9 @@ import { api, isGitLab, signedIn } from './forge.mjs';
 import { repoPaths, sessions } from './sessions.mjs';
 import { slug } from './items.mjs';
 import { canned } from '../web/src/lib/canned.ts';
-import { tmux, sleep, sendSteps } from './tmux.mjs';
+import { randomUUID } from 'node:crypto';
+import { tmux, sleep, sendSteps, claudeLine, rulesFile, quoted } from './tmux.mjs';
+import { markFeature } from './manual.mjs';
 import { capture, promptUp } from './startup.mjs';
 import { startChat, failer, listTranscripts } from './newproject.mjs';
 import { reviewRequest, reviewPrompt, reviewRef } from './reviews.mjs';
@@ -170,7 +172,7 @@ export async function startIssue(body, deps = {}) {
 /** POST /api/features/start { session, title }: a feature chat (homebase-rules-feature.md on top of the rules) in the main chat's folder, its title sent as the first message. */
 export async function startFeature(body, deps = {}) {
 
-    const { tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions, now = Date.now } = deps;
+    const { tmux: tm = tmux, known = sessions, now = Date.now, newId = randomUUID } = deps;
     const title = String(body?.title ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
     if (!title || title.length > 500) {
         throw bad('describe the feature in 1-500 characters');
@@ -181,13 +183,21 @@ export async function startFeature(body, deps = {}) {
     }
 
     const dir = main.home ?? main.cwd;
-    const steps = [{ id: 'chat', label: 'Starting chat', state: 'pending' }];
     // ends in "-feature": an issue chat's cc-new-<project>-<iid> pattern (switchesToManual) never matches it
-    const name = `${main.project ?? 'chat'}-${now().toString(36)}-feature`.replace(/[^A-Za-z0-9._-]/g, '-');
-    const started = await startChat({ name, dir, steps, fail: failer(steps), tm, nap, transcripts, waitMs, trustMs, before: new Set(await transcripts(dir)), feature: true, known }, 0, `Starting Claude in ${dir} failed:`);
-    await typePrompt(started.tmux, `Feature: ${title}`, true, { tm, nap, waitMs });
+    const name = `cc-new-${main.project ?? 'chat'}-${now().toString(36)}-feature`.replace(/[^A-Za-z0-9._-]/g, '-');
+    // named and marked before it starts: Claude writes its transcript only after the first message, and an unmarked chat in
+    // the main chat's folder would pass for the main chat; the title is its first message, so nothing waits on Claude
+    const id = newId();
+    markFeature(id);
+    const steps = [{ id: 'chat', label: 'Starting chat', state: 'pending' }];
+    try {
+        await tm(['new-session', '-d', '-s', name, '-x', '200', '-y', '50', '-c', dir, 'zsh', '-lic',
+            claudeLine(` --session-id ${id} -- ${quoted(`Feature: ${title}`)}`, rulesFile(undefined, undefined, true))]);
+    } catch (e) {
+        throw failer(steps)(0, e, `Starting Claude in ${dir} failed:`);
+    }
 
-    return { ok: true, dir, tmux: started.tmux, sessionId: started.sessionId };
+    return { ok: true, dir, tmux: name, sessionId: id };
 }
 
 /** POST /api/reviews/start { url }: a new chat in the MR's project, in its main checkout, with the review prompt sent. -> { ok, dir, tmux, sessionId, reused? }. */

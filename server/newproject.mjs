@@ -10,7 +10,7 @@ import { join, isAbsolute, sep } from 'node:path';
 import { ROOT, liveSessions } from './entries.mjs';
 import { tmux, sleep, claudeLine, liveTmux, rulesFile } from './tmux.mjs';
 import { sessions, projectOf } from './sessions.mjs';
-import { markManual, markFeature } from './manual.mjs';
+import { markManual } from './manual.mjs';
 import { trustNewProject } from './startup.mjs';
 import { DEFAULTS, mergeConfig, loadConfig, tokenFor, ghEnv, resolveOwner, scrub as scrubToken } from './account.mjs';
 
@@ -68,12 +68,12 @@ const same = (a, b) => !!a && resolved(a) === resolved(b);
 // The start-chat step: Claude in tmux cc-new-<name> in dir, then wait for its session id; step `i`, `what` heads its error.
 export async function startChat(c, i, what) {
 
-    const { name, dir, steps, fail, tm, nap, transcripts, waitMs, trustMs, before = new Set(), manual = false, feature = false, known = async () => [] } = c; // before: an existing folder's older sessions
+    const { name, dir, steps, fail, tm, nap, transcripts, waitMs, trustMs, before = new Set(), manual = false, known = async () => [] } = c; // before: an existing folder's older sessions
 
     // the session id is only known once Claude has written its transcript
     const tmuxName = `cc-new-${name}`;
     try {
-        await tm(['new-session', '-d', '-s', tmuxName, '-x', '200', '-y', '50', '-c', dir, 'zsh', '-lic', claudeLine('', rulesFile(undefined, undefined, feature), { manual })]);
+        await tm(['new-session', '-d', '-s', tmuxName, '-x', '200', '-y', '50', '-c', dir, 'zsh', '-lic', claudeLine('', rulesFile(), { manual })]);
     } catch (e) {
         // a session left by an earlier start (one that timed out, or a click made twice) in this same folder is the chat: use it, never kill it
         const there = /duplicate session/.test(`${e?.message} ${e?.stderr}`) && await tm(['display-message', '-p', '-t', `=${tmuxName}:`, '#{pane_current_path}']).then(r => same(r?.stdout?.trim(), dir), () => false);
@@ -98,9 +98,6 @@ export async function startChat(c, i, what) {
 
     if (manual && sessionId) {
         markManual(sessionId);
-    }
-    if (feature && sessionId) {
-        markFeature(sessionId);
     }
 
     return { ok: true, name, dir, tmux: tmuxName, sessionId, steps };

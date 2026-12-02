@@ -146,7 +146,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     warmMilestones();
     const kindOf = async key => (await polledSessions()).flatMap(s => s.items ?? []).find(i => i.key === key)?.state?.kind;
     const handler = async (req, res) => {
-        const url = new URL(req.url, 'http://x');
         for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
             res.setHeader(k, v);
         }
@@ -154,6 +153,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             res.statusCode = code;
             res.end(msg);
         };
+        let url;
+        try {
+            url = new URL(req.url, 'http://x');
+        } catch {
+            return deny(400, 'bad request'); // a path like "//"; thrown, it would be an unhandled rejection that ends the server
+        }
         const json = value => {
             res.setHeader('content-type', 'application/json');
             return res.end(JSON.stringify(value));
@@ -752,6 +757,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             res.end('not found');
         } catch (e) {
             const [status, text] = errorReply(e);
+            if (res.headersSent) { // answered already (a reload's "ok"): nothing more to say, and setHeader would throw
+                return res.end();
+            }
             res.statusCode = status;
             if (e?.body) {
                 return json(e.body);
@@ -761,7 +769,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     };
     const listeners = []; // [server, port], for replaceSelf
     const listen = (port, done) => {
-        const server = createServer(handler);
+        // the last guard: a rejection the handler's own catch misses would end the process
+        const server = createServer((req, res) => handler(req, res).catch(e => {
+            console.error(e);
+            res.destroy();
+        }));
         listeners.push([server, port]);
         listenRetry(server, port, done);
     };

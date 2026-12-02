@@ -104,6 +104,8 @@ console.log('ok refreshAll, cached');
         assert.equal((await call(s.port, { host: 'evil.com' })).status, 403);
         assert.equal((await call(s.port, { host: 'evil.com', path: '/api/limits' })).status, 403);
         assert.equal((await call(s.port, { headers: { origin: 'http://evil.com' } })).status, 403);
+        // a path new URL() can't parse is a 400, not an unhandled rejection that ends the server
+        assert.equal((await call(s.port, { path: '//' })).status, 400);
         assert.equal((await call(s.port, { path: '/api/limits' })).status, 401);
         assert.equal((await call(s.port, { path: '/api/limits', headers: { 'x-homebase-token': 'f'.repeat(64) } })).status, 401);
         const page = await call(s.port);

@@ -94,6 +94,9 @@ import { status, summarize, pendingQuestion, turnState, askMarker, markIdle, pan
     assert.equal(summarize(turn, 60_000, { ...ask, at: new Date(Date.now() - 60_000).toISOString() }).question, 'Merge now?');
     // over: its answer, a turn end or a new human prompt after the marker; an older one doesn't count
     const result = (id, s) => ({ type: 'user', timestamp: at(s), message: { content: [{ type: 'tool_result', tool_use_id: id }] } });
+    // a malformed marker (hand-edited, or an older hook's shape) is no question, never a throw in the poll
+    assert.equal(markerAsk({ ...ask, questions: 'Merge now?' }, turn, now), null);
+    assert.deepEqual(markerAsk({ ...ask, questions: [null, { question: 'Merge now?', options: 'Yes' }] }, turn, now), [{ question: 'Merge now?', options: [] }]);
     assert.equal(markerAsk(ask, [...turn, result('q1', '41:00')], now), null);
     assert.notEqual(markerAsk(ask, [...turn, result('a1', '41:00')], now), null, 'another tool result doesn\'t answer the question');
     assert.equal(markerAsk(ask, [...turn, { type: 'system', subtype: 'turn_duration', timestamp: at('41:00') }], now), null);

@@ -114,7 +114,8 @@ async function readMarker(id) {
 export function markerAsk(marker, entries, now = Date.now()) {
 
     const at = Date.parse(marker?.at);
-    if (!at || now - at > MARKER_MAX_MS || !(marker.questions?.length || marker.permission)) {
+    const questions = Array.isArray(marker?.questions) ? marker.questions.filter(q => q && typeof q === 'object') : []; // a malformed marker asks nothing
+    if (!at || now - at > MARKER_MAX_MS || !(questions.length || marker.permission)) {
         return null;
     }
 
@@ -127,8 +128,8 @@ export function markerAsk(marker, entries, now = Date.now()) {
         return null;
     }
 
-    return marker.questions?.length
-        ? marker.questions.map(q => ({ question: String(q.question ?? ''), options: (q.options ?? []).map(String) }))
+    return questions.length
+        ? questions.map(q => ({ question: String(q.question ?? ''), options: Array.isArray(q.options) ? q.options.map(String) : [] }))
         : [{ question: String(marker.permission), options: [] }];
 }
 

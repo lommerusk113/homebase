@@ -52,5 +52,5 @@ function picked() {
         <wa-dropdown-item value="needs-only" type="checkbox" id="needs-only" .checked="needsOnly">Show only messages that need me<span slot="details" :class="{ on: needsOnly }" class="c-state">{{ needsOnly ? 'On' : 'Off' }}</span></wa-dropdown-item>
         <wa-dropdown-item value="push" id="push-item"><span id="push-label">{{ pushLabel }}</span><span slot="details" class="c-state" id="push-state">{{ pushState }}</span></wa-dropdown-item>
     </wa-dropdown>
-    <input ref="picker" type="file" id="attach-input" accept="image/*" multiple hidden @change="picked">
+    <input ref="picker" type="file" id="attach-input" accept="image/*,application/pdf" multiple hidden @change="picked">
 </template>

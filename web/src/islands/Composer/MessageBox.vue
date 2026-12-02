@@ -24,7 +24,7 @@ function keydown(e: KeyboardEvent) {
 
 function pasted(e: ClipboardEvent) {
 
-    const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
+    const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/') || f.type === 'application/pdf');
     if (files.length) {
         e.preventDefault(); // not also the file's name as text
         attach(files);

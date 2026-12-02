@@ -205,6 +205,22 @@ export default {
         assert.equal(await page.ev(`document.getElementById('msg').value`), 'refused one', 'the text is back to send once the reason is dealt with');
     },
 
+    'an attached PDF is uploaded and sent as a [PDF: path] line, with a file chip': async ({ page, open, answerPosts }) => {
+        await open();
+        await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the chat' });
+        page.route = q => (q.url.includes('/api/upload') ? null : answerPosts(q));
+        await page.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['%PDF-1.4\\n%%EOF'], 'spec.pdf', { type: 'application/pdf' }));
+            const i = document.getElementById('attach-input'); i.files = dt.files; i.dispatchEvent(new Event('change')); })()`);
+        await page.waitFor(`document.querySelector('#attached .c-thumb .file-chip')?.textContent.includes('spec.pdf')`, { what: 'the pending chip' });
+        await page.click('#msg');
+        await page.type('read this');
+        await page.key('Enter');
+        await page.waitFor(`document.querySelector('#feed .bubble.user:last-of-type .file-chip')`, { what: 'the chip in the sent bubble' });
+        const send = page.posts.find(p => p.url.includes('/api/send'));
+        assert.match(send.body, /^read this\n\[PDF: \/.+\/uploads\/[0-9a-f-]{36}\.pdf\]$/);
+        assert.equal(await page.ev(`/uploads|\\[PDF/.test(document.querySelector('#feed .bubble.user:last-of-type').textContent)`), false, 'no path in the bubble');
+    },
+
     'an attached image is uploaded and sent as an [Image: path] line, with a thumbnail': async ({ page, open, answerPosts, homebase }) => {
         await open();
         await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the chat' });

@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* PDF files can be attached to a message like images (paste, drop or the + menu, up to 10 MB); they show as a file chip and Claude reads them from a `[PDF: <path>]` line.
 * Board rows: buttons hug the right edge, titles use the room they leave, and a title's tags (manual, checks, stuck?) are never cut off; only the title text ellipsizes.
 * The page no longer shows Disconnected when handling a fresh session list fails in the browser (a notification Android refuses): only a failed request counts as offline.
 * A review row's "Findings sent" pill and buttons stay on one line on the narrow board.

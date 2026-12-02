@@ -19,6 +19,7 @@ const i = computed(() => props.row.item);
 const key = computed(() => `${view.value.sid}:${i.value.at}`);
 const text = computed(() => images.withoutLines(i.value.text));
 const names = computed(() => images.names(i.value.text));
+const pdfs = computed(() => images.pdfs(i.value.text));
 const open = computed(() => isOpen(key.value));
 const cut = ref(false), fits = ref(false); // the fold cuts something off (so there is a button), or nothing (so there is no fold)
 
@@ -52,5 +53,6 @@ function flip() {
         <RichText v-if="text || !names.length" ref="body" :class="['body', { fold: !open && !fits }]" :text="text" />
         <FoldButton v-if="cut" :open="open" @toggle="flip" />
         <BubbleImages v-if="names.length" :names="names" />
+        <div v-if="pdfs" class="b-images"><span v-for="n in pdfs" :key="n" class="file-chip">📄 PDF</span></div>
     </template>
 </template>

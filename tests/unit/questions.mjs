@@ -169,6 +169,15 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
         assert.ok(!UPLOAD_NAME.test(bad), bad);
         assert.equal(await readUpload(bad, dir), null, bad);
     }
+    // PDFs: stored as <uuid>.pdf when the body is one, refused otherwise, never served back by name
+    const pdf = Buffer.from('%PDF-1.7\n%%EOF');
+    const pdfPath = await saveUpload([pdf], 'application/pdf', pdf.length, dir);
+    assert.match(pdfPath.slice(dir.length + 1), /^[0-9a-f-]{36}\.pdf$/);
+    assert.deepEqual(readFileSync(pdfPath), pdf);
+    assert.equal(await status(saveUpload([Buffer.from('<html>')], 'application/pdf', 6, dir)), 415, 'not a PDF body');
+    assert.equal(await status(saveUpload([pdf], 'application/pdf', UPLOAD_MAX + 1, dir)), 413, 'PDF over the cap');
+    assert.equal(await status(saveUpload([pdf], 'application/x-pdf', pdf.length, dir)), 415);
+    assert.equal(await readUpload(pdfPath.slice(dir.length + 1), dir), null, 'PDFs are not served');
     rmSync(dir, { recursive: true, force: true });
     console.log('ok uploads');
 }

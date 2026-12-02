@@ -472,6 +472,7 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .c-attached[hidden] { display:none; }
 .c-thumb { position:relative; }
 .c-thumb img, .b-images img { display:block; width:56px; height:56px; object-fit:cover; border-radius:var(--r-s); border:1px solid var(--line); }
+.file-chip { display:inline-block; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 8px; font-size:var(--fs-s); border-radius:var(--r-s); border:1px solid var(--line); background:var(--bg); }
 .c-thumb button { position:absolute; top:-6px; right:-6px; width:18px; height:18px; border-radius:50%; border:1px solid var(--line); padding:0; line-height:16px; font-size:var(--fs-s); background:var(--bg); color:var(--muted); cursor:pointer; }
 .c-thumb button:hover { color:var(--fg); }
 .c-row.drop { outline:2px dashed var(--accent); outline-offset:-2px; border-radius:var(--r-m); }

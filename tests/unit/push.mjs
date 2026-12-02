@@ -157,6 +157,26 @@ assert.equal(reviewNote([]), '');
     console.log('ok push vapid, send, store, watcher');
 }
 {
+    // corrupt files: a broken vapid.json is set aside and new keys made (not a rejection cached for good); a broken
+    // subscriptions.json is set aside before the next write overwrites it
+    const dir = mkdtempSync(join(tmpdir(), 'hb-push-bad-'));
+    writeFileSync(join(dir, 'vapid.json'), '{"publicKey":');
+    writeFileSync(join(dir, 'subscriptions.json'), '[{"endpoint":');
+    const err = console.error;
+    console.error = () => {};
+    try {
+        const keys = await vapidKeys(dir);
+        assert.equal(Buffer.from(keys.publicKey, 'base64url').length, 65);
+        assert.equal(readFileSync(join(dir, 'vapid.json.bak'), 'utf8'), '{"publicKey":');
+        assert.deepEqual(await readSubs(dir), []);
+        assert.equal(readFileSync(join(dir, 'subscriptions.json.bak'), 'utf8'), '[{"endpoint":');
+    } finally {
+        console.error = err;
+    }
+    rmSync(dir, { recursive: true });
+    console.log('ok push corrupt files set aside');
+}
+{
     // transitions: into asking or needs-you, one per session per 30s, never from subagent transcripts or a working chat
     const s = (id, extra = {}) => ({ id, project: 'alpha', status: 'idle', asking: false, needsYou: false, ...extra });
     const sent = new Map();

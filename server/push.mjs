@@ -2,23 +2,40 @@
 // sending, the subscription store, and which session transitions are worth a push.
 import { createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, sign } from 'node:crypto';
 import { request } from 'node:https';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { waitsOnYou } from '../web/src/lib/waiting.ts';
+import { keepAside } from './account.mjs';
 
 const b64u = buf => Buffer.from(buf).toString('base64url');
 const unb64u = s => Buffer.from(s, 'base64url');
 
+// The parsed JSON file, or undefined when there is none; one that can't be parsed is set aside (keepAside).
+async function readJson(file, then) {
+
+    try {
+        return JSON.parse(await readFile(file, 'utf8'));
+    } catch (e) {
+        if (e.code !== 'ENOENT') {
+            keepAside(file, e.message, then);
+        }
+    }
+
+    return undefined;
+}
+
 // VAPID key pair, made once and kept in the Homebase dir (0600): { publicKey, privateKey } as base64url raw P-256 bytes.
+// A corrupt file is set aside and a new pair made (subscribed devices then need to subscribe again); a failure is never cached.
 const vapidCache = new Map();
 export function vapidKeys(dir) {
 
     if (!vapidCache.has(dir)) {
         vapidCache.set(dir, (async () => {
             const file = join(dir, 'vapid.json');
-            try {
-                return JSON.parse(await readFile(file, 'utf8'));
-            } catch {}
+            const kept = await readJson(file, 'making new push keys');
+            if (kept) {
+                return kept;
+            }
             const ecdh = createECDH('prime256v1');
             ecdh.generateKeys();
             const keys = { publicKey: b64u(ecdh.getPublicKey()), privateKey: b64u(ecdh.getPrivateKey()) };
@@ -29,7 +46,10 @@ export function vapidKeys(dir) {
                 }
             });
             return JSON.parse(await readFile(file, 'utf8')); // a parallel start may have won the race
-        })());
+        })().catch(e => {
+            vapidCache.delete(dir);
+            throw e;
+        }));
     }
 
     return vapidCache.get(dir);
@@ -108,21 +128,22 @@ export function validSub(sub) {
         && p?.length === 65 && p[0] === 4 && a?.length === 16 && sub.endpoint.length < 1024;
 }
 
-// subscriptions.json in the Homebase dir (0600). Writes run one at a time, newest 20 kept.
+// subscriptions.json in the Homebase dir (0600). Writes run one at a time through a temp file, newest 20 kept; a corrupt
+// file is set aside rather than overwritten.
 let chain = Promise.resolve();
 export async function readSubs(dir) {
 
-    try {
-        return JSON.parse(await readFile(join(dir, 'subscriptions.json'), 'utf8'));
-    } catch {
-        return [];
-    }
+    const subs = await readJson(join(dir, 'subscriptions.json'), 'no device gets a push until it subscribes again');
+
+    return Array.isArray(subs) ? subs : [];
 }
 function updateSubs(dir, fn) {
 
     chain = chain.catch(() => {}).then(async () => {
+        const file = join(dir, 'subscriptions.json'), tmp = `${file}.${process.pid}.tmp`; // one write at a time (chain), so one temp name
         await mkdir(dir, { recursive: true });
-        await writeFile(join(dir, 'subscriptions.json'), JSON.stringify(fn(await readSubs(dir)).slice(-20)), { mode: 0o600 });
+        await writeFile(tmp, JSON.stringify(fn(await readSubs(dir)).slice(-20)), { mode: 0o600 });
+        await rename(tmp, file);
     });
 
     return chain;

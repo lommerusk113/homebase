@@ -33,6 +33,10 @@ const covers = (x: WorkItem, n: string): boolean => String(x.prState?.issue ?? '
 
 /** Issues (#N) the session's running or queued prompts name that no work item covers yet: placeholder rows in Doing. items: the project's items. */
 export function startingIssues(s: Session, items: WorkItem[]): string[] {
+    if (/-review-\d+$/.test(s.tmux ?? '')) {
+        return []; // a review chat's "PR #42" is a PR, not an issue it is starting
+    }
+
     return askedIssues(s).filter(n => !items.some(x => covers(x, n)));
 }
 

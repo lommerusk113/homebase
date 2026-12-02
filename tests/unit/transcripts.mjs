@@ -147,6 +147,7 @@ import { scanChat } from '../../server/log.mjs';
     const now = Date.now();
     const m = ses('m', 'p', now, { status: 'working', now: 'Implement #2225', queued: ['then #2230 and #2231', 'Implement #2225'] });
     assert.deepEqual(startingIssues(m, []), ['2225', '2230', '2231']);
+    assert.deepEqual(startingIssues({ ...m, tmux: 'cc-new-pracsys-review-42', now: 'Review PR #42 of contaas/pracsys' }, []), [], 'a review chat names a PR, not an issue');
     const items = /** @type {any[]} */ ([{ title: 'Implement #2230 foo', branch: null }, { title: 'x', branch: '2231-bar' }, { title: 'y', prState: { issue: '2225' } }]);
     assert.deepEqual(startingIssues(m, items), [], 'a subagent title, branch or MR issue covers it');
     assert.deepEqual(startingIssues({ ...m, status: 'idle', queued: [] }, []), [], 'turn over: no placeholder');

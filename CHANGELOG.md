@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A Review requested row moves to Waiting on others ("Findings sent") only once its review chat is done posting, not while it still reviews or posts; review chats no longer show up as "#42 · starting…" rows in Claude is working.
 * `links` in config.json ties a project to extra GitHub/GitLab repos: their milestones with the same title merge into the project's milestone (counts added, issues from both), and linked-only milestones are listed too.
 * Review on a row in Review requested no longer times out: the review chat is named up front with the review prompt as its first message, so it starts working and the row shows Reviewing… at once (GitHub PRs too).
 * Review requested rows keep the title and meta on one line (ellipsis, full title on hover), and the line between board rows is clearer on the dark theme.

@@ -19,9 +19,9 @@ export function useReviews() {
     });
     /** Its review chat, or a helper that chat started, is busy: the row says Reviewing… and opens the chat. */
     const reviewing = (r: ReviewRequest) => !!reviewChat(oldState.value.sessions, r);
-    /** What the row offers: the server's findings, or "sent" at once after a click (for that head only). */
+    /** What the row offers: the server's findings, or "sent" once the chat took the posting prompt (for that head only). Nothing while the chat is busy: it is still reviewing or posting. */
     const findings = (r: ReviewRequest): ReviewFindings | null =>
-        sentNow.has(r.url) && sentNow.get(r.url) === r.sha ? { kind: 'sent' } : r.findings ?? null;
+        reviewing(r) ? null : sentNow.has(r.url) && sentNow.get(r.url) === r.sha ? { kind: 'sent' } : r.findings ?? null;
     const byUrl = computed(() => new Map(reviews.value.map(r => [r.url, r])));
 
     /** Review: the server starts a chat in the MR's project that reviews it read-only; this opens that chat. */
@@ -66,11 +66,11 @@ export function useReviews() {
         if (!f?.message || !f.sessionId || sentNow.has(r.url)) {
             return;
         }
-        sentNow.set(r.url, r.sha);
         try {
             if (!await sendText(f.sessionId, f.message, undefined, undefined, true, `findings:${r.url}`)) {
                 throw new Error('The review chat did not take the message');
             }
+            sentNow.set(r.url, r.sha);
             const res = await api('/api/reviews/sent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: r.url, sha: r.sha }) });
             if (!res.ok) {
                 throw new Error(await res.text());

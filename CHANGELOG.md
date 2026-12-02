@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A review row's "Findings sent" pill and buttons stay on one line on the narrow board.
 * Stepping into a background helper whose conversation is gone goes back to the chat that started it, instead of showing the whole page as Disconnected.
 * Closed helpers whose work is merged or whose branch is gone no longer clutter the board or `homebase helper list` and are forgotten a day after closing; ones kept for unmerged work stay with Re-open, and `helper list --all` shows everything.
 * Re-opening a helper whose worktree folder was deleted by hand adds it back instead of failing, and `homebase helper wait/read/list` give up on a Homebase that stops answering after 30 s (wait keeps retrying) instead of hanging.

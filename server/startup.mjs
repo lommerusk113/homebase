@@ -40,6 +40,9 @@ export function parseDialog(pane) {
     return question ? { question, options, selected: at - from } : null;
 }
 
+// Claude's input line: a ❯ or > at the start of a (boxed) line, with no startup dialog on screen
+export const promptUp = pane => /^[│\s]*[❯>]/m.test(pane) && !parseDialog(pane);
+
 // tmux argument lists that move the highlight from `from` to `to` and confirm
 export function selectSteps(name, from, to) {
 
@@ -390,7 +393,7 @@ export async function trustNewProject(name, dir, { tm = tmux, nap = sleep, waitM
 
             return true;
         }
-        if (/^[│\s]*[❯>]/m.test(pane) && !dialog) {
+        if (promptUp(pane)) {
             return false; // Claude's prompt is up with no trust dialog: the folder is trusted already, nothing to wait for
         }
         await nap(500);

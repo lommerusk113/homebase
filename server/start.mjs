@@ -8,8 +8,7 @@ import { repoPaths, sessions } from './sessions.mjs';
 import { slug } from './items.mjs';
 import { canned } from '../web/src/lib/canned.ts';
 import { tmux, sleep, sendSteps } from './tmux.mjs';
-import { capture } from './startup.mjs';
-import { promptUp } from './control.mjs';
+import { capture, promptUp } from './startup.mjs';
 import { startChat, failer, listTranscripts } from './newproject.mjs';
 import { reviewRequest } from './reviews.mjs';
 

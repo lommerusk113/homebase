@@ -5,7 +5,7 @@ import { liveSessions } from './entries.mjs';
 import { closedNote } from './helpers.mjs';
 import * as stream from './stream.mjs';
 import { versionWarning, settingsPath, backupSettings } from './setup.mjs';
-import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
+import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, promptUp, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
 import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession } from './tmux.mjs';
 
 // Only known sessions, only their recorded cwd.
@@ -456,8 +456,7 @@ export async function settleCommand(name, cmd, { tm = tmux, nap = sleep, waitMs 
     return null;
 }
 
-// Claude's input line: a ❯ or > at the start of a (boxed) line, with no startup dialog on screen
-export const promptUp = pane => /^[│\s]*[❯>]/m.test(pane) && !parseDialog(pane);
+export { promptUp }; // lives in startup.mjs, with the dialogs it tells apart
 
 // Kills the chat's Homebase tmux session and resumes it, so Claude reloads (e.g. an edited homebase-rules.md). Refused while Claude
 // is busy. No live-elsewhere check: Homebase closed the old one itself. Answers once the new Claude shows its prompt.

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { summarize, chatItems, turnState, readTail, fetchComments, latestTopic, queuedPrompts, parseLog, branchOf, markPushed, chatMilestones, nestCommits, groupByDay } from '../../server.mjs';
 import { sessionTopic, startingIssues, workingLine, workingTitle, reviewChat } from '../../web/src/lib/board.ts';
 import { say } from './helpers.mjs';
+import { scanChat } from '../../server/log.mjs';
 
 // tracker e9c15e3f: a ~900 KB tool_result line filled the 512 KB tail, so the chat showed one bubble and the 403 vanished
 {
@@ -178,6 +179,14 @@ import { say } from './helpers.mjs';
         { at: 1, topic: null, tldr: 'before any topic' }, { at: 2, topic: 'Login', tldr: null }, { at: 3, topic: 'Login', tldr: 'fixed' },
         { at: 4, topic: null, tldr: 'pushed' }, { at: 5, topic: 'Release', tldr: 'tagged' }, { at: 6, topic: 'Login', tldr: null }
     ]), [{ at: 4, topic: 'Login', tldr: 'pushed' }, { at: 5, topic: 'Release', tldr: 'tagged' }, { at: 6, topic: 'Login', tldr: null }], 'one line per topic change, newest TLDR');
+
+    // two /api/log calls at once scan a transcript once: racing reads advanced the offset twice and listed each topic twice
+    const chatFile = join(mkdtempSync(join(tmpdir(), 'hb-')), 'chat.jsonl');
+    writeFileSync(chatFile, `${JSON.stringify({ type: 'assistant', timestamp: '2026-11-13T10:00:00.000Z', message: { content: [{ type: 'text', text: '**▸ Login**\n\nDone.' }] } })}\n`);
+    const size = statSync(chatFile).size;
+    const [one, two] = await Promise.all([scanChat(chatFile, size), scanChat(chatFile, size)]);
+    assert.equal(one, two);
+    assert.deepEqual([one.notes.length, one.offset], [1, size], 'one note, offset at the end');
 
     const H = 3600_000, c = (hash, at, branch) => ({ hash: hash.repeat(40), short: hash.repeat(7), at, branch });
     const agents = [

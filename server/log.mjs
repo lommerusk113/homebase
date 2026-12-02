@@ -163,13 +163,20 @@ function noteLines(c, text) {
     }
 }
 
-async function scanChat(path, size) {
+// Scans of one transcript run one after another: two at once would read the same bytes, note them twice and move the offset twice.
+export function scanChat(path, size) {
 
     let c = chats.get(path);
     if (!c || size < c.offset) {
-        c = { offset: 0, notes: [], links: new Map(), repos: new Map() };
+        c = { offset: 0, notes: [], links: new Map(), repos: new Map(), scan: Promise.resolve() };
         chats.set(path, c);
     }
+    c.scan = c.scan.catch(() => {}).then(() => readNew(path, c, size)); // a failed read fails its own call, not the ones after it
+
+    return c.scan.then(() => c);
+}
+
+async function readNew(path, c, size) {
 
     if (size > c.offset) {
         const fh = await open(path, 'r');
@@ -192,8 +199,6 @@ async function scanChat(path, size) {
             await fh.close();
         }
     }
-
-    return c;
 }
 
 const agentCache = new Map(); // finished subagent transcript path -> { mtimeMs, value }

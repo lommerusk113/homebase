@@ -62,7 +62,7 @@ export { pipelineOf, ciOf, issueOf, mentionsMr, limiter, dedupe, refetch, refres
 export {
     gateFor, toGate, rowOf, sameRepo, worksOnMr, requestFor, workItems, milestoneOf, itemUpdated
 } from './server/items.mjs';
-export { reviewRows } from './server/reviews.mjs';
+export { reviewRows, githubReviewRows } from './server/reviews.mjs';
 export { keepMilestone, worksOn, groupIssues, activeMilestones, noMilestones, mineView } from './server/milestones.mjs';
 export { limitsOf, peakLimits, contextOf } from './server/limits.mjs';
 export { parseLog, branchOf, markPushed, chatMilestones, nestCommits, groupByDay } from './server/log.mjs';

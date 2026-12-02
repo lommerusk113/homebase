@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { repoPath, groupIssues, milestoneOf, activeMilestones, keepMilestone, worksOn, noMilestones, mineView, reviewRows, excerpt } from '../../server.mjs';
+import { repoPath, groupIssues, milestoneOf, activeMilestones, keepMilestone, worksOn, noMilestones, mineView, reviewRows, githubReviewRows, excerpt } from '../../server.mjs';
 import { inMilestone, toData, isLoading, emptyPill, pillLabel } from '../../web/src/lib/milestone.ts';
 import { issueCards, buildLanes, closedBy, chatMessage, shortTitle, owners, emptyText } from '../../web/src/lib/issues.ts';
 import { chatStatus } from '../../web/src/lib/chat.ts';
@@ -181,3 +181,10 @@ console.log('ok chat status');
 // a chat row (session: branch + cwd, no MR) on an issue branch of another milestone is hidden too
 assert.equal(inMilestone({ branch: '2263-dimension-links-only', worktreePath: '/p/.claude/worktrees/2263-dimension-links-only' }, { id: 7, issues: new Set([5]) }), false);
 assert.equal(inMilestone({ branch: 'main', worktreePath: '/p' }, { id: 7, issues: new Set([5]) }), true);
+// GitHub review requests as gh search prs prints them
+const gh = githubReviewRows([
+    { number: 28, title: 'Add ledger', url: 'https://github.com/contaas/pracsys/pull/28', repository: { nameWithOwner: 'contaas/pracsys' }, author: { login: 'ann' }, isDraft: false, updatedAt: '2026-12-01T10:00:00Z' },
+    { number: 9, title: 'Old', url: 'https://github.com/contaas/x/pull/9', repository: { nameWithOwner: 'contaas/x' }, author: { login: 'bob' }, isDraft: true, updatedAt: '2026-12-02T10:00:00Z' }
+]);
+assert.deepEqual(gh.map(r => [r.iid, r.project, r.author, r.draft, r.github]), [[9, 'contaas/x', 'bob', true, true], [28, 'contaas/pracsys', 'ann', false, true]]);
+console.log('ok github review rows');

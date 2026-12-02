@@ -2,6 +2,8 @@
 import { api, isGitLab, whoAmI, swrEntry, refetch, prState, pipelineOf } from './forge.mjs';
 import { repoPaths, keepAside } from './account.mjs';
 import { verdictOf } from './summaries.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,6 +28,37 @@ export function reviewRows(list, me, pipelines = new Map()) {
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
 }
 
+// gh search prs --json rows as review rows: `github: true` rows only open at GitHub (no review chat, no pipeline).
+export function githubReviewRows(list) {
+
+    return list.filter(p => p.url && p.state !== 'closed')
+        .map(p => ({
+            url: p.url,
+            iid: p.number,
+            title: p.title,
+            sha: null,
+            project: p.repository?.nameWithOwner ?? p.url.replace(/^https:\/\/[^/]+\//, '').replace(/\/pull\/\d+.*/, ''),
+            author: p.author?.login ?? '',
+            draft: !!p.isDraft,
+            updatedAt: Date.parse(p.updatedAt) || 0,
+            pipeline: null,
+            github: true
+        }))
+        .toSorted((a, b) => b.updatedAt - a.updatedAt);
+}
+
+// No gh or not logged in: nothing to show, no error.
+async function fetchGithubReviews(exec = promisify(execFile)) {
+
+    try {
+        const { stdout } = await exec('gh', ['search', 'prs', '--review-requested=@me', '--state=open', '--limit=100', '--json', 'number,title,url,repository,author,isDraft,updatedAt']);
+
+        return githubReviewRows(JSON.parse(stdout));
+    } catch {
+        return [];
+    }
+}
+
 async function fetchReviews(repo) {
 
     const me = await whoAmI(repo);
@@ -41,7 +74,8 @@ const warned = new Set();
 const entries = () => {
     const hosts = new Map([...repoPaths.values()].filter(isGitLab).map(r => [r.host, r]));
 
-    return [...hosts].map(([host, repo]) => [host, swrEntry(`reviews:${host}`, REVIEWS_TTL_MS, () => fetchReviews(repo))]);
+    return [...hosts].map(([host, repo]) => [host, swrEntry(`reviews:${host}`, REVIEWS_TTL_MS, () => fetchReviews(repo))])
+        .concat([['github.com', swrEntry('reviews:github.com', REVIEWS_TTL_MS, fetchGithubReviews)]]);
 };
 
 // The listed MR by url. A miss waits for a fresh list first: the board keeps showing the last list it got, so after a

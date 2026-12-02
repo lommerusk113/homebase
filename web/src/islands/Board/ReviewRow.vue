@@ -14,10 +14,11 @@ const r = toRef(() => byUrl.value.get(props.url)!);
     <tr class="rv" :data-key="`review:${url}`" :data-url="url" role="link" tabindex="0" @click="open(r)">
         <td class="what" colspan="4">
             <b>{{ r.title }}</b>
-            <small class="next"><span class="chip mono">!{{ r.iid }}</span>{{ ` ${r.project} · ${r.author}${r.draft ? ' · draft' : ''} · ${ago(r.updatedAt)}` }}<template v-if="r.pipeline?.status">{{ ' ' }}<CiPill :pipeline="r.pipeline" /></template></small>
+            <small class="next"><span class="chip mono">{{ r.github ? '#' : '!' }}{{ r.iid }}</span>{{ ` ${r.project} · ${r.author}${r.draft ? ' · draft' : ''} · ${ago(r.updatedAt)}` }}<template v-if="r.pipeline?.status">{{ ' ' }}<CiPill :pipeline="r.pipeline" /></template></small>
         </td>
         <td class="act">
-            <small v-if="findings(r)?.kind === 'sent'" class="sent-pill" title="The findings went to the review chat to post on the MR">Findings sent</small>
+            <template v-if="r.github" />
+            <small v-else-if="findings(r)?.kind === 'sent'" class="sent-pill" title="The findings went to the review chat to post on the MR">Findings sent</small>
             <template v-else-if="!reviewing(r) && findings(r)">
                 <wa-button class="review-btn findings-btn" size="s" variant="brand" title="Types the review's findings-posting prompt into the review chat" @click.stop="sendFindings(r)">{{ findings(r)!.kind === 'approve' ? 'Approve' : 'Send findings' }}</wa-button>
                 <wa-button class="review-btn" size="s" appearance="plain" title="Open the review chat to review again" @click.stop="review(r)">Re-review</wa-button>

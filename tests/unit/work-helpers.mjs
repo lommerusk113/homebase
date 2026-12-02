@@ -478,7 +478,7 @@ console.log('ok close already gone');
     await closeHelper(dir, h.id, {}, opts);
     gitCalls.length = 0;
     await reopenHelper(dir, h.id, { ...opts, exists: () => false });
-    assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'worktree', 'add', h.cwd, h.branch]]);
+    assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'worktree', 'prune'], ['-C', '/x/alpha', 'worktree', 'add', h.cwd, h.branch]]);
     await closeHelper(dir, h.id, {}, opts);
     gitCalls.length = 0;
     const noBranch = async args => {
@@ -490,6 +490,19 @@ console.log('ok close already gone');
     };
     await reopenHelper(dir, h.id, { ...opts, git: noBranch, exists: () => false });
     assert.deepEqual(gitCalls.at(-1), ['-C', '/x/alpha', 'worktree', 'add', '-b', h.branch, h.cwd]);
+    // a worktree folder deleted by hand is still registered: pruned first, or `worktree add` refuses the path
+    await closeHelper(dir, h.id, {}, opts);
+    let pruned = false;
+    const stale = async args => {
+        if (args.includes('prune')) {
+            pruned = true;
+        } else if (args.includes('add') && !pruned) {
+            throw Object.assign(new Error('add'), { stderr: `fatal: '${h.cwd}' is a missing but already registered worktree` });
+        }
+        return { stdout: '' };
+    };
+    await reopenHelper(dir, h.id, { ...opts, git: stale, exists: () => false });
+    assert.equal(helpers.get(h.id).closedAt, null);
     // an open helper is left alone; a re-open over the limit is refused
     tmuxCalls.length = 0;
     await reopenHelper(dir, h.id, opts);

@@ -222,6 +222,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
 
         checkLimits(parentTmux(h));
         if (h.branch && !exists(h.cwd)) {
+            await git(['-C', h.top, 'worktree', 'prune']).catch(() => {}); // a folder deleted by hand stays registered, and add refuses its path
             await git(['-C', h.top, 'worktree', 'add', h.cwd, h.branch])
                 .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd]))
                 .catch(e => { throw bad(409, `git worktree add: ${(e.stderr || e.message).trim().split('\n')[0]}`); });

@@ -251,7 +251,7 @@ function rawItems(entries) {
                 line ? fail(line) : failed.add(b.tool_use_id);
             }
         }
-    if (entry?.kind === 'interrupt') {
+        if (entry?.kind === 'interrupt') {
             // a turn that ran tools but wrote nothing yet gets its own line: the reply before your prompt was not cut
             const prev = items.findLastIndex(i => i.role === 'assistant');
             if (worked && prev <= items.findLastIndex(i => i.role === 'user')) {

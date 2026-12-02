@@ -204,6 +204,23 @@ export default {
         }
     },
 
+    'Open chat on a main chat\'s Needs you row opens that chat, with its helpers at work': async ({ page, open }) => {
+        // the idle master (alpha) has a reply that wants a decision and a working helper chat (other) under it, as a review chat with its persona helpers
+        await open({ chat: IDS.worker });
+        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith("/api/sessions")) return r; const j = await r.json();
+            for (const s of j) {
+                if (s.id === "${IDS.master}") Object.assign(s, { status: 'idle', asking: false, needsYou: true, needsText: 'Persona test: owner, admin is blocked from the settings page, which one first?' });
+                if (s.id === "${IDS.other}") Object.assign(s, { parentId: "${IDS.master}", status: 'working', home: null, helper: { closed: false, tmux: 'cc-aaaaaaaa', driver: 'tmux' } });
+            }
+            return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
+        const link = `${row(`asking:${IDS.master}`)}?.querySelector('td.act wa-button.step-in')`;
+        await page.waitFor(link, { what: "the main chat's Needs you row with Open chat" });
+        await page.ev(`import('/chat.js').then(m => m.focusChat('${IDS.other}'))`); // the pane on another chat: the helper's own
+        await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.other}')`, { what: 'the helper in the pane' });
+        await page.clickOn(link);
+        await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.master}')`, { what: 'that chat in the pane' });
+    },
+
     'a working main chat shows in Doing with its Now line, opens its chat, and leaves when idle': async ({ page, open }) => {
         // the poll answers are patched: the idle master (alpha) works on a step for 2 minutes, until window.idle is set
         await open({ chat: IDS.worker });

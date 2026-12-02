@@ -199,6 +199,19 @@ export default {
         assert.equal(await page.ev(`[...document.querySelectorAll('#feed .bubble.user')].length`), 0, 'no bubble with the note');
     },
 
+    'while a turn works, the newest tool entries end above the working band, not under it': async ({ page, open, answerPosts }) => {
+        const say = (text, at) => ({ type: 'assistant', timestamp: at, message: { content: [{ type: 'text', text }] } });
+        const tool = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'a.js' } }] } };
+        const items = chatItems([...Array.from({ length: 12 }, (_, i) => say(`message ${i}`, `2026-11-14T10:${String(i).padStart(2, '0')}:00.000Z`)), tool, tool, tool]);
+        await open();
+        await ready(page);
+        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: true, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
+        await page.waitFor(`document.getElementById('status').classList.contains('working') && document.querySelector('#feed .tools')`, { what: 'the working band and the tools' });
+        await sleep(800);
+        const gap = await page.ev(`(() => { const t = [...document.querySelectorAll('#feed .tools')].pop().getBoundingClientRect(), s = document.getElementById('status').getBoundingClientRect(), f = document.getElementById('feed').getBoundingClientRect(); return Math.min(s.top - t.bottom, s.top - f.bottom); })()`);
+        assert.ok(gap >= 0, `the working band covers ${-gap}px of the transcript`);
+    },
+
     'a listed choice shows its options under the TLDR while folded, one chip each, and a chip sends its label': async ({ page, open, IDS, answerPosts }) => {
         const items = chatItems([{ type: 'assistant', timestamp: '2026-11-14T10:00:00.000Z', message: { content: [{ type: 'text',
             text: '**▸ Database · needs you**\n\nThe schema works on both, migrations differ.\n\nWhich one should be the default?\n1. **Postgres** (Recommended) — what prod runs\n2. **SQLite** — no server\n\n**TLDR:** pick the default database, **Postgres** recommended' }] } }]);

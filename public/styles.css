@@ -317,6 +317,7 @@ tr.asking .need-done { float:right; }
 .bubble.fyi:not(.latest) .lead strong { color:var(--fg); }
 .c-feed.needs-only .bubble.fyi:not(.latest), .c-feed.needs-only .tools { display:none; }
 .bubble .b-note { font-size:var(--fs-xs); color:var(--muted); margin:-6px 0 6px; }
+.bubble .b-images + .b-note { margin-top:6px; } /* the -6px above tucks the note under text; after thumbnails it would draw over them */
 .bubble.failed { border-color:var(--c-needs); }
 .bubble.failed .b-note { color:var(--c-needs); }
 .bubble .answer { font-size:var(--fs-s); color:var(--muted); border-top:1px solid var(--line-soft); margin:4px 0 6px; padding-top:4px; }

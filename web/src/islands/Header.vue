@@ -38,6 +38,5 @@ provide(FormatWarnKey, useFormatWarn());
     <FormatWarn />
     <span class="ml-auto"></span>
     <NeedsPill />
-    <UsageMenu />
-    <SettingsButton />
+    <span class="h-group"><UsageMenu /><SettingsButton /></span>
 </template>

@@ -4,7 +4,7 @@ import { ChatHeadKey, PanelKey, useInjected } from '@/keys';
 import StateDot from '@/components/StateDot.vue';
 import ChatTag from '@/components/ChatTag.vue';
 
-const { tabs, helpers, pick } = useInjected(ChatHeadKey);
+const { tabs, helpers, subagents, pick } = useInjected(ChatHeadKey);
 const panel = useInjected(PanelKey);
 </script>
 
@@ -17,7 +17,7 @@ const panel = useInjected(PanelKey);
             <ChatTag :kind="t.kind" />
         </button>
         <button id="c-chats" class="ch-more" type="button" @click="panel.open('chats')">
-            Chats<template v-if="helpers"> · {{ helpers }} {{ helpers === 1 ? 'helper' : 'helpers' }}</template> ›
+            Chats<template v-if="helpers"> · {{ helpers }} {{ helpers === 1 ? 'helper' : 'helpers' }}</template><template v-if="subagents"> · {{ subagents }} {{ subagents === 1 ? 'subagent' : 'subagents' }}</template> ›
         </button>
     </nav>
 </template>

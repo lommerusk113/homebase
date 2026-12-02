@@ -6,9 +6,10 @@ const { branch, unpushed, canPush, pushing, pushErr, pushNow } = useInjected(Cha
 </script>
 
 <template>
-    <span id="c-unpushed" class="ch-unpushed" :hidden="!(unpushed > 0)">{{ unpushed }} unpushed</span>
+    <!-- with Push the count is on the button ("Push 2 commits"); without it (a work repo's default branch) it is the badge -->
+    <span id="c-unpushed" class="ch-unpushed" :hidden="!(unpushed > 0) || canPush">{{ unpushed }} unpushed</span>
     <button id="c-push" class="ch-btn" type="button" :title="`Push ${branch} to origin`" :hidden="!canPush"
-            :disabled="pushing" @click="pushNow">{{ pushing ? 'Pushing…' : 'Push' }}</button>
+            :disabled="pushing" @click="pushNow">{{ pushing ? 'Pushing…' : `Push ${unpushed} ${unpushed === 1 ? 'commit' : 'commits'}` }}</button>
     <span id="c-push-err" class="ch-err" :title="pushErr" :hidden="!pushErr">{{ pushErr }}</span>
 </template>
 

@@ -99,7 +99,7 @@ export default {
     'a chat whose repo has no changes: the Changes button has no count and the panel says so; Esc closes': async ({ page, open, IDS }) => {
         await open(gamma(IDS));
         await page.waitFor(`document.getElementById('c-diff') && !document.getElementById('c-diff').hidden`, { what: 'the Changes button' });
-        assert.equal(await page.ev(`document.querySelector('.c-diff-n').hidden`), true, 'no count');
+        assert.equal(await page.ev(`document.querySelector('.c-diff-n')`), null, 'no count');
         await page.click('#c-diff');
         await page.waitFor(`document.querySelector('.dv.empty .dv-note')?.textContent.startsWith('No changes')`, { what: 'the empty state' });
         assert.equal(await page.ev(`document.querySelectorAll('.dv-file').length`), 0);

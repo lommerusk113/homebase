@@ -113,7 +113,9 @@ export function buildFixture(root) {
     // status-line dumps (HOMEBASE_STATUSLINE_DIR): context % per session; master amber, asker red, worker under the gauge
     mkdirSync(join(root, 'statusline'), { recursive: true });
     for (const [id, pct] of [[IDS.master, 72], [IDS.asker, 90], [IDS.worker, 40]]) {
-        writeFileSync(join(root, 'statusline', `${id}.json`), JSON.stringify({ session_id: id, context_window: { used_percentage: pct } }));
+        // the master's dump also carries the rate limits (session 41%, week 63%) for the header's usage ring
+        const rate = id === IDS.master ? { rate_limits: { five_hour: { used_percentage: 41, resets_at: Math.floor(Date.now() / 1000) + 6000 }, seven_day: { used_percentage: 63, resets_at: Math.floor(Date.now() / 1000) + 6 * 86400 } } } : {};
+        writeFileSync(join(root, 'statusline', `${id}.json`), JSON.stringify({ session_id: id, context_window: { used_percentage: pct }, ...rate }));
     }
 
     const stub = fileURLToPath(new URL('./forge-stub.mjs', import.meta.url));

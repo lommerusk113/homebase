@@ -8,8 +8,16 @@ const { data, busy, ms, listLoading, empty } = useInjected(MilestoneFilterKey);
 
 const label = computed(() => (ms.value ? pillLabel(ms.value) : null));
 const title = computed(() => (listLoading.value ? 'Loading milestones…' : empty.value?.tip ?? label.value?.tip ?? 'Show only work items of a milestone'));
-// the due date, short ("1 Dec"); amber once it has passed
+// the due date: "due Fri" within the week, else "due 1 Dec"; amber once it has passed
 const dueAt = computed(() => (ms.value?.due && !ms.value.mine ? new Date(`${ms.value.due}T23:59:59`) : null));
+const dueText = computed(() => {
+    const d = dueAt.value;
+    const days = d ? (d.getTime() - Date.now()) / 86400_000 : 0;
+
+    return d ? `due ${d.toLocaleDateString(undefined, days >= 0 && days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })}` : '';
+});
+// "5 of 12 issues done" once the total is known; your own issues have no total, so they keep "n open"
+const count = computed(() => (ms.value && !ms.value.mine && ms.value.total != null ? `${ms.value.closed} of ${ms.value.total} issues done` : label.value?.text));
 const done = computed(() => (ms.value?.total ? Math.round(100 * ms.value.closed / ms.value.total) : 0));
 </script>
 
@@ -20,8 +28,8 @@ const done = computed(() => (ms.value?.total ? Math.round(100 * ms.value.closed 
         <template v-else>
             <span>{{ ms?.mine ? '@' : '⚑' }}</span><span class="t">{{ ms ? ms.title : 'No milestone' }}</span>
             <template v-if="ms">
-                <span class="n">· {{ label?.text }}</span>
-                <span v-if="dueAt" class="d" :class="{ late: dueAt.getTime() < Date.now() }">· {{ dueAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }}</span>
+                <span class="n">· {{ count }}</span>
+                <span v-if="dueAt" class="d" :class="{ late: dueAt.getTime() < Date.now() }">· {{ dueText }}</span>
                 <!-- the progress bar once the issue groups are in -->
                 <span v-if="ms.groups" class="ms-bar"><b :style="{ width: `${done}%` }" /></span>
             </template>

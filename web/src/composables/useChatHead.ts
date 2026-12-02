@@ -82,6 +82,13 @@ export function useChatHead() {
         return main ? state.sessions.filter(o => o.parentId === main.id).length : 0;
     });
 
+    // running subagents of the main chat and its helpers
+    const subagents = toRef(() => {
+        const { main } = view();
+
+        return main ? state.sessions.filter(o => o.id === main.id || o.parentId === main.id).reduce((n, o) => n + (o.subagents?.running ?? 0), 0) : 0;
+    });
+
     const session = toRef(() => view().s);
     const branch = toRef(() => view().s?.branch ?? '');
     // a work repo's default branch: worth a second look before committing there
@@ -115,7 +122,7 @@ export function useChatHead() {
     const pick = (t: ChatTab) => (t.current ? undefined : t.kind === 'main' ? toMain() : focusChat(t.id));
 
     return {
-        tabs, title, back, next, newer, helpers, session, branch, branchWarn, unpushed, canPush, pushErr,
+        tabs, title, back, next, newer, helpers, subagents, session, branch, branchWarn, unpushed, canPush, pushErr,
         pushing: toRef(push, 'busy'),
         pushNow,
         pick,

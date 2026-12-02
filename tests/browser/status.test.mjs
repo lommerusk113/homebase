@@ -22,13 +22,13 @@ export default {
     'the chat card shows the branch chip with the unpushed count': async ({ page, open }) => {
         await open();
         await page.waitFor(`document.getElementById('c-branch').textContent === 'main'`, { what: 'the branch chip' });
-        await page.waitFor(`document.getElementById('c-unpushed').textContent === '1 unpushed' && !document.getElementById('c-unpushed').hidden`, { what: 'the unpushed count' });
+        await page.waitFor(`document.getElementById('c-unpushed').textContent === '1 unpushed' && !document.getElementById('c-unpushed').hidden`, { what: 'the unpushed count' }); // a work repo's main: no Push, so the badge
     },
 
-    'the Push button sits with the unpushed badge, and is hidden on a work repo\'s default branch': async ({ page, open, IDS }) => {
+    'the Push button carries the commit count, and is hidden (the badge shows instead) on a work repo\'s default branch': async ({ page, open, IDS }) => {
         await open({ project: 'tracker', tracked: '["alpha","tracker"]', chat: IDS.tracker });
-        await page.waitFor(`!document.getElementById('c-unpushed').hidden && !document.getElementById('c-push').hidden`, { what: 'the badge and Push on a hobby repo' });
-        assert.equal(await page.ev(`document.getElementById('c-push').textContent`), 'Push');
+        await page.waitFor(`document.getElementById('c-unpushed').hidden && !document.getElementById('c-push').hidden`, { what: 'Push, without the badge, on a hobby repo' });
+        assert.equal(await page.ev(`document.getElementById('c-push').textContent`), 'Push 1 commit');
         await open(); // alpha: GitLab, on main, one ahead
         await page.waitFor(`!document.getElementById('c-unpushed').hidden`, { what: 'the badge on the work repo' });
         assert.equal(await page.ev(`document.getElementById('c-push').hidden`), true);

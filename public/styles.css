@@ -97,7 +97,7 @@ body { margin:0; font:var(--fs-l)/1.5 Inter, -apple-system, system-ui, sans-seri
 .muted { color:var(--muted); }
 
 header.top { background:var(--th-head); border-bottom:1px solid var(--th-divider); display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-5); flex-wrap:wrap; }
-.brand { display:flex; align-items:center; gap:var(--sp-2); font-weight:600; font-size:var(--fs-l); letter-spacing:-.01em; }
+.brand { display:flex; align-items:center; gap:var(--sp-2); color:var(--th-brand); font-weight:600; font-size:var(--fs-l); letter-spacing:-.01em; }
 .sep { color:var(--line); font-size:18px; font-weight:300; }
 /* The Vue Header island's mount: its parts (picker, milestone pill, notes) lay out as the header's own children */
 #header-island { display:contents; }

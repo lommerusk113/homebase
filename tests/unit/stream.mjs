@@ -348,6 +348,14 @@ const noTmux = async () => { throw new Error('no such session'); };
 
     await stop(busy.id);
     _forget();
+
+    // a child that never starts (its folder is gone): Node fires 'error' and 'close' but no 'exit'; it must not stay registered
+    // as working, swallowing sends, nor hang stop()
+    const gone = { id: uuid(42), model: 'sonnet', title: 'Gone', cwd: join(d, 'no-such-folder'), slug: 'g' };
+    helpers.set(gone.id, gone);
+    await send(gone, 'hello', { spawn: (shell, args, o) => spawn(process.execPath, [FAKE], o), tm: noTmux });
+    await until(() => view(gone.id) === null, 'the failed child to be dropped');
+    assert.equal(await Promise.race([stop(gone.id), nap(1000).then(() => 'hung')]), false);
     delete process.env.HOMEBASE_CLAUDE_BIN;
     rmSync(d, { recursive: true, force: true });
     console.log('ok stream restart');

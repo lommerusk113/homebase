@@ -177,14 +177,14 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
     // and the chat's sends would then be refused as /clear-ed (control.mjs targetOf)
     const { TMUX, TMUX_PANE, ...env } = process.env;
     const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    const c = { proc, st: fresh(), buf: '', err: '', waiters: new Map() };
+    let ended;
+    const c = { proc, st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }) };
     children.set(h.id, c);
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', d => ingest(h.id, c, d));
     proc.stderr.on('data', d => { c.err = (c.err + d).slice(-2000); });
     proc.stdin.on('error', () => {}); // a child that exited: its 'exit' cleans up
-    proc.on('error', e => { c.err += e.message; });
-    proc.on('exit', code => {
+    const gone = code => {
         if (children.get(h.id) === c) {
             children.delete(h.id);
             mark(h.id, null);
@@ -192,7 +192,16 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
         if (code && !c.stopped) {
             console.error(`helper ${h.id.slice(0, 8)}: claude exited with ${code}: ${c.err.trim().split('\n').at(-1) ?? ''}`);
         }
+        ended();
+    };
+    // a child that never started (its folder is gone, no shell) gets 'error' and no 'exit': it must not stay registered as working
+    proc.on('error', e => {
+        c.err += e.message;
+        if (proc.pid === undefined) {
+            gone(e.code ?? 1);
+        }
     });
+    proc.once('exit', gone);
 
     return c;
 }
@@ -322,10 +331,10 @@ export async function stop(id, { waitMs = 3000 } = {}) {
     }
     c.stopped = true;
     c.proc.stdin.end();
-    const gone = new Promise(r => c.proc.once('exit', r));
-    const timer = setTimeout(() => c.proc.kill('SIGTERM'), waitMs);
-    await gone;
-    clearTimeout(timer);
+    // SIGTERM if it stays, SIGKILL if that is ignored: a close or a reload never hangs on one child
+    const timers = [setTimeout(() => c.proc.kill('SIGTERM'), waitMs), setTimeout(() => c.proc.kill('SIGKILL'), 2 * waitMs)];
+    await c.exited;
+    timers.forEach(clearTimeout);
     children.delete(id);
     mark(id, null);
 

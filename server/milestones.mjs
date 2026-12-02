@@ -1,7 +1,8 @@
 // Milestones tab: open milestones, their issue groups and linked MRs, cached per project, warmed at start.
 import { api, pages, cached, issueOf, swrEntry, swr, prs, isGitLab, person, signedIn, excerpt, pipelineOf, problemText, forgeWords } from './forge.mjs';
 import { sameRepo, milestoneOf } from './items.mjs';
-import { sessions, repoPaths } from './sessions.mjs';
+import { sessions, repoPaths, repoPath } from './sessions.mjs';
+import { linkedRepos } from './account.mjs';
 
 // Milestones: read-only glab/gh calls, cached per project, per milestone's issue list and per open issue's linked MRs.
 const MS_LIST_TTL_MS = 5 * 60_000;
@@ -24,6 +25,61 @@ async function fetchMilestones(repo) {
     const list = await api(repo, `repos/${repo.path}/milestones?state=open&per_page=100`);
 
     return list.map(m => ({ id: m.number, title: m.title, due: m.due_on?.slice(0, 10) ?? null, url: m.html_url, closed: m.closed_issues, total: m.open_issues + m.closed_issues }));
+}
+
+const forgeOf = repo => (isGitLab(repo) ? 'gitlab' : 'github');
+const hide = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: false }); // kept off the JSON answer and off spreads
+const sum = (a, b) => (a == null || b == null ? null : a + b);
+
+// The main repo's milestones plus those of the linked repos, same title (trimmed, case-insensitive) merged into one:
+// the main repo's id/url/due, closed/total summed, forges listing where it exists. A milestone only a linked repo has is
+// listed too, with that repo's own id (ponytail: an id equal to a main milestone's is not told apart, pick matches the first).
+// Each entry remembers its parts [{ repo, ms }] (not enumerable) for the issue lookup.
+export function mergeMilestones(repo, main, linked) {
+
+    const out = [], byTitle = new Map();
+    const add = (r, ms) => {
+        const key = ms.title.trim().toLowerCase();
+        const hit = byTitle.get(key);
+        if (!hit) {
+            const entry = hide({ ...ms, forges: [forgeOf(r)] }, 'parts', [{ repo: r, ms }]);
+            byTitle.set(key, entry);
+            out.push(entry);
+        } else {
+            hit.closed = sum(hit.closed, ms.closed);
+            hit.total = sum(hit.total, ms.total);
+            hit.forges = [...new Set([...hit.forges, forgeOf(r)])];
+            hit.parts.push({ repo: r, ms });
+        }
+    };
+    main.forEach(ms => add(repo, ms));
+    linked.forEach(({ repo: r, list }) => list.forEach(ms => add(r, ms)));
+
+    return out;
+}
+
+// Issue groups of several parts as one: each group concatenated, counts summed.
+export const mergeGroups = parts => ({
+    total: parts.reduce((n, p) => n + p.total, 0),
+    closed: parts.reduce((n, p) => n + p.closed, 0),
+    groups: Object.fromEntries(Object.keys(parts[0].groups).map(k => [k, parts.flatMap(p => p.groups[k])]))
+});
+
+// The list for a project: just the main repo's, or merged with its linked repos'. A linked repo that fails leaves its
+// plain-words reason in linkError (not enumerable, like parts) and the rest shows.
+async function fetchAllMilestones(repo, linked) {
+
+    const main = await fetchMilestones(repo);
+    if (!linked.length) {
+        return main;
+    }
+    const errors = [];
+    const lists = await Promise.all(linked.map(r => fetchMilestones(r).then(list => ({ repo: r, list }), e => {
+        errors.push(`${r.path}: ${problemText(e, isGitLab(r) ? 'glab' : 'gh')}`);
+        return { repo: r, list: [] };
+    })));
+
+    return hide(mergeMilestones(repo, main, lists), 'linkError', errors.join('; ') || null);
 }
 
 // Only issues whose own milestone is the selected one; the API's milestone filter is not trusted on its own.
@@ -128,20 +184,30 @@ export function defaultMilestone(list, detected, today = new Date().toISOString(
 }
 
 // The issue groups of one milestone; its open issues' MRs in parallel (api's limiter bounds them).
-async function milestoneIssues(project, repo, load) {
+async function milestoneIssues(project, repo, load, key = project) {
 
     const issues = await load();
     if (!isGitLab(repo)) {
         const pulls = () => api(repo, `repos/${repo.path}/pulls?state=all&sort=updated&direction=desc&per_page=100`).then(ghLinks);
-        return groupIssues(issues, await cached(`links:${project}`, MS_LINKS_TTL_MS, pulls).catch(() => ({})));
+        return groupIssues(issues, await cached(`links:${key}`, MS_LINKS_TTL_MS, pulls).catch(() => ({})));
     }
     const links = {};
     await Promise.all(issues.filter(i => i.state === 'open').map(async ({ iid }) => {
-        links[iid] = await cached(`links:${project}:${iid}`, MS_LINKS_TTL_MS, () => fetchLinks(repo, iid)).catch(() => []);
+        links[iid] = await cached(`links:${key}:${iid}`, MS_LINKS_TTL_MS, () => fetchLinks(repo, iid)).catch(() => []);
     }));
 
     return groupIssues(issues, links);
 }
+
+// A merged milestone's issues: each part's own groups (so issue numbers never mix), linked repos' issues tagged with their
+// repo and forge, then joined.
+const mergedIssues = (project, repo, parts) => Promise.all(parts.map(async ({ repo: r, ms }) => {
+    const linked = r !== repo;
+    const key = linked ? `${r.host}/${r.path}` : project;
+    const tag = linked ? i => ({ ...i, repo: r.path, forge: forgeOf(r) }) : i => i;
+
+    return milestoneIssues(project, r, async () => (await fetchIssues(r, ms)).map(tag), key);
+})).then(mergeGroups);
 
 // A project's open milestones, the ids its MRs point at, and the issue groups of the chosen one.
 // pick: a milestone id (or a title, as older saved choices hold), "none" for no milestone, "mine" for the open issues
@@ -163,7 +229,7 @@ export async function milestones(project, pick) {
     let list, me;
     try {
         [list, me] = await Promise.race([late, Promise.all([
-            cached(`ms:${project}`, MS_LIST_TTL_MS, () => fetchMilestones(repo)),
+            cached(`ms:${project}`, MS_LIST_TTL_MS, () => fetchAllMilestones(repo, linkedRepos(project, repoPath))),
             signedIn(repo)
         ])]);
     } catch (e) {
@@ -175,15 +241,19 @@ export async function milestones(project, pick) {
         return mineView(project, repo, list, me);
     }
     const mrs = [...prs].filter(([url, hit]) => hit.value && sameRepo(url, project)).map(([, hit]) => hit.value);
-    const detected = activeMilestones(mrs, list);
-    const ms = pick === 'none' ? null : list.find(m => String(m.id) === pick || m.title === pick) ?? defaultMilestone(list, detected);
+    // the default and the detected one only look at the main repo's milestones
+    const own = list.filter(m => !m.parts || m.parts.some(p => p.repo === repo));
+    const detected = activeMilestones(mrs, own);
+    const ms = pick === 'none' ? null : list.find(m => String(m.id) === pick || m.title === pick) ?? defaultMilestone(own, detected);
 
     // the issue groups never wait: until the first load is in, selected has the list's counts and loading: true
-    const issues = ms && swrEntry(`issues:${project}:${ms.id}`, MS_ISSUES_TTL_MS, () => milestoneIssues(project, repo, () => fetchIssues(repo, ms)));
+    const issues = ms && swrEntry(`issues:${project}:${ms.id}`, MS_ISSUES_TTL_MS, () => (ms.parts ? mergedIssues(project, repo, ms.parts) : milestoneIssues(project, repo, () => fetchIssues(repo, ms))));
     const selected = !ms ? null : issues.value ? { ...ms, ...issues.value } : { ...ms, loading: !!issues.pending, error: problemText(issues.error, w.cli) };
     const updating = !!(issues?.pending || swr.get(`ms:${project}`).pending);
 
-    return { project, forge: w.forge, milestones: list, detected, me, selected, updating, loading: false, reason: null, url: milestonesPage(repo) };
+    const linkError = list.linkError;
+
+    return { project, forge: w.forge, milestones: list, detected, me, selected, updating, loading: false, reason: null, url: milestonesPage(repo), ...(linkError !== undefined && { linkError }) };
 }
 
 // The "Assigned to me" pseudo-milestone: id "mine", no due date, the user's open issues from every milestone.

@@ -234,7 +234,15 @@ Environment variables of the server:
 * `MAX_AGE_DAYS`: how old a transcript may be and still be listed (default 3). A chat that still waits on your answer stays listed for up to 14 days.
 * `HOMEBASE_CLAUDE_SETTINGS`: the settings file that doctor and setup read and write (default `~/.claude/settings.json`).
 
-Optional settings live in `config.json` in the Homebase dir. Homebase never writes it. Its two keys are `newProject` (see [New project](#new-project)) and `remote` (see [Use from your phone](#use-from-your-phone-tailscale)).
+Optional settings live in `config.json` in the Homebase dir. Homebase never writes it. Its three keys are `newProject` (see [New project](#new-project)), `remote` (see [Use from your phone](#use-from-your-phone-tailscale)) and `links` (below).
+
+**Linked repos.** `links` ties a project to extra forge repos whose milestones join its own, e.g. a GitLab project that also has a GitHub repo with no local checkout:
+
+```json
+{ "links": { "pracsys": ["https://github.com/contaas/pracsys"] } }
+```
+
+Milestones with the same title (trimmed, case-insensitive) merge into one: the project's own id, link and due date, issue counts added up, and a forge chip for where it exists. A milestone only a linked repo has is listed too. Issues from the linked repo show with their repo and forge. "Assigned to me", the default milestone and the board filter stay on the project's own repo. If a linked repo cannot be read, the project's own milestones still show with a note. Entries that are no repo URL are ignored; config is re-read every 30 s.
 
 `homebase-rules.md` in this checkout is the text every Homebase chat gets.
 To add your own rules, put them in `homebase-rules.local.md` next to it. That file is gitignored and appended after the tracked one, so a chat gets both and yours win where they differ. A feature chat also gets `homebase-rules-feature.md` (tracked) after both, joined into `rules-feature.md`. Homebase joins them into `rules-combined.md` in the Homebase dir when a chat starts or resumes, so a new chat picks up a change without a server restart.

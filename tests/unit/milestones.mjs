@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { repoPath, groupIssues, milestoneOf, activeMilestones, keepMilestone, worksOn, noMilestones, mineView, reviewRows, githubReviewRows, excerpt } from '../../server.mjs';
+import { repoPath, mergeMilestones, mergeGroups, cleanLinks, parseLinks, groupIssues, milestoneOf, activeMilestones, keepMilestone, worksOn, noMilestones, mineView, reviewRows, githubReviewRows, excerpt } from '../../server.mjs';
 import { inMilestone, toData, isLoading, emptyPill, pillLabel } from '../../web/src/lib/milestone.ts';
 import { issueCards, buildLanes, closedBy, chatMessage, shortTitle, owners, emptyText } from '../../web/src/lib/issues.ts';
 import { chatStatus } from '../../web/src/lib/chat.ts';
@@ -188,3 +188,29 @@ const gh = githubReviewRows([
 ]);
 assert.deepEqual(gh.map(r => [r.iid, r.project, r.author, r.draft, r.github]), [[9, 'contaas/x', 'bob', true, true], [28, 'contaas/pracsys', 'ann', false, true]]);
 console.log('ok github review rows');
+{
+    // linked repos: config parsing
+    assert.deepEqual(cleanLinks({ p: ['https://github.com/o/r', 3], q: 'x' }), { p: ['https://github.com/o/r'], q: [] });
+    assert.deepEqual(cleanLinks([1]), {});
+    assert.deepEqual(parseLinks(['https://github.com/contaas/pracsys', 'git@github.com:contaas/pracsys.git', 'nonsense', 'https://github.com/a/b c', 'https://github.com/o/r;rm'], repoPath), [{ host: 'github.com', path: 'contaas/pracsys' }]);
+
+    // merging by title; the main repo keeps id/url/due, counts add up, a linked-only one is listed
+    const gl = { host: 'gitlab.com', path: 'g/pracsys' }, gh = { host: 'github.com', path: 'contaas/pracsys' };
+    const m = (id, title, closed, total, extra) => ({ id, title, due: null, url: `u${id}`, closed, total, ...extra });
+    const list = mergeMilestones(gl, [m(1, 'Q1', 2, 5, { due: '2026-03-31' }), m(2, 'Q2', 0, 1)], [{ repo: gh, list: [m(9, ' q1 ', 1, 2), m(8, 'Q3', 0, 0)] }]);
+    assert.deepEqual(list.map(x => [x.id, x.title, x.closed, x.total, x.forges, x.url, x.due]), [
+        [1, 'Q1', 3, 7, ['gitlab', 'github'], 'u1', '2026-03-31'],
+        [2, 'Q2', 0, 1, ['gitlab'], 'u2', null],
+        [8, 'Q3', 0, 0, ['github'], 'u8', null]
+    ]);
+    assert.deepEqual(list[0].parts.map(p => [p.repo.host, p.ms.id]), [['gitlab.com', 1], ['github.com', 9]]);
+    assert.equal('parts' in JSON.parse(JSON.stringify(list[0])), false);
+    assert.equal(mergeMilestones(gl, [m(1, 'Q1', null, null)], [{ repo: gh, list: [m(2, 'q1', 1, 1)] }])[0].total, null);
+
+    // issue groups of several parts as one
+    const i = (iid, state) => ({ iid, title: 't', state, assignees: [] });
+    const a = groupIssues([i(1, 'open'), i(2, 'closed')]), b = groupIssues([i(1, 'open'), i(3, 'closed')]);
+    const all = mergeGroups([a, b]);
+    assert.deepEqual([all.total, all.closed, all.groups.unassigned.length, all.groups.done.length], [4, 2, 2, 2]);
+}
+console.log('ok linked milestones');

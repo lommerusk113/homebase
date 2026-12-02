@@ -78,18 +78,51 @@ export function configProblem(path = CONFIG_FILE()) {
 export const loadConfig = (path = CONFIG_FILE()) => mergeConfig(readConfigFile(path));
 
 // The config for forge calls, re-read every 30 s; null when it is invalid, which leaves every repo on the work account.
-let config = { at: 0, value: null };
+// links: the file's top-level `links` (project -> [repo URL]), kept apart from the newProject settings.
+let config = { at: 0, value: null, links: {} };
 function forgeConfig() {
 
     if (Date.now() - config.at > CONFIG_TTL_MS) {
         try {
-            config = { at: Date.now(), value: loadConfig() };
+            const file = readConfigFile();
+            config = { at: Date.now(), value: mergeConfig(file), links: cleanLinks(file?.links) };
         } catch {
-            config = { at: Date.now(), value: null };
+            config = { at: Date.now(), value: null, links: {} };
         }
     }
 
     return config.value;
+}
+
+// project -> [string]; anything else in the `links` key is ignored.
+export function cleanLinks(links) {
+
+    const out = {};
+    for (const [project, urls] of Object.entries(links && typeof links === 'object' && !Array.isArray(links) ? links : {})) {
+        out[project] = Array.isArray(urls) ? urls.filter(u => typeof u === 'string') : [];
+    }
+
+    return out;
+}
+
+// The extra repos { host, path } linked to a project in config.json; parse is repoPath. Entries that are no repo URL, or
+// whose host or path holds anything but plain name characters (they end up in gh/glab arguments), are ignored.
+export function parseLinks(urls, parse) {
+
+    const seen = new Set();
+
+    return urls.map(parse).filter(r => {
+        const ok = r && SAFE.test(r.host) && /^[\w.-]+(\/[\w.-]+)+$/.test(r.path) && !seen.has(`${r.host}/${r.path}`);
+        ok && seen.add(`${r.host}/${r.path}`);
+        return ok;
+    });
+}
+
+export function linkedRepos(project, parse) {
+
+    forgeConfig();
+
+    return parseLinks(config.links[project] ?? [], parse);
 }
 
 // 'personal' or 'work' for a repo { host, path }; GitLab hosts are always work.

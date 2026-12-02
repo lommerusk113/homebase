@@ -13,6 +13,7 @@ const USAGE = `usage: homebase helper <command>
   read <id> [--full]
   list [--all]
   stop <id> [--keep-worktree]
+  reopen <id>                   (a closed helper resumes in its worktree; send re-opens one too)
   tmux <id>                     (step in: stops its stream child, resumes it in tmux; prints the attach command)
   send <id>... | --all          (message on stdin)
   wait <id>...                  (returns when one ends a turn or closes, with its read output)
@@ -178,7 +179,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         return h.id;
     }
     if (cmd === 'send') {
-        const ids = flags.all ? (await api(`/api/helpers?${q({ parent: needParent() })}`, { env })).map(h => h.id) : words;
+        const ids = flags.all ? (await api(`/api/helpers?${q({ parent: needParent() })}`, { env })).filter(h => h.status !== 'closed').map(h => h.id) : words;
         if (!ids.length) {
             fail(flags.all ? 'no running helpers' : USAGE, flags.all ? 1 : 2);
         }
@@ -215,6 +216,11 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     if (cmd === 'tmux') {
         const out = await api(`/api/helpers/tmux?${q({ id: words[0] })}`, { method: 'POST', env });
         console.log(`tmux attach -t ${out.tmux}`);
+        return;
+    }
+    if (cmd === 'reopen') {
+        const h = await api(`/api/helpers/reopen?${q({ id: words[0] })}`, { method: 'POST', env });
+        console.log(`reopened ${h.id.slice(0, 8)} (${h.title})${h.branch ? ` on ${h.branch}` : ''}`);
         return;
     }
     if (cmd === 'stop') {

@@ -1,7 +1,7 @@
 // Work helpers as their own chats: `homebase helper start` (bin/homebase.mjs) asks the server to start a separate Claude in
 // its own cc-<id8> tmux and, by default, its own worktree on helper/<slug> from the parent chat's HEAD. The registry
 // (`helpers` in tmux.mjs, so a resume keeps the rule and model) is kept in helpers.json in the Homebase dir.
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,7 +9,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { join, basename, dirname } from 'node:path';
 import { keepAside } from './account.mjs';
 import { slug } from './items.mjs';
-import { tmux, tmuxName, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
+import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
 import { streamDriver, isStream, startChild, closeChild } from './stream.mjs';
@@ -94,6 +94,15 @@ async function mainCheckout(git, cwd) {
     return basename(common) === '.git' ? dirname(common) : null;
 }
 
+// Over the limits for one more open helper under the chat in tmux `name`: 429 with the running list. Closed helpers don't count.
+function checkLimits(name) {
+
+    if (running().filter(h => parentTmux(h) === name).length >= PER_PARENT || running().length >= TOTAL) {
+        const error = `limit reached (${PER_PARENT} per chat, ${TOTAL} in all): stop a helper first`;
+        throw bad(429, error, { body: { error, running: running().map(({ id, parent, title, branch }) => ({ id, parent, title, branch })) } });
+    }
+}
+
 // Starts a helper for parent session { id, cwd, project } with `brief` as its first message. Over the limits: 429 with the running list.
 export async function startHelper(dir, parent, { brief, title, model = 'sonnet', base = null, branch = null, worktree = true, meta = {} },
                                   { tm = tmux, git = gitRun, now = Date.now(), newId = randomUUID, trust = trustNewProject, hex = () => randomBytes(2).toString('hex'), stream = streamDriver(), begin = startChild } = {}) {
@@ -109,11 +118,7 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
     // one start at a time, so two can't both pass the limits
     return withLock('helpers:start', async () => {
 
-        const mine = running().filter(h => parentTmux(h) === parent.tmux);
-        if (mine.length >= PER_PARENT || running().length >= TOTAL) {
-            const error = `limit reached (${PER_PARENT} per chat, ${TOTAL} in all): stop a helper first`;
-            throw bad(429, error, { body: { error, running: running().map(({ id, parent, title, branch }) => ({ id, parent, title, branch })) } });
-        }
+        checkLimits(parent.tmux);
 
         const id = newId();
         const s = `${slug(title).slice(0, 40).replace(/-$/, '') || 'helper'}-${hex()}`;
@@ -156,8 +161,10 @@ export async function startHelper(dir, parent, { brief, title, model = 'sonnet',
     });
 }
 
-// Closes a helper: its stream child, its tmux (=cc-<id8>, only a registered helper's), its worktree without --force (changes keep it), and its
-// branch only when merged (git branch -d). The transcript and the registry entry stay.
+// Closes a helper: its stream child and its tmux (=cc-<id8>, only a registered helper's). Its worktree and branch go only when the
+// branch has nothing unmerged (no commits since its base, or merged into the main checkout's HEAD), so a re-open finds them;
+// the worktree is removed without --force (changes keep it). Closing a closed helper again tidies what got merged since.
+// The transcript and the registry entry stay.
 export async function closeHelper(dir, ref, { keepWorktree = false, reason = null } = {}, { tm = tmux, git = gitRun, now = Date.now(), stop = closeChild } = {}) {
 
     const h = findHelper(ref);
@@ -166,17 +173,21 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
     await tm(['kill-session', '-t', `=${tmuxName(h.id)}`]).catch(() => {}); // already gone: claude exited
 
     if (h.branch && !keepWorktree) {
-        try {
-            await git(['-C', h.top, 'worktree', 'remove', h.cwd]);
-            out.worktree = 'removed';
-        } catch (e) {
-            out.worktree = `kept: ${(e.stderr || e.message).trim().split('\n')[0]}`;
-        }
-        try {
-            await git(['-C', h.top, 'branch', '-d', h.branch]);
-            out.branch = 'deleted';
-        } catch {
+        const empty = await git(['-C', h.top, 'rev-list', '--count', `${h.base}..${h.branch}`]).then(r => Number(r.stdout.trim()) === 0, () => false);
+        const merged = empty || await git(['-C', h.top, 'merge-base', '--is-ancestor', h.branch, 'HEAD']).then(() => true, () => false);
+        if (!merged) {
+            out.worktree = 'kept: unmerged commits';
             out.branch = 'kept: not merged';
+        } else {
+            try {
+                await git(['-C', h.top, 'worktree', 'remove', h.cwd]);
+                out.worktree = 'removed';
+                await git(['-C', h.top, 'branch', '-D', h.branch]); // -D: checked above, -d refuses an empty branch off another base
+                out.branch = 'deleted';
+            } catch (e) {
+                out.worktree ??= `kept: ${(e.stderr || e.message).trim().split('\n')[0]}`;
+                out.branch = 'kept';
+            }
         }
     } else if (h.branch) {
         out.worktree = 'kept';
@@ -189,6 +200,34 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
     await save(dir);
 
     return out;
+}
+
+// Re-opens a closed helper: open again (limits apply), its worktree added back when it was removed (on its branch, or a new one
+// from the main checkout's HEAD when that went too). start: resume it in its tmux now (tmux driver); the stream driver, and a send
+// (control.mjs starts the tmux and waits for its prompt), resume it on the next message.
+export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists = existsSync, start = true } = {}) {
+
+    const h = findHelper(ref);
+    if (!h.closedAt) {
+        return h;
+    }
+
+    return withLock('helpers:start', async () => {
+
+        checkLimits(parentTmux(h));
+        if (h.branch && !exists(h.cwd)) {
+            await git(['-C', h.top, 'worktree', 'add', h.cwd, h.branch])
+                .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd]))
+                .catch(e => { throw bad(409, `git worktree add: ${(e.stderr || e.message).trim().split('\n')[0]}`); });
+        }
+        Object.assign(h, { closedAt: null, closedReason: null, kept: null, reportRead: null });
+        if (start && !streamDriver()) {
+            await tm(['new-session', '-d', ...tmuxSession(h.id, h.cwd)]);
+        }
+        await save(dir);
+
+        return h;
+    });
 }
 
 // What `homebase helper read/list/wait` show: the entry plus its chat's state. live: the names of running tmux sessions.
@@ -206,6 +245,17 @@ export function helperView(h, list, live, now = Date.now()) {
         topic: s?.topic ?? null, now: s?.now ?? null, step: s?.step ?? null, question: s?.question ?? null,
         tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, lastActivity: s?.lastActivity ?? null
     };
+}
+
+// helperView for `homebase helper read/wait`: a finished turn's reply counts as delivered, so the reaper may close the helper.
+export function readHelper(h, list, live, now = Date.now()) {
+
+    const v = helperView(h, list, live, now);
+    if (!h.closedAt && ['idle', 'waiting'].includes(v.status) && v.replyAt) {
+        h.reportRead = v.replyAt;
+    }
+
+    return v;
 }
 
 // The reaper's rules, so no dead tmux or worktree lingers: which open registered helpers to close, as [{ id, why }].
@@ -228,6 +278,7 @@ export function reapDecisions(registry, list, live, now = Date.now()) {
         const parentGone = !live.has(parentTmux(h));
         const why = v.status === 'exited' ? 'its claude exited'
             : parentGone && now - (parent?.lastActivity ?? parent?.updated ?? 0) > PARENT_GONE_MS && !['working', 'starting'].includes(v.status) ? 'its parent chat is gone'
+                : ['idle', 'waiting'].includes(v.status) && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
                 : ['idle', 'waiting'].includes(v.status) && quiet > IDLE_MS ? 'idle for 30 min'
                     : ['asking', 'needs you'].includes(v.status) && quiet > WAITS_MS ? 'waited on you for 24 h'
                         : null;
@@ -257,7 +308,7 @@ export async function reapHelpers(dir, list, live, now = Date.now(), close = (id
 }
 
 // What a closed helper's composer says, and a send to it answers.
-export const closedNote = h => `Closed — ask the main chat to start a new helper${h.branch ? ` on branch ${h.branch}` : ''}`;
+export const closedNote = h => `Closed — Re-open it from its row to continue${h.branch ? ` on branch ${h.branch}` : ''}`;
 
 // Board nesting: a registered helper's chat gets parentId (left out of the chat list; Back returns to the parent) and helper,
 // and its parent gets it as an agent, so the work-item code nests its row as it does a subagent's; the row carries helperSession.

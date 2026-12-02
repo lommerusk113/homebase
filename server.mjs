@@ -40,7 +40,7 @@ import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
-import { loadHelpers, startHelper, closeHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers } from './server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers } from './server/helpers.mjs';
 
 import { version, replaceSelf, listenRetry } from './server/reload.mjs';
 import { vapidKeys, validSub, addSub, removeSub, removeDeviceSubs, readSubs, watchSessions, watchedAt, pageFocused } from './server/push.mjs';
@@ -273,7 +273,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     }
                     const h = findHelper(q.get('id'));
                     if (h.closedAt) {
-                        return deny(409, 'closed: start a new helper');
+                        return deny(409, 'closed: re-open it first (homebase helper reopen)');
                     }
                     const name = await stepIn(h);
                     polledSessions.stale();
@@ -284,26 +284,32 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     polledSessions.stale();
                     return json(out);
                 }
-                // to the caller's own running helper, through send()'s checks; a button-like send, so an open question is not declined
+                // a closed helper open again, resumed in its own worktree (the row's Re-open, `homebase helper reopen`)
+                if (isPost('/api/helpers/reopen')) {
+                    const h = await reopenHelper(DATA_DIR, q.get('id'));
+                    polledSessions.stale();
+                    return json(h);
+                }
+                // to the caller's own helper, through send()'s checks; a button-like send, so an open question is not declined. A closed one is re-opened first.
                 if (isPost('/api/helpers/send')) {
                     const h = findHelper(q.get('id'));
                     if (parentTmux(h) !== parentOf(list, q.get('parent')).tmux) {
                         return deny(403, 'not a helper of this chat');
                     }
                     if (h.closedAt) {
-                        return deny(409, 'closed: start a new helper');
+                        await reopenHelper(DATA_DIR, h.id, { start: false }); // send() starts it (and waits for its prompt)
                     }
                     await send(h.id, await readBody(req, MAX_SEND));
                     return res.end('sent');
                 }
                 if (url.pathname === '/api/helpers' && req.method === 'GET') {
                     const parent = q.has('all') ? null : parentOf(list, q.get('parent'));
-                    const mine = [...helpers.values()].filter(h => parent ? parentTmux(h) === parent.tmux && !h.closedAt : true);
+                    const mine = [...helpers.values()].filter(h => parent ? parentTmux(h) === parent.tmux : true);
                     return json(await Promise.all(mine.map(async h => ({ ...helperView(h, list, live), ahead: await ahead(h) }))));
                 }
                 const one = url.pathname.match(/^\/api\/helpers\/([\w-]{1,64})$/);
                 if (one && req.method === 'GET') {
-                    return json(helperView(findHelper(one[1]), list, live));
+                    return json(readHelper(findHelper(one[1]), list, live));
                 }
             }
             // `homebase status` from inside a chat: what it works on, for its row (server/reports.mjs); the chat is the caller's tmux

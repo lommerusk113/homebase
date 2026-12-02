@@ -56,12 +56,17 @@ export default {
         await page.waitFor(`import('/core.js').then(m => m.state.focus === null) && ${back}.hidden`, { what: 'the parent back' });
     },
 
-    'a closed helper stays under its parent, read-only, without Stop': async ({ page, open, IDS }) => {
-        const note = 'Closed — ask the main chat to start a new helper on branch helper/tidy';
+    'a closed helper stays under its parent, read-only, with Re-open instead of Stop': async ({ page, open, IDS }) => {
+        const note = 'Closed — Re-open it from its row to continue on branch helper/tidy';
         await open();
         await page.ev(asHelper(IDS, note));
         await page.waitFor(`${row}?.querySelector('wa-button.step-in')`, { what: "the closed helper's row" });
         assert.equal(await page.ev(`!!${row}.querySelector('.stop-btn')`), false, 'no Stop once closed');
+        await page.clickOn(`${row}.querySelector('.reopen-btn')`);
+        for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/helpers/reopen')); i++) {
+            await sleep(100);
+        }
+        assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/reopen?id=${IDS.other}`)), 'Re-open posts its id');
         await page.clickOn(`${row}.querySelector('wa-button.step-in')`);
         await page.waitFor(`document.getElementById('msg').getAttribute('placeholder') === ${JSON.stringify(note)}`, { what: "the composer's closed note" });
         assert.equal(await page.ev(`document.getElementById('msg').disabled`), true);

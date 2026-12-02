@@ -20,6 +20,19 @@ export function useHelperStop() {
         renderBoard();
     }
 
+    const canReopen = (x: WorkItem) => !!x.helperSession && !!x.helperClosed;
+
+    /** Re-open: the closed helper resumes in its worktree, as `homebase helper reopen` does. */
+    async function reopen(x: WorkItem) {
+
+        const r = await api(`/api/helpers/reopen?id=${encodeURIComponent(x.helperSession!)}`, { method: 'POST' }).catch(() => null);
+        if (!r?.ok) {
+            useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to re-open this helper');
+            return;
+        }
+        renderBoard();
+    }
+
     /** Interrupts the chat's running turn (Esc in Claude), the chat stays open. */
     async function stopTurn(sid: string) {
 
@@ -29,5 +42,5 @@ export function useHelperStop() {
         }
     }
 
-    return { canStop, attachHint, stop, stopTurn };
+    return { canStop, canReopen, attachHint, stop, reopen, stopTurn };
 }

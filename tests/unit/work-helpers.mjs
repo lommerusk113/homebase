@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
 import { callerTmux, parseArgs, readOut, wait } from '../../bin/homebase.mjs';
 import { now } from './helpers.mjs';
@@ -161,14 +161,17 @@ console.log('ok helper parent');
     assert.deepEqual(await closeHelper(dir, h.id, {}, { ...opts, now: now + 5 }), { id: h.id, worktree: 'removed', branch: 'deleted' });
     assert.equal(findHelper(h.id).closedReason, 'closed on request');
     assert.deepEqual(tmuxCalls, [['kill-session', '-t', '=cc-00000001']]);
-    assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'worktree', 'remove', h.cwd], ['-C', '/x/alpha', 'branch', '-d', 'helper/fix-it-beef']]);
+    assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'rev-list', '--count', 'abc123..helper/fix-it-beef'], ['-C', '/x/alpha', 'worktree', 'remove', h.cwd], ['-C', '/x/alpha', 'branch', '-D', 'helper/fix-it-beef']]);
     assert.equal(helpers.get(h.id).closedAt, now + 5);
     const h2 = await startHelper(dir, parent, { brief: 'x', title: 'Dirty' }, opts);
     const git = async args => {
-        throw Object.assign(new Error('failed'), { stderr: args.includes('remove') ? 'fatal: contains modified or untracked files\n' : 'error: not fully merged' });
+        if (args.includes('--count')) {
+            return { stdout: '0\n' };
+        }
+        throw Object.assign(new Error('failed'), { stderr: 'fatal: contains modified or untracked files\n' });
     };
     const out = await closeHelper(dir, h2.id, {}, { ...opts, git, tm: async () => { throw new Error('no session'); } });
-    assert.deepEqual(out, { id: h2.id, worktree: 'kept: fatal: contains modified or untracked files', branch: 'kept: not merged' });
+    assert.deepEqual(out, { id: h2.id, worktree: 'kept: fatal: contains modified or untracked files', branch: 'kept' });
     assert.ok(helpers.get(h2.id).closedAt && helpers.get(h2.id).kept);
     await assert.rejects(closeHelper(dir, 'cc-unknown', {}, opts), { status: 404 });
     // a failed tmux start takes back its fresh worktree and branch
@@ -277,7 +280,7 @@ console.log('ok helper wait');
     ];
     nestHelpers(list, new Set(['cc-00000001']), now + 10);
     assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001', driver: 'tmux' }]);
-    assert.equal(list[2].helper.closed, 'Closed — ask the main chat to start a new helper');
+    assert.equal(list[2].helper.closed, 'Closed — Re-open it from its row to continue');
     assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out closed helper has no row');
     assert.equal(list[0].agents[0].step, 'running npm test');
     assert.deepEqual(list[0].agents[0].branches, ['helper/fix-it', '2284-x'], 'and the branch its folder has now, after a cd into an MR worktree');
@@ -288,7 +291,7 @@ console.log('ok helper wait');
     assert.equal(items.find(i => i.key === uuid(2)).helperClosed, true);
     // a closed helper is read-only: a send is refused before any tmux is touched (it would resume it)
     await assert.rejects(send(uuid(2), 'hi', { cwd: '/x', updated: now }, { tm: async () => { throw new Error('touched tmux'); }, reg: async () => new Map() }),
-        { status: 409, message: 'Closed — ask the main chat to start a new helper' });
+        { status: 409, message: 'Closed — Re-open it from its row to continue' });
     helpers.clear();
 }
 console.log('ok helper nesting');
@@ -374,3 +377,78 @@ console.log('ok helper reaper');
     helpers.clear();
 }
 console.log('ok helper parent survives /clear');
+
+// a finished helper closes once its report was read (`wait`/`read`); a re-open resumes it in the same worktree
+{
+    const M = 60_000, T = now + 3600_000;
+    const live = new Set(['cc-00000090', 'cc-00000001']);
+    const sess = extra => [{ id: P, tmux: 'cc-00000090', lastActivity: T }, { id: uuid(1), status: 'idle', asking: false, needsYou: false, lastActivity: T - M, lastReply: 'Done.\nTLDR: ok', lastReplyAt: T - M, ...extra }];
+    const reg = extra => new Map([[uuid(1), { id: uuid(1), parent: P, parentTmux: 'cc-00000090', title: 'h', at: now, closedAt: null, branch: null, cwd: '/x', ...extra }]]);
+    assert.deepEqual(reapDecisions(reg(), sess(), live, T), [], 'not read yet: stays');
+    // reading a done helper marks its reply delivered; a working one marks nothing
+    const r = reg().get(uuid(1));
+    readHelper(r, sess({ status: 'working' }), live, T);
+    assert.equal(r.reportRead, undefined);
+    readHelper(r, sess(), live, T);
+    assert.equal(r.reportRead, T - M);
+    assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess(), live, T), [{ id: uuid(1), why: 'finished: its report was read' }]);
+    assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ lastReplyAt: T }), live, T), [], 'a newer reply than the one read: stays');
+    assert.deepEqual(reapDecisions(new Map([[r.id, { ...r, sentAt: T - M / 2 }]]), sess(), live, T), [], 'sent a message after the reply: stays');
+    assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ needsYou: true }), live, T), [], 'waits on the user: stays');
+    assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ status: 'working' }), live, T), [], 'mid-task: stays');
+}
+console.log('ok helper closes when finished');
+
+// close keeps the worktree and branch while the branch has unmerged commits; a re-open brings the closed helper back
+{
+    const dir = mkdtempSync(join(tmpdir(), 'hb-help-'));
+    helpers.clear();
+    const { tmuxCalls, gitCalls, opts } = fakes();
+    const h = await startHelper(dir, parent, { brief: 'x', title: 'Keep me' }, opts);
+    const unmerged = async args => {
+        gitCalls.push(args);
+        if (args.includes('--is-ancestor')) {
+            throw new Error('not an ancestor');
+        }
+        return { stdout: args.includes('--count') ? '2\n' : '' };
+    };
+    gitCalls.length = 0;
+    assert.deepEqual(await closeHelper(dir, h.id, {}, { ...opts, git: unmerged }), { id: h.id, worktree: 'kept: unmerged commits', branch: 'kept: not merged' });
+    assert.ok(!gitCalls.some(a => a.includes('remove') || a.includes('branch')), 'nothing removed');
+    assert.ok(helpers.get(h.id).closedAt);
+    // re-open: open again, same worktree (kept, so nothing re-added), tmux driver resumes it in its tmux
+    tmuxCalls.length = gitCalls.length = 0;
+    await reopenHelper(dir, h.id, { ...opts, exists: () => true });
+    assert.equal(helpers.get(h.id).closedAt, null);
+    assert.equal(helpers.get(h.id).reportRead, null);
+    assert.deepEqual(tmuxCalls, [['new-session', '-d', ...tmuxSession(h.id, h.cwd)]]);
+    assert.deepEqual(gitCalls, []);
+    // a removed worktree is added back on its branch, or on a new one when the branch went too
+    await closeHelper(dir, h.id, {}, opts);
+    gitCalls.length = 0;
+    await reopenHelper(dir, h.id, { ...opts, exists: () => false });
+    assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'worktree', 'add', h.cwd, h.branch]]);
+    await closeHelper(dir, h.id, {}, opts);
+    gitCalls.length = 0;
+    const noBranch = async args => {
+        gitCalls.push(args);
+        if (args.length === 6) {
+            throw new Error('invalid reference');
+        }
+        return { stdout: '' };
+    };
+    await reopenHelper(dir, h.id, { ...opts, git: noBranch, exists: () => false });
+    assert.deepEqual(gitCalls.at(-1), ['-C', '/x/alpha', 'worktree', 'add', '-b', h.branch, h.cwd]);
+    // an open helper is left alone; a re-open over the limit is refused
+    tmuxCalls.length = 0;
+    await reopenHelper(dir, h.id, opts);
+    assert.deepEqual(tmuxCalls, []);
+    for (let i = 0; i < PER_PARENT - 1; i++) {
+        await startHelper(dir, parent, { brief: 'x', title: `f${i}`, worktree: false }, opts);
+    }
+    await closeHelper(dir, h.id, {}, opts);
+    await startHelper(dir, parent, { brief: 'x', title: 'last', worktree: false }, opts);
+    await assert.rejects(reopenHelper(dir, h.id, { ...opts, exists: () => true }), { status: 429 });
+    helpers.clear();
+}
+console.log('ok helper reopen');

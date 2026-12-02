@@ -17,7 +17,7 @@ hooks.showMilestone = on => {
         panel.open('milestone');
     } else if (panel.current.value === 'milestone') {
         panel.close();
-        document.querySelector<HTMLDialogElement>('dialog.slide-in.modal')?.close(); // now, so focus can move on in the same keypress
+        issues().closest('dialog')?.close(); // its own dialog (not another modal), now, so focus can move on in the same keypress
     }
 };
 hooks.milestoneOpen = () => panel.current.value === 'milestone';

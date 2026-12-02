@@ -19,7 +19,7 @@ watch(() => current.value === props.name, on => {
 
 // Esc (the dialog's cancel) and closing from inside both end here
 const onClose = () => {
-    if (current.value === props.name) {
+    if (current.value === props.name && !dlg.value?.open) { // a late close event never shuts it again after a quick reopen
         close();
     }
 };

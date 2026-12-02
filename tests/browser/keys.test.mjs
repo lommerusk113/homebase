@@ -154,19 +154,19 @@ export default {
     },
 
     'the milestone modal: 2 opens it, 1 or Esc closes it, t swaps, and the Work view is always the board': async ({ page, open, IDS }) => {
-        const modal = `(() => { const d = document.querySelector('dialog.slide-in.modal'); return { open: d.open, issues: !document.getElementById('issues').hidden && d.contains(document.getElementById('issues')), work: !document.getElementById('masters').hidden }; })()`;
+        const modal = `(() => { const d = document.querySelector('dialog.slide-in[aria-label="Milestone issues"]'); return { open: d.open, issues: !document.getElementById('issues').hidden && d.contains(document.getElementById('issues')), work: !document.getElementById('masters').hidden }; })()`;
         const on = o => ({ open: o, issues: o, work: true });
         await open({ chat: IDS.worker }); // a chat with no question open: the digits are the views'
         assert.equal(await page.ev(`document.getElementById('tabs')`), null, 'no Work | Issues switch on wide windows');
         assert.deepEqual(await page.ev(modal), on(false));
         await page.key('2', 'Digit2');
-        await page.waitFor(`document.querySelector('dialog.slide-in.modal').open`, { what: 'the modal' });
+        await page.waitFor(`document.querySelector('dialog.slide-in[aria-label="Milestone issues"]').open`, { what: 'the modal' });
         assert.deepEqual(await page.ev(modal), on(true), '2');
         await page.waitFor(`document.querySelector('#issues .card')`, { what: 'the issue cards in the modal' });
         await page.key('Escape', 'Escape');
-        await page.waitFor(`!document.querySelector('dialog.slide-in.modal').open`, { what: 'Esc closes it' });
+        await page.waitFor(`!document.querySelector('dialog.slide-in[aria-label="Milestone issues"]').open`, { what: 'Esc closes it' });
         assert.deepEqual(await page.ev(modal), on(false));
         await page.key('t');
-        await page.waitFor(`document.querySelector('dialog.slide-in.modal').open`, { what: 't opens it' });
+        await page.waitFor(`document.querySelector('dialog.slide-in[aria-label="Milestone issues"]').open`, { what: 't opens it' });
     }
 };

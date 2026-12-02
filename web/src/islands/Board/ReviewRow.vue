@@ -13,8 +13,8 @@ const r = toRef(() => byUrl.value.get(props.url)!);
 <template>
     <tr class="rv" :data-key="`review:${url}`" :data-url="url" role="link" tabindex="0" @click="open(r)">
         <td class="what" colspan="4">
-            <b>{{ r.title }}</b>
-            <small class="next"><span class="chip mono">{{ r.github ? '#' : '!' }}{{ r.iid }}</span>{{ ` ${r.project} · ${r.author}${r.draft ? ' · draft' : ''} · ${ago(r.updatedAt)}` }}<template v-if="r.pipeline?.status">{{ ' ' }}<CiPill :pipeline="r.pipeline" /></template></small>
+            <b :title="r.title">{{ r.title }}</b>
+            <small class="next" :title="`${r.project} · ${r.author}`"><span class="chip mono">{{ r.github ? '#' : '!' }}{{ r.iid }}</span>{{ ` ${r.project} · ${r.author}${r.draft ? ' · draft' : ''} · ${ago(r.updatedAt)}` }}<template v-if="r.pipeline?.status">{{ ' ' }}<CiPill :pipeline="r.pipeline" /></template></small>
         </td>
         <td class="act">
             <small v-if="findings(r)?.kind === 'sent'" class="sent-pill" title="The findings went to the review chat to post on the MR">Findings sent</small>

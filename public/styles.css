@@ -598,15 +598,13 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .rows .what b.tline > .chip { margin-left:6px; }
 .rows tr.starting b > :not(bdi), .rows .what b.tline > :not(bdi) { flex:none; }
 .rows tr.starting b bdi, .rows .what b.tline > bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.rows tr.rv td.what { white-space:normal; } /* only the title cell: action buttons and pills stay on one line */
-.rows tr.rv .next { white-space:normal; overflow:visible; }
 .rows tr.rv .chip { margin-right:2px; }
 .rows tr.starting .pulse, .rows tr.asking .pulse { flex-shrink:0; }
 .rows tr.asking .pulse { background:var(--c-needs); }
 .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); flex-shrink:0; }
 .dot.live { animation:pulse 1.2s ease-in-out infinite; }
-.rows { width:100%; border-collapse:collapse; table-layout:fixed; border-top:1px solid var(--line-soft); }
-.rows td { padding:8px 12px; border-top:1px solid var(--line-soft); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-m); }
+.rows { width:100%; border-collapse:collapse; table-layout:fixed; border-top:1px solid var(--line); }
+.rows td { padding:8px 12px; border-top:1px solid var(--line); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-m); }
 .rows tr:first-child td { border-top:0; }
 .rows tr { cursor:pointer; }
 .rows tr:hover { background:var(--hover); }

@@ -4,6 +4,8 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Review requested rows keep the title and meta on one line (ellipsis, full title on hover), and the line between board rows is clearer on the dark theme.
+
 * The usage popover shows "<n>% used" per window (matching the header chip), coloured by how little is left, instead of a bar that showed what was left.
 * Start feature… no longer times out, and the feature chat it starts never takes the main chat's place in the tabs.
 * GitHub pull requests that ask you for a review show in Review requested beside GitLab's, with the same Review button (a read-only review chat in the matching project, using gh) and Send findings / Approve; click opens the PR.

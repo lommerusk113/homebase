@@ -33,7 +33,7 @@ watch(() => status.value.kind, kind => {
 /* "Claude needs your answer" is the ask card's job (and the feed's pill): no line of its own above the box */
 .c-status.asking, .c-status.idle:has(#status-text .show) { visibility: hidden; } /* hidden, not removed: the dock keeps its height */
 /* the working band: its own small raised strip above the box (design: band) */
-.c-status.working { height: 30px; margin-bottom: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--th-raised); color: var(--fg); font-size: 13px; }
+.c-status.working { height: 30px; margin-bottom: 10px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--th-raised); color: var(--fg); font-size: 13px; }
 .c-status { margin-top: 0; } /* not the page's .error rule: the dock must keep its height */
 .c-status .c-stop { margin-left: auto; }
 .c-status.working .pulse { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); border-top-color: transparent; background: none; animation: hb-spin .8s linear infinite; }

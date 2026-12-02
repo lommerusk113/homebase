@@ -107,6 +107,11 @@ import { join } from 'node:path';
     assert.equal(none.status, 404);
     const noTmux = await startReview({ url: rr.url }, rbase).catch(x => x);
     assert.match(noTmux.message, /Starting Claude/, 'a listed MR gets as far as starting the chat');
+    // a fresh start names the chat up front and returns at once, with no transcript to wait for (a GitHub PR too)
+    const made = [];
+    const fresh = await startReview({ url: rr.url }, { ...rbase, tmux: async a => { made.push(a); }, newId: () => 'id-9', transcripts: async () => { throw new Error('no wait'); } });
+    assert.deepEqual([fresh.sessionId, fresh.tmux, fresh.reused], ['id-9', 'cc-new-alpha-review-9', false]);
+    assert.match(made[0].at(-1), /--session-id id-9 -- .*Review MR !9/);
     // a session left by an earlier (timed-out) start is the chat: opened, never killed, and given the prompt if it never got it
     const typed = [];
     const left = pane => async a => {

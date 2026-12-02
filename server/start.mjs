@@ -203,7 +203,7 @@ export async function startFeature(body, deps = {}) {
 /** POST /api/reviews/start { url }: a new chat in the MR's project, in its main checkout, with the review prompt sent. -> { ok, dir, tmux, sessionId, reused? }. */
 export async function startReview(body, deps = {}) {
 
-    const { request = reviewRequest, repos = repoPaths, dirOf = repoDirOf, tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions } = deps;
+    const { request = reviewRequest, repos = repoPaths, dirOf = repoDirOf, tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions, newId = randomUUID } = deps;
     // only an MR on the review list: the url is never used for anything else
     const r = typeof body?.url === 'string' ? await request(body.url) : null;
     if (!r) {
@@ -224,6 +224,19 @@ export async function startReview(body, deps = {}) {
         const dir = await dirOf(project);
         const steps = [{ id: 'chat', label: 'Starting chat', state: 'pending' }];
         const name = `${project}-review-${r.iid}`.replace(/[^A-Za-z0-9._-]/g, '-');
+        // named up front with the prompt as its first message (as startFeature does), so nothing waits on Claude's transcript:
+        // the chat is working, and the row says Reviewing…, as soon as this returns
+        const id = newId();
+        try {
+            await tm(['new-session', '-d', '-s', `cc-new-${name}`, '-x', '200', '-y', '50', '-c', dir, 'zsh', '-lic', claudeLine(` --session-id ${id} -- ${quoted(reviewPrompt(r))}`)]);
+
+            return { ok: true, dir, tmux: `cc-new-${name}`, sessionId: id, reused: false };
+        } catch (e) {
+            if (!/duplicate session/.test(`${e?.message} ${e?.stderr}`)) {
+                throw failer(steps)(0, e, `Starting Claude in ${dir} failed:`);
+            }
+        }
+        // a leftover chat of an earlier start: opened as it is
         const started = await startChat({ name, dir, steps, fail: failer(steps), tm, nap, transcripts, waitMs, trustMs, before: new Set(await transcripts(dir)), known }, 0, `Starting Claude in ${dir} failed:`);
         // a leftover chat that already got the prompt is opened as it is; one that never did (its start timed out) gets it now
         if (!started.reused || !(await capture(started.tmux, tm)).includes(`Review ${reviewRef(r).split(' of ')[0]}`)) {

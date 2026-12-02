@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Review on a row in Review requested no longer times out: the review chat is named up front with the review prompt as its first message, so it starts working and the row shows Reviewing… at once (GitHub PRs too).
 * Review requested rows keep the title and meta on one line (ellipsis, full title on hover), and the line between board rows is clearer on the dark theme.
 
 * The header usage chip shows just "<n>% used" (no ring); the usage popover keeps its bars with resets-in lines.

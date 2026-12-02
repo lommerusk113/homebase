@@ -88,10 +88,12 @@ export function loadReviewsSent(dir) {
     }
 }
 
+let saves = 0;
 export async function markReviewSent(dir, url, sha, now = Date.now()) {
 
+    sentFindings.delete(url); // re-set at the end, so the newest 200 kept are the newest sent
     sentFindings.set(url, { sha: typeof sha === 'string' ? sha : null, at: now });
-    const file = join(dir, 'reviews-sent.json'), tmp = `${file}.tmp`;
+    const file = join(dir, 'reviews-sent.json'), tmp = `${file}.${process.pid}.${++saves}.tmp`; // own name: two sends at once each rename theirs
     await mkdir(dir, { recursive: true });
     await writeFile(tmp, JSON.stringify(Object.fromEntries([...sentFindings].slice(-200))), { mode: 0o600 });
     await rename(tmp, file);

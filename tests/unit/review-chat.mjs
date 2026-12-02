@@ -98,5 +98,9 @@ console.log('ok review chat start');
     assert.equal(reviewFindings({ ...row, sha: 'bbb2222' }, chat('x', { lastReplyAt: now + 5 }), { sha: 'aaa1111', at: now }).kind, 'send', 'new head, new reply');
     loadReviewsSent(dir);
     assert.equal(reviewsWithFindings([chat('x')], [row])[0].findings.kind, 'sent', 'survives a restart');
+    // two sends at once (two rows clicked) both save: a shared temp file made the second rename throw ENOENT
+    await Promise.all([markReviewSent(dir, `${row.url}0`, 'ccc', now), markReviewSent(dir, `${row.url}1`, 'ddd', now)]);
+    loadReviewsSent(dir);
+    assert.equal(reviewsWithFindings([chat('x')], [{ ...row, url: `${row.url}1`, sha: 'ddd' }])[0].findings.kind, 'sent', 'both saved');
     console.log('ok review findings');
 }

@@ -24,23 +24,19 @@ export default {
         await open();
         await page.ev(asHelper(IDS, null, 'stream'));
         await page.waitFor(`${row}?.querySelector('.stop-btn')`, { what: "the helper's row with Stop" });
-        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-ask').title`), 'Stop this helper · homebase helper tmux aaaaaaaa');
+        assert.match(await page.ev(`${row}.querySelector('.stop-btn').title`), /^Stop this helper · homebase helper tmux aaaaaaaa/);
     },
 
-    'a helper in its own chat nests under its parent, steps in with Back to the parent, and stops after a confirm': async ({ page, open, IDS }) => {
+    'a helper in its own chat nests under its parent, steps in with Back to the parent, and is dismissed from its ⋮': async ({ page, open, IDS }) => {
         await open();
         await page.ev(asHelper(IDS, null));
         await page.waitFor(`${row}?.querySelector('.stop-btn')`, { what: "the helper's row with Stop" });
-        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-ask').title`), 'Stop this helper · tmux attach -t cc-aaaaaaaa');
+        assert.match(await page.ev(`${row}.querySelector('.stop-btn').title`), /^Stop this helper · tmux attach -t cc-aaaaaaaa/);
         assert.equal(await page.ev(`!!document.querySelector('#masters tr[data-key="working:${IDS.other}"], #masters tr[data-key="asking:${IDS.other}"]')`), false, 'no chat row of its own');
 
-        // Stop asks first: Cancel sends nothing; Stop sends the stop
-        await page.clickOn(`${row}.querySelector('.stop-btn .cs-ask')`);
-        assert.equal(await page.ev(`${row}.querySelector('.stop-btn .cs-q').textContent`), 'Stop helper?');
-        await page.clickOn(`${row}.querySelector('.stop-btn .cs-cancel')`);
-        assert.ok(!page.posts.some(p => p.url.includes('/api/helpers/stop')), 'cancelled: not stopped');
-        await page.clickOn(`${row}.querySelector('.stop-btn .cs-ask')`);
-        await page.clickOn(`${row}.querySelector('.stop-btn .cs-stop')`);
+        // Dismiss helper in the row's ⋮ closes it, no confirm
+        await page.clickOn(`${row}.querySelector('.row-menu summary')`);
+        await page.clickOn(`${row}.querySelector('.stop-btn')`);
         for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/helpers/stop')); i++) {
             await sleep(100);
         }

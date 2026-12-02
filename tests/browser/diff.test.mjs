@@ -221,16 +221,17 @@ export default {
         });
     },
 
-    'a helper row whose worktree has changes gets a Changes icon that opens that worktree; a clean one and MR rows get none': async ({ page, open, IDS, homebase }) => {
+    'a helper row whose worktree has changes gets a Changes entry in its ⋮ that opens that worktree; a clean one and MR rows get none': async ({ page, open, IDS, homebase }) => {
         await withRepo(homebase, async () => {
             await withHelpers(homebase, IDS.gamma, async () => {
                 await open(gamma(IDS));
                 const icon = key => `document.querySelector('#masters tr[data-key="${key}"] .act .dv-row')`;
                 await page.waitFor(`document.querySelector('#masters tr[data-key="agent-clean"]') && ${icon('agent-dirty')}`, { what: 'both helper rows, the icon on the dirty one' });
-                assert.equal(await page.ev(`!!${icon('agent-clean')}`), false, 'no icon without changes');
-                assert.deepEqual(await page.ev(`[${icon('agent-dirty')}.getAttribute('aria-label'), ${icon('agent-dirty')}.getAttribute('title'), ${icon('agent-dirty')}.getAttribute('appearance')]`), ['Changes', 'Changes', 'plain']);
+                assert.equal(await page.ev(`!!${icon('agent-clean')}`), false, 'no entry without changes');
+                assert.deepEqual(await page.ev(`[${icon('agent-dirty')}.getAttribute('aria-label'), ${icon('agent-dirty')}.getAttribute('title')]`), ['Changes', 'Changes']);
                 await shots(page, 'row');
-                await page.clickOn(icon('agent-dirty'), 'the icon');
+                await page.clickOn(`document.querySelector('#masters tr[data-key="agent-dirty"] .row-menu summary')`);
+                await page.clickOn(icon('agent-dirty'), 'the menu entry');
                 await page.waitFor(`document.querySelector('.dv-l.add')`, { what: "the worktree's diff" });
                 assert.equal(await page.ev(`document.querySelector('.dv-title').textContent`), 'dirty worktree-agent-dirty → origin/main');
                 assert.deepEqual(await page.ev(files), [['uncommitted', 'M', 'README.md', '+1 −1']]);

@@ -35,7 +35,7 @@ const onKey = (e: KeyboardEvent) => {
 <template>
     <details ref="root" class="row-menu" :open="open" @toggle="onToggle" @click.stop @keydown="onKey">
         <summary :aria-label="label" :title="label">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
         </summary>
         <div class="rm-list" role="menu" :style="{ top: `${at.top}px`, right: `${at.right}px` }" @click="open = false"><slot /></div>
     </details>

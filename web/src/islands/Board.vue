@@ -99,5 +99,4 @@ onUpdated(drawn);
 #masters .rows .sl-b:has(.cs-q) { width: auto; }
 /* the quiet Open chat link is wider than an icon */
 #masters .rows .sl-i:has(.step-in) { width: auto; }
-#masters .rows .slots:has(.cs-q) .sl-i { display: none; }
 </style>

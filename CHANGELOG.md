@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Board rows keep only Open chat, the row's main action and the ⋮ on the right: Changes and stopping a helper moved into the ⋮ (Stop is now Dismiss helper, with no confirm).
 <<<<<<< HEAD
 * The chat top bar counts only open helpers, not closed ones kept for unmerged work.
 * PDF files can be attached to a message like images (paste, drop or the + menu, up to 10 MB); they show as a file chip and Claude reads them from a `[PDF: <path>]` line.

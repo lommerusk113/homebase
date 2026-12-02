@@ -3,7 +3,7 @@ import { renderBoard } from 'old/list.js';
 import { useNotice } from './useNotice';
 
 /** The Stop button of a helper that runs in its own chat (server/helpers.mjs): closes its tmux and worktree, as
- *  `homebase helper stop` does; the button (ConfirmStop) asks first. stopTurn only interrupts a chat's running turn. */
+ *  `homebase helper stop` does; stopTurn only interrupts a chat's running turn. */
 export function useHelperStop() {
 
     const canStop = (x: WorkItem) => !!x.helperSession && !x.helperClosed;

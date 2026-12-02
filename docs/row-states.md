@@ -20,7 +20,7 @@ Free text (how a reply is worded) may fill a row's text, never its group, except
 | Button clicked | the server's record of the send | yes (`sent.json`), for 30 minutes |
 | Dismissed | `dismissed.json` | yes |
 | Pinned to a group by hand | `pins.json`, with a fingerprint of the row's state; shown in the pinned group (marked *pinned*) until the fingerprint changes | yes |
-| A died chat opened | `handled.json` (its last entry) | yes, on every device |
+| A died chat opened, or dismissed from its ⋮ (when no Claude runs for it; one that runs has Dismiss chat, which ends it) | `handled.json` (its last entry) | yes, on every device |
 | Approved by | GitLab's approvals, asked for every open, non-draft MR GitLab doesn't already call unapproved | as the MR state |
 
 ## Precedence for an MR row

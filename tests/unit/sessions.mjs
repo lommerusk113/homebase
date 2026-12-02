@@ -43,7 +43,11 @@ import { diedTurn } from '../../server/sessions.mjs';
     assert.equal(turnState(turn, 60_000, null, new Set(['s'])).state, 'working');
     assert.equal(turnState(turn, 60_000, null, new Set(['other'])).state, 'idle');
     assert.equal(turnState(turn, 5_000, null, new Set()).state, 'working', 'a fresh write still counts');
-    assert.equal(closedSession(turn.map(e => ({ ...e, entrypoint: 'sdk-cli' })), 60_000, new Set()), false, 'only interactive CLI sessions register');
+    const sdk = turn.map(e => ({ ...e, entrypoint: 'sdk-cli' }));
+    assert.equal(closedSession(sdk, 60_000, new Set()), false, 'a claude -p/SDK run silent under 30 min may just not have registered yet');
+    assert.equal(closedSession(sdk, 31 * 60_000, new Set()), true, 'one silent 30 min that holds no live process is gone (the registry lists sdk-cli runs too)');
+    assert.equal(closedSession(sdk, 31 * 60_000, new Set(['s'])), false, 'still running');
+    assert.equal(turnState(sdk, 24 * 3600_000, null, new Set()).died, undefined, 'a dead SDK run is not stuck mid-turn (no Needs you row)');
     console.log('ok closed session');
 
     // a live process the registry calls busy is working past the stale limit, not stuck; idle or unknown is still stuck

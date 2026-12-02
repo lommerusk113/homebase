@@ -46,11 +46,15 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
             markHandled(s.id, reply).then(() => handled.add(reply), err => useNotice().showError(err.message || 'Couldn’t mark this as handled')); // the next poll has the server's word either way
         }
     };
-    const openDied = (s: Session) => {
+    /** Dismiss on a died row: handled on every device, as opening it is, without opening the chat */
+    const dismissDied = (s: Session) => {
         seen.add(s.diedId ?? s.id);
         if (s.diedId) {
             markHandled(s.id, s.diedId).catch(() => seen.delete(s.diedId!)); // not saved: the row comes back to open again
         }
+    };
+    const openDied = (s: Session) => {
+        dismissDied(s);
         focusChat(s.id);
     };
 
@@ -61,7 +65,7 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
     const quietFor = (s: Session) => ago(s.lastActivity ?? s.updated);
 
     return {
-        byId, asking, died, starting, working, replyOf, markDone, openDied, viewing, title, quietFor, workingTitle, workingLine,
+        byId, asking, died, starting, working, replyOf, markDone, openDied, dismissDied, viewing, title, quietFor, workingTitle, workingLine,
         focus: (id: string) => focusChat(id), bind: (id: string) => bindChat(id)
     };
 }

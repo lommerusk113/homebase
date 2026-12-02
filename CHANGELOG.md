@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A `claude -p`/SDK chat whose process is gone no longer sits in Needs you as "stopped mid-turn" after 30 minutes, and a stopped-mid-turn row's ⋯ has Dismiss (or Dismiss chat when its Claude still runs).
 * Board rows keep only Open chat, the row's main action and the ⋯ on the right: Changes and stopping a helper moved into the ⋯ (Stop is now Dismiss helper, with no confirm).
 * Chats idle for 15 minutes (not pinned, not waiting on you, not working, not open) close by themselves to free memory; opening one or sending to it resumes the same conversation. Dismiss chat in a row's ⋯ closes one at once (a main chat asks first).
 * The chat top bar counts only open helpers, not closed ones kept for unmerged work.

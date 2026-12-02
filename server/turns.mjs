@@ -170,12 +170,14 @@ export function askingHelper(agents) {
 // Assistant output after an end (a turn retried after /login) reopens it.
 // Whether the Claude Code process of a CLI session is gone (closed or killed), by the session ids live processes hold
 // (liveSessions). Never for a transcript written in the last WORKING_MS, or without a registry to ask.
-// ponytail: only entrypoint "cli" sessions are judged; whether `claude -p`/SDK sessions register is unknown
+// A `claude -p`/SDK run (entrypoint "sdk-cli", helpers' stream children too) registers as well, but only once silent for
+// TURN_STALE_MS, so a run that did not register yet is never ended early; a dead one then shows no stuck row in Needs you.
 export function closedSession(entries, ageMs, live) {
 
     const e = live && ageMs > WORKING_MS ? entries.findLast(e => e.sessionId && e.entrypoint) : null;
+    const judged = e?.entrypoint === 'cli' || (e?.entrypoint === 'sdk-cli' && ageMs > TURN_STALE_MS);
 
-    return e?.entrypoint === 'cli' && !live.has(e.sessionId);
+    return judged && !live.has(e.sessionId);
 }
 
 // live: see closedSession; a closed session's open turn is over.

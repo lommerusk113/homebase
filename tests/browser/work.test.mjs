@@ -291,6 +291,18 @@ export default {
         assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/stop?id=${IDS.other}`)), 'closed by its id');
     },
 
+    'Dismiss in a stopped-mid-turn row\'s ⋮ puts the row away when no Claude runs for it, without opening the chat': async ({ page, open, IDS }) => {
+        await open({ chat: IDS.worker });
+        const died = `document.querySelector('#masters tr[data-key="died:${IDS.other}"]')`;
+        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const list = await r.json(); for (const s of list) if (s.id === ${JSON.stringify(IDS.other)}) Object.assign(s, { died: true, status: 'idle', home: null }); return new Response(JSON.stringify(list), { status: 200 }); }; })()`);
+        await page.waitFor(`!!${died}?.querySelector('.row-menu .dismiss-btn')`, { what: 'Dismiss in the died row\'s menu' });
+        assert.equal(await page.ev(`!!${died}.querySelector('.row-menu .close-chat-btn')`), false, 'nothing to close: no Dismiss chat');
+        await page.clickOn(`${died}.querySelector('.row-menu summary')`);
+        await page.clickOn(`${died}.querySelector('.row-menu .dismiss-btn')`);
+        await page.waitFor(`!${died}`, { what: 'the row gone' });
+        assert.equal(await page.ev(`!!document.getElementById('feed')?.textContent.includes('The cache is fine')`), false, 'the died chat is not opened');
+    },
+
     'Dismiss chat in a row\'s ⋮ closes its main chat after a confirm, a manual chat without one': async ({ page, open, answerPosts }) => {
         await open();
         // the row's chat runs (home: its tmux) and is quiet; manual flips per run

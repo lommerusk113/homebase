@@ -19,6 +19,9 @@ assert.deepEqual(idleDecisions([s(1)], [t(1)], reg(1), { now: T }), [{ id: uuid(
 assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: T - IDLE_CHAT_MS + 60_000 })], [t(1)], reg(1), { now: T })), [], 'not idle long enough');
 assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: null, updated: T - 20 * MIN })], [t(1)], reg(1), { now: T })), [uuid(1)], 'no activity in the tail: its mtime');
 
+// a main chat stopped mid-turn (died: stuck, silent) is not asking the user: it is idle, and closing it ends its Needs you row
+assert.deepEqual(ids(idleDecisions([s(1, { died: true, diedId: 'x', status: 'idle' })], [t(1)], reg(1), { now: T })), [uuid(1)]);
+
 // never closed
 const never = (why, list, tmuxList = [t(1)], r = reg(1), opts = {}) => assert.deepEqual(ids(idleDecisions(list, tmuxList, r, { now: T, ...opts })), [], why);
 never('working', [s(1, { status: 'working' })]);

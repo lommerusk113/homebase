@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The field: the message box, and below it one bar: the chat options (⋮), the model, "Context n% full", "Compact" (a link) when due, Send.
+// The field: the message box, and below it one bar: the chat options (⋮), the model, "Context n% full", "Compact" (a link) when due. Send is an icon beside the box's first line.
 import { AttachmentsKey, ChatActionsKey, useInjected } from '@/keys';
 import PlusMenu from './PlusMenu.vue';
 import MessageBox from './MessageBox.vue';
@@ -12,16 +12,18 @@ const { compactDue, confirm } = useInjected(ChatActionsKey);
 
 <template>
     <div class="c-row" :class="{ drop: dropping }">
-        <MessageBox />
+        <div class="c-top">
+            <MessageBox />
+            <!-- mousedown: the tap leaves the focus in the box, so the phone's keyboard stays up -->
+            <button class="c-attach c-send" id="send-btn" type="submit" aria-label="Send" title="Send" @mousedown.prevent>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+            </button>
+        </div>
         <div class="c-bar">
             <PlusMenu />
             <ModelPicker />
             <ContextUse />
             <button class="c-compact" id="compact-nudge" type="button" :hidden="!compactDue" @click="confirm('compact')">Compact</button>
-            <!-- mousedown: the tap leaves the focus in the box, so the phone's keyboard stays up -->
-            <button class="c-attach c-send" id="send-btn" type="submit" aria-label="Send" @mousedown.prevent>
-                Send
-            </button>
         </div>
     </div>
 </template>
@@ -31,8 +33,9 @@ const { compactDue, confirm } = useInjected(ChatActionsKey);
 .c-bar { display: flex; align-items: center; gap: 8px; }
 .c-bar .c-ctx { margin-left: auto; }
 .c-bar .c-chip { margin-left: 0; }
-.c-bar .c-send { display: inline-flex; align-items: center; align-self: center; width: auto; height: 32px; padding: 0 16px; border-radius: 8px; background: var(--th-brand); color: var(--th-on-brand); font-weight: 600; font-size: 14px; }
-.c-bar .c-send:hover { background: var(--th-brand); color: var(--th-on-brand); filter: brightness(1.1); }
+.c-top { display: flex; align-items: flex-start; gap: 6px; }
+.c-top .c-send { display: grid; margin-top: 2px; width: 32px; height: 32px; background: var(--th-brand); color: var(--th-on-brand); border-radius: 8px; }
+.c-top .c-send:hover { background: var(--th-brand); color: var(--th-on-brand); filter: brightness(1.1); }
 .c-bar .c-compact { color: var(--accent); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .c-bar .c-ctx strong { font-weight: 600; }
 .c-ctx.warn { color: var(--c-needs); }

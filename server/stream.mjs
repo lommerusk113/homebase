@@ -120,6 +120,7 @@ function setOpen(id, on) {
     }
 }
 let shuttingDown = false; // the interrupts of a shutdown end turns that must still be resumed: their record stays
+let closing = false; // from a shutdown until this server is gone (resumeOpen is a new start): sends are refused, not lost
 
 function mark(id, p) {
 
@@ -246,6 +247,9 @@ export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
 
     return withLock(`stream:${h.id}`, async () => {
 
+        if (closing) { // the child would be ended, or one started here die with this server: the message never reaches Claude
+            throw Object.assign(new Error('Homebase is restarting: send again in a few seconds'), { status: 503 });
+        }
         if (await tm(['has-session', '-t', `=${tmuxName(h.id)}`]).then(() => true, () => false)) {
             throw conflict('This helper was stepped into in tmux: send again');
         }
@@ -363,6 +367,7 @@ export const RESUMED = 'Homebase restarted during your turn: check where you wer
  */
 export async function resumeOpen(opts = {}) {
 
+    closing = false;
     const done = [];
     for (const id of openTurns()) {
         const h = helpers.get(id);
@@ -388,7 +393,7 @@ export async function resumeOpen(opts = {}) {
  */
 export async function shutdown({ waitMs = 3000 } = {}) {
 
-    shuttingDown = true;
+    shuttingDown = closing = true;
     try {
         await Promise.all([...children].map(async ([id, c]) => {
             if (c.st.turns > 0) {

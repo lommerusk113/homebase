@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
-import { callerTmux, parseArgs, readOut, wait } from '../../bin/homebase.mjs';
+import { callerTmux, parseArgs, readOut, wait, sendTo } from '../../bin/homebase.mjs';
 import { now } from './helpers.mjs';
 import { workItems } from '../../server/items.mjs';
 import { send } from '../../server/control.mjs';
@@ -251,6 +251,22 @@ console.log('ok helper view');
     await assert.rejects(wait(['h'], {}, { ...base, get: async () => { throw new Error('boom'); } }), /boom/);
 }
 console.log('ok helper wait');
+
+// send: a reload (ship, then `helper send` at once) refuses it with 503 or has no server for a moment: sent again, never dropped
+{
+    const restarting = () => Object.assign(new Error('Homebase is restarting'), { status: 503 });
+    const down = () => Object.assign(new Error('Homebase is not reachable: fetch failed'), { unreachable: true });
+    const seq = [restarting(), down(), null];
+    let posts = 0, t = 0;
+    const opts = { every: 1, now: () => t++ };
+    assert.equal(await sendTo(async () => { posts++; const e = seq.shift(); if (e) { throw e; } return 'sent'; }, opts), 'sent');
+    assert.equal(posts, 3);
+    await assert.rejects(sendTo(async () => { throw restarting(); }, { ...opts, patience: 5 }), /restarting/);
+    posts = 0;
+    await assert.rejects(sendTo(async () => { posts++; throw Object.assign(new Error('closed'), { status: 409 }); }, opts), /closed/);
+    assert.equal(posts, 1, 'a real refusal is not retried');
+}
+console.log('ok helper send retry');
 
 // board nesting: the helper's chat names its parent; the parent gets it as an agent, so its row nests there with helperSession
 // a helper saved without a branch keeps its worktree path, so the milestone filter can place its row

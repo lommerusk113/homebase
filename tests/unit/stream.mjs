@@ -322,8 +322,13 @@ const noTmux = async () => { throw new Error('no such session'); };
     await until(() => lines().filter(l => l.type === 'user').length === 2, 'both briefs');
     writeFileSync(join(d, 'open-turns.json'), JSON.stringify([busy.id, closed.id, uuid(99)]));
 
-    // a clean shutdown: the busy child is interrupted first, then every child ends; the interrupt's result keeps the record
-    await shutdown();
+    // a clean shutdown: the busy child is interrupted first, then every child ends; the interrupt's result keeps the record.
+    // A send meanwhile (ship, then `helper send` at once) would go to a child being ended, or one this exiting server starts: refused
+    // as 503 so the sender tries again on the new server, during and after it
+    const ending = shutdown();
+    await assert.rejects(send(busy, 'landed, carry on', opts), e => e.status === 503, 'refused while the children end');
+    await ending;
+    await assert.rejects(send(done, 'landed, carry on', opts), e => e.status === 503, 'refused until this server is gone');
     assert.equal(view(busy.id), null);
     assert.equal(view(done.id), null);
     assert.equal(lines().filter(l => l.type === 'control_request' && l.request.subtype === 'interrupt').length, 1, 'only the child mid-turn is interrupted');

@@ -141,6 +141,23 @@ export async function wait(ids, env = process.env, { every = 5000, patience = 12
     }
 }
 
+// Runs `post` (a send to a helper). Right after a reload (ship, then a send) the old server refuses it with 503 while it ends the
+// helpers, and for a moment nothing listens: both are tried again, up to `patience` ms, so the message reaches the new server.
+export async function sendTo(post, { every = 1000, patience = 30_000, now = Date.now } = {}) {
+
+    const began = now();
+    for (;;) {
+        try {
+            return await post();
+        } catch (e) {
+            if ((e.status !== 503 && !e.unreachable) || now() - began > patience) {
+                throw e;
+            }
+            await new Promise(r => setTimeout(r, every));
+        }
+    }
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env) {
 
     const [group, cmd, ...rest] = argv;
@@ -187,7 +204,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         let failed = false;
         for (const id of ids) {
             try {
-                await api(`/api/helpers/send?${q({ id, parent: needParent() })}`, { method: 'POST', body: text, env });
+                await sendTo(() => api(`/api/helpers/send?${q({ id, parent: needParent() })}`, { method: 'POST', body: text, env }));
                 console.log(`sent ${id.slice(0, 8)}`);
             } catch (e) {
                 failed = true;

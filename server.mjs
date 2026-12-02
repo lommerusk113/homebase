@@ -795,7 +795,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         listenLocal();
     }
     // The helper reaper (server/helpers.mjs): at start and every 60 s, closes the registered helpers that exited, lost their
-    // parent, idled or waited too long, then the main chats idle for 2 days (server/idle.mjs). The demo touches nothing.
+    // parent, idled or waited too long, then the main chats idle for 15 min (server/idle.mjs). The demo touches nothing.
     const reap = async () => {
         try {
             if ((await reapHelpers(DATA_DIR, await polledSessions(), new Set((await liveTmux()).map(t => t.name)))).length) {
@@ -804,7 +804,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         } catch (e) {
             console.error(`helper reaper: ${e.message}`);
         }
-        try { // main chats idle for 2 days (server/idle.mjs)
+        try { // main chats idle for 15 min (server/idle.mjs)
             if ((await closeIdleChats(DATA_DIR, await polledSessions(), await liveTmux(), await liveSessions())).length) {
                 polledSessions.stale();
             }

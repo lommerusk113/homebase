@@ -5,7 +5,7 @@ Notable changes to Homebase, newest first.
 ## Unreleased
 
 * Board rows keep only Open chat, the row's main action and the ⋯ on the right: Changes and stopping a helper moved into the ⋯ (Stop is now Dismiss helper, with no confirm).
-* Chats idle for 2 days (not pinned, not waiting on you, not working, not open) close by themselves to free memory; opening one or sending to it resumes the same conversation.
+* Chats idle for 15 minutes (not pinned, not waiting on you, not working, not open) close by themselves to free memory; opening one or sending to it resumes the same conversation.
 * The chat top bar counts only open helpers, not closed ones kept for unmerged work.
 * PDF files can be attached to a message like images (paste, drop or the + menu, up to 10 MB); they show as a file chip and Claude reads them from a `[PDF: <path>]` line.
 * Board rows: buttons hug the right edge, titles use the room they leave, and a title's tags (manual, checks, stuck?) are never cut off; only the title text ellipsizes.

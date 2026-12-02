@@ -9,7 +9,7 @@ import { keepAside } from './account.mjs';
 import { tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
 import { wakeClock } from './helpers.mjs';
 
-export const IDLE_CHAT_MS = 2 * 864e5;
+export const IDLE_CHAT_MS = 15 * 60_000;
 const ID = /^[0-9a-f-]{36}$/;
 
 const viewed = new Map(); // chat id -> when a page last read its transcript (the open chat polls it, so it never looks idle)
@@ -43,10 +43,33 @@ async function save(dir) {
     await rename(tmp, file);
 }
 
-// Which tmux chats to close, as [{ id, tmux, cwd, why }]. list: polled sessions; tmuxList: liveTmux(); reg: liveSessions()
-// (the claude processes, by the tmux they run in). A tmux is judged by every chat that maps to it (a /clear successor runs in
-// its predecessor's tmux); the one to resume later is the process in it. A chat whose transcript aged out of the listing counts
-// from its tmux's start. Quiet time counts from awake at the earliest (the Mac's wake, see helpers.mjs wakeClock).
+// The claude processes in tmux t (reg: liveSessions(), by the tmux they run in) and every listed chat that maps to it (a /clear
+// successor runs in its predecessor's tmux). The one to resume later is the process in it.
+function occupants(t, list, reg) {
+
+    const ids = [...reg].filter(([, name]) => name === t.name).map(([id]) => id);
+
+    return { ids, chats: list.filter(s => s.tmux === t.name || ids.includes(s.id)) };
+}
+
+// Why a chat in tmux t is never closed, idle or not; null when it may be.
+function keptOpen(t, { ids, chats }, reg) {
+
+    const all = [...ids, ...chats.map(s => s.id)];
+
+    return !OUR_TMUX.test(t.name) || !ids.length ? 'no Claude of Homebase runs in it'
+        : all.some(id => helpers.has(id)) || chats.some(s => s.parentId) ? 'it is a helper'
+            : ids.some(id => reg.busy?.has(id)) || chats.some(s => s.status === 'working') ? 'its turn is running'
+                : chats.some(s => s.asking || s.needsYou || s.report?.phase === 'needs-you') ? 'it waits on you'
+                    : chats.some(s => s.items?.some(i => i.pinned)) ? 'its row is pinned'
+                        : t.attached ? 'it is open in a terminal'
+                            : null;
+}
+
+// Which tmux chats to close as idle, as [{ id, tmux, cwd, why }]. list: polled sessions; tmuxList: liveTmux(); reg: liveSessions().
+// Quiet time: since the newest activity of its chats, a page viewing one (the open chat polls its transcript, so it never
+// looks idle) or its tmux's start (a chat whose transcript aged out of the listing), and since awake at the earliest (the
+// Mac's wake, helpers.mjs wakeClock).
 export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0, viewed: seen = viewed } = {}) {
 
     const out = [];
@@ -54,36 +77,38 @@ export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0
         return out;
     }
     for (const t of tmuxList) {
-        const ids = [...reg].filter(([, name]) => name === t.name).map(([id]) => id);
-        if (!OUR_TMUX.test(t.name) || t.attached || !ids.length || ids.some(id => helpers.has(id) || reg.busy?.has(id))) {
+        const o = occupants(t, list, reg);
+        if (keptOpen(t, o, reg)) {
             continue;
         }
-        const chats = list.filter(s => s.tmux === t.name || ids.includes(s.id));
-        if (chats.some(s => helpers.has(s.id) || s.parentId || s.status === 'working' || s.asking || s.needsYou || s.report?.phase === 'needs-you' || s.items?.some(i => i.pinned))) {
-            continue;
-        }
-        const last = Math.max(t.created ?? 0, awake, ...chats.map(s => s.lastActivity ?? s.updated ?? 0), ...[...ids, ...chats.map(s => s.id)].map(id => seen.get(id) ?? 0));
+        const last = Math.max(t.created ?? 0, awake, ...o.chats.map(s => s.lastActivity ?? s.updated ?? 0), ...[...o.ids, ...o.chats.map(s => s.id)].map(id => seen.get(id) ?? 0));
         if (now - last > IDLE_CHAT_MS) {
-            out.push({ id: ids[0], tmux: t.name, cwd: t.path, why: 'idle for 2 days' });
+            out.push({ id: o.ids[0], tmux: t.name, cwd: t.path, why: `idle for ${IDLE_CHAT_MS / 60_000} min` });
         }
     }
 
     return out;
 }
 
-// Runs idleDecisions: kills each chat's tmux (its claude ends with it) and notes it for the resume. Returns the closed ids.
+// Kills a chat's tmux (its claude ends with it) and notes it for the resume.
+async function closeOne(dir, { id, tmux: name, cwd, why }, { now, tm, log }) {
+
+    await withLock(name, () => tm(['kill-session', '-t', `=${name}`]));
+    closed.set(id, { at: now, cwd, tmux: name });
+    log(`chat ${id.slice(0, 8)} (${name}) closed: ${why}`);
+}
+
+// Runs idleDecisions through closeOne; a failed close is logged and tried again next time. Returns the closed ids.
 const idleAwake = wakeClock();
 export async function closeIdleChats(dir, list, tmuxList, reg, { now = Date.now(), tm = tmux, log = console.log } = {}) {
 
     const awake = idleAwake(now), done = [];
-    for (const { id, tmux: name, cwd, why } of idleDecisions(list, tmuxList, reg, { now, awake })) {
+    for (const d of idleDecisions(list, tmuxList, reg, { now, awake })) {
         try {
-            await withLock(name, () => tm(['kill-session', '-t', `=${name}`]));
-            closed.set(id, { at: now, cwd, tmux: name });
-            done.push(id);
-            log(`chat ${id.slice(0, 8)} (${name}) closed: ${why}`);
+            await closeOne(dir, d, { now, tm, log });
+            done.push(d.id);
         } catch (e) {
-            console.error(`chat ${id.slice(0, 8)} (${name}): could not close: ${e.message}`);
+            console.error(`chat ${d.id.slice(0, 8)} (${d.tmux}): could not close: ${e.message}`);
         }
     }
     if (done.length) {
@@ -92,6 +117,10 @@ export async function closeIdleChats(dir, list, tmuxList, reg, { now = Date.now(
 
     return done;
 }
+
+// A chat reopenChat just started: send() waits for its prompt before typing (control.mjs), as Claude may still be booting.
+const resumed = new Set();
+export const takeResumed = id => resumed.delete(id);
 
 // Opening a chat Homebase closed resumes it in its own cc-<id8> tmux, in the folder it started in, as a send would
 // (control.mjs). Not when something already runs there (a send got there first) or its folder is gone. -> whether it started one.
@@ -116,8 +145,8 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
             return false;
         }
         aliases.delete(id); // its old tmux name (cc-new-*, a /clear predecessor's) is gone
-        await tm(['new-session', '-d', ...tmuxSession(id, c.cwd)]);
-        console.log(`chat ${id.slice(0, 8)} resumed in ${name}`);
+        await tm(['new-session', '-d', ...tmuxSession(id, c.cwd)]); // not waiting for its prompt: opening the chat stays quick
+        resumed.add(id);
 
         return true;
     });

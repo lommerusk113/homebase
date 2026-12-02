@@ -6,6 +6,7 @@ import { closedNote } from './helpers.mjs';
 import * as stream from './stream.mjs';
 import { versionWarning, settingsPath, backupSettings } from './setup.mjs';
 import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, promptUp, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
+import { takeResumed } from './idle.mjs';
 import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession } from './tmux.mjs';
 
 // Only known sessions, only their recorded cwd.
@@ -126,6 +127,9 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
             }
             await tm(['new-session', '-d', ...tmuxSession(id, session.cwd)]);
             started = true;
+            await waitForPrompt(name, { tm, nap, waitMs });
+        }
+        if (!started && takeResumed(id)) { // opening the chat just resumed it (idle.mjs): its Claude may still be booting
             await waitForPrompt(name, { tm, nap, waitMs });
         }
 

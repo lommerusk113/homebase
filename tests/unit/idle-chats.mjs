@@ -3,21 +3,21 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { idleDecisions, closeIdleChats, reopenChat, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
+import { idleDecisions, closeIdleChats, reopenChat, takeResumed, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
 import { helpers } from '../../server/tmux.mjs';
 import { now as T } from './helpers.mjs';
 
 const uuid = n => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`;
-const DAY = 864e5;
+const DAY = 864e5, MIN = 60_000;
 const t = (n, extra) => ({ name: `cc-${String(n).padStart(8, '0')}`, path: `/x/p${n}`, created: T - 10 * DAY, ...extra });
-const s = (n, extra) => ({ id: uuid(n), tmux: `cc-${String(n).padStart(8, '0')}`, status: 'idle', lastActivity: T - 3 * DAY, updated: T - DAY, items: [], ...extra });
+const s = (n, extra) => ({ id: uuid(n), tmux: `cc-${String(n).padStart(8, '0')}`, status: 'idle', lastActivity: T - 20 * MIN, updated: T - 16 * MIN, items: [], ...extra });
 const reg = (...ns) => Object.assign(new Map(ns.map(n => [uuid(n), `cc-${String(n).padStart(8, '0')}`])), { busy: new Set(), idle: new Set(), started: new Map(), twice: new Map() });
 const ids = out => out.map(d => d.id);
 
 // idle for over the limit: closed, with its tmux and the folder it started in
-assert.deepEqual(idleDecisions([s(1)], [t(1)], reg(1), { now: T }), [{ id: uuid(1), tmux: 'cc-00000001', cwd: '/x/p1', why: 'idle for 2 days' }]);
+assert.deepEqual(idleDecisions([s(1)], [t(1)], reg(1), { now: T }), [{ id: uuid(1), tmux: 'cc-00000001', cwd: '/x/p1', why: 'idle for 15 min' }]);
 assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: T - IDLE_CHAT_MS + 60_000 })], [t(1)], reg(1), { now: T })), [], 'not idle long enough');
-assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: null, updated: T - 3 * DAY })], [t(1)], reg(1), { now: T })), [uuid(1)], 'no activity in the tail: its mtime');
+assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: null, updated: T - 20 * MIN })], [t(1)], reg(1), { now: T })), [uuid(1)], 'no activity in the tail: its mtime');
 
 // never closed
 const never = (why, list, tmuxList = [t(1)], r = reg(1), opts = {}) => assert.deepEqual(ids(idleDecisions(list, tmuxList, r, { now: T, ...opts })), [], why);
@@ -28,9 +28,9 @@ never('needs-you report', [s(1, { report: { phase: 'needs-you' } })]);
 never('pinned row', [s(1, { items: [{ pinned: true }] })]);
 never('registry busy', [s(1)], [t(1)], Object.assign(reg(1), { busy: new Set([uuid(1)]) }));
 never('attached in a terminal', [s(1)], [t(1, { attached: true })]);
-never('viewed a minute ago', [s(1)], [t(1)], reg(1), { viewed: new Map([[uuid(1), T - 60_000]]) });
-never('resumed recently (tmux new)', [s(1)], [t(1, { created: T - DAY })]);
-never('woke from sleep a day ago', [s(1)], [t(1)], reg(1), { awake: T - DAY });
+never('viewed 5 min ago', [s(1)], [t(1)], reg(1), { viewed: new Map([[uuid(1), T - 5 * MIN]]) });
+never('resumed recently (tmux new)', [s(1)], [t(1, { created: T - 5 * MIN })]);
+never('woke from sleep 5 min ago', [s(1)], [t(1)], reg(1), { awake: T - 5 * MIN });
 never('not our tmux', [s(1, { tmux: 'work' })], [{ name: 'work', path: '/x', created: 0 }], Object.assign(new Map([[uuid(1), 'work']]), { busy: new Set() }));
 never('no registry', [s(1)], [t(1)], null);
 never('nothing loaded yet', [], [t(1)]);
@@ -42,7 +42,7 @@ helpers.delete(uuid(1));
 const cleared = [s(1, { lastActivity: T - 9 * DAY }), s(2, { tmux: 'cc-00000001' })];
 const inA = Object.assign(new Map([[uuid(2), 'cc-00000001']]), { busy: new Set() });
 assert.deepEqual(ids(idleDecisions(cleared, [t(1)], inA, { now: T })), [uuid(2)]);
-never('successor active', [s(1, { lastActivity: T - 9 * DAY }), s(2, { tmux: 'cc-00000001', lastActivity: T - 60_000 })], [t(1)], inA);
+never('successor active', [s(1, { lastActivity: T - 9 * DAY }), s(2, { tmux: 'cc-00000001', lastActivity: T - MIN })], [t(1)], inA);
 // an unlisted chat (transcript aged out of the listing) in a tmux started long ago is closed too
 assert.deepEqual(ids(idleDecisions([s(5)], [t(1)], reg(1), { now: T })), [uuid(1)]);
 
@@ -75,6 +75,8 @@ const start = calls[1];
 assert.deepEqual(start.slice(0, 6), ['new-session', '-d', '-s', 'cc-00000001', '-c', '/x/p1']);
 assert.match(start.at(-1), new RegExp(`--resume ${uuid(1)}`));
 assert.ok(!isIdleClosed(uuid(1)));
+assert.equal(takeResumed(uuid(1)), true, 'a send right after waits for its prompt');
+assert.equal(takeResumed(uuid(1)), false, 'once');
 assert.equal(await reopenChat(dir, uuid(1), { tm }), false, 'not closed by Homebase: left alone');
 assert.equal(await reopenChat(dir, uuid(9), { tm }), false);
 

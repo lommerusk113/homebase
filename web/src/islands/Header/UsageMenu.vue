@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The ring and its popover; closes on an outside click or Esc.
+// The usage chip and its popover; closes on an outside click or Esc.
 import { ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import UsageRing from './UsageRing.vue';

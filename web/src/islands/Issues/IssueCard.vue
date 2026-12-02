@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import { ago } from '@/lib/time';
 import { STATES, shortTitle } from '@/lib/issues';
+import { forgeMark } from '@/lib/forge';
 import { cannedLabel } from '@/lib/canned';
 import { IssuesKey, useInjected } from '@/keys';
 import type { Card } from '@/composables/useIssues';
@@ -35,14 +36,14 @@ const state = computed(() => (work.value ? STATES.doing : starting(props.card) ?
         @click="toggle(card)"
     >
         <div class="top">
-            <span class="mono">#{{ card.iid }}</span><span class="st">{{ state }}</span><span class="age" :title="card.updated ? `Updated ${new Date(card.updated).toLocaleString()}` : undefined">{{ card.updated ? ago(Date.parse(card.updated)) : '' }}</span>
+            <span class="mono">#{{ card.iid }}</span><span v-if="card.repo && card.forge" class="chip" :title="`${forgeMark([card.forge]).title}: ${card.repo}`">{{ forgeMark([card.forge]).text }} {{ card.repo }}</span><span class="st">{{ state }}</span><span class="age" :title="card.updated ? `Updated ${new Date(card.updated).toLocaleString()}` : undefined">{{ card.updated ? ago(Date.parse(card.updated)) : '' }}</span>
         </div>
         <div class="tt">{{ open ? card.title : shortTitle(card.title, ms?.title ?? '') }}</div>
         <small v-if="ms?.mine && card.milestoneTitle" class="is-ms">⚑ {{ card.milestoneTitle }}</small>
         <div class="ft">
             <template v-for="mr in card.mrs" :key="mr.iid"><PrChip :pr="mr.url" /><CiPill :pipeline="mr.pipeline" /></template>
             <span v-if="!card.mrs.length" class="chip">no {{ words.mr }}</span>
-            <IssueStart v-if="!open && (card.st === 'todo' || card.st === 'free')" :card />
+            <IssueStart v-if="!card.repo && !open && (card.st === 'todo' || card.st === 'free')" :card />
         </div>
         <IssueMore v-if="open" :card />
     </article>

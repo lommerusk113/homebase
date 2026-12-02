@@ -23,7 +23,7 @@ const msg = computed(() => message(props.card));
                 <wa-button :id class="act-btn" size="s" variant="neutral" appearance="outlined" @click.stop="showWork(work)">Check on it</wa-button>
                 <wa-tooltip :for="id">Already being worked on: shows the chat that has it</wa-tooltip>
             </template>
-            <template v-else>
+            <template v-else-if="!card.repo">
                 <wa-button :id class="act-btn" size="s" variant="brand" appearance="filled" :disabled.attr="sent || !canSend || !!takenBy(card) || undefined" @click.stop="send(card)">{{ sent ? 'Starting…' : 'Send to chat' }}</wa-button>
                 <wa-tooltip :for="id">{{ canSend ? `Types "${msg}" into the chat on the right` : 'No chat session to send to' }}</wa-tooltip>
                 <span class="msg">sends <code>{{ msg }}</code></span>

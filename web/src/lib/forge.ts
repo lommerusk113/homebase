@@ -13,3 +13,12 @@ export const prLabel = (url: string): string => {
 
 /** An MR or PR page address, as a rendered link would carry it. */
 export const PR_HREF = /^https:\/\/\S+?\/(?:-\/merge_requests|pull)\/\d+\/?$/;
+
+const SHORT = { gitlab: 'GL', github: 'GH' } as const;
+const LONG = { gitlab: 'GitLab', github: 'GitHub' } as const;
+
+/** The small marker for the forges a milestone or issue lives on: "GL·GH" and "On GitLab and GitHub". */
+export const forgeMark = (forges: ('gitlab' | 'github')[]) => ({
+    text: forges.map(f => SHORT[f]).join('·'),
+    title: `On ${forges.map(f => LONG[f]).join(' and ')}`,
+});

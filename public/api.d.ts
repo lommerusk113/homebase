@@ -303,11 +303,13 @@ interface Issue {
     desc: string;
     updated: string;
     mrs: IssueMr[];
+    repo?: string; // forge path of a linked repo (e.g. 'contaas/pracsys'); only on issues from one
+    forge?: 'gitlab' | 'github';
 }
 
 interface IssueGroups { closable: Issue[]; doing: Issue[]; assigned: Issue[]; unassigned: Issue[]; done: Issue[] }
 
-interface MilestoneSummary { id: number; title: string; due: string | null; url: string; group: boolean; closed: number; total: number }
+interface MilestoneSummary { id: number; title: string; due: string | null; url: string; group: boolean; closed: number; total: number; forges?: ('gitlab' | 'github')[] }
 
 interface SelectedMilestone extends Omit<MilestoneSummary, 'id' | 'total'> {
     id: number | 'mine';
@@ -329,6 +331,7 @@ interface Milestones {
     loading: boolean;
     reason: 'none' | 'error' | 'unsupported' | null;
     error?: string;
+    linkError?: string | null; // why a linked repo's milestones could not be fetched; the main repo is still shown
     url: string | null;
 }
 

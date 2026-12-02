@@ -84,7 +84,7 @@ function poll(project: string, signal: AbortSignal) {
                 data.value = body;
                 // "Assigned to me" is no milestone for the board; issues: the numbers of its issues, once loaded
                 const ms = body.selected, g = ms?.groups;
-                picked = ms && typeof ms.id === 'number' ? { project, id: ms.id, title: ms.title, issues: g ? new Set(Object.values(g).flat().map(i => i.iid)) : null, hold: !g && !!picked?.hold } : null;
+                picked = ms && typeof ms.id === 'number' ? { project, id: ms.id, title: ms.title, issues: g ? new Set(Object.values(g).flat().filter(i => !i.repo) /* a linked repo's #12 is not the local #12 */.map(i => i.iid)) : null, hold: !g && !!picked?.hold } : null;
                 renderBoard();
             }
         } catch {} finally {

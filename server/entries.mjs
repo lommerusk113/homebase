@@ -94,7 +94,7 @@ export function cleanEntry(e) {
         e.message.content = e.message.content.filter(isObj);
         for (const b of e.message.content.filter(b => b.type === 'tool_use')) {
             b.input = isObj(b.input) ? b.input : {};
-            dropUnless(b.input, ['file_path', 'command', 'description', 'prompt'], isString);
+            dropUnless(b.input, ['file_path', 'notebook_path', 'command', 'description', 'prompt', 'message', 'skill'], isString);
             dropUnless(b.input, ['questions'], Array.isArray);
             b.input.questions &&= b.input.questions.filter(isObj)
                 .map(q => ({ ...q, question: String(q.question ?? ''), options: Array.isArray(q.options) ? q.options.filter(isObj) : [] }));

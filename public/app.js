@@ -317,54 +317,67 @@ async function pollReviews() {
 
 async function pollOnce() {
     pollReviews();
+    let text = null;
     try {
         const r = await api(`/api/sessions${document.hasFocus() ? '?focused=1' : ''}`); // a focused page holds back phone pushes
         if (!r.ok) {
             throw Object.assign(new Error(String(r.status)), { status: r.status });
         }
         syncClock(r.headers.get('date'));
-        const text = await r.text();
-        // ponytail: skip identical re-renders so text in an open detail stays selectable; re-render each minute for the ages
-        if (text !== lastSessions || Date.now() - lastRender > 60_000) {
-            state.sessions = /** @type {Session[]} */ (JSON.parse(text));
-            migrateTracked();
-            openLinkedChat();
-            lastSessions = text;
-            lastRender = Date.now();
-            try {
-                sessionStorage.setItem('sessions', text);
-            } catch {}
-            // by its tmux too: an opened folder's older sessions are not this chat
-            const started = state.starting && state.sessions.find(s => s.cwd === state.starting && s.tmux === state.startingTmux && isMaster(s));
-            if (started) {
-                state.starting = null;
-                state.startingTmux = null;
-                bindChat(started.id);
-            }
-            checkProject();
-            renderBoard();
-            // diffed over all items, then filtered to every tracked project (not only the selected one), so changing the project filter doesn't read as transitions
-            const items = state.sessions.flatMap(s => s.items || []);
-            const events = [...askingEvents(prevSessions, state.sessions), ...attentionEvents(state.items, items, x => seenAt(x.pr))].filter(e => isTracked(e.item ?? e.session));
-            events.forEach(notify);
-            // screen readers hear the same transitions, notifications on or not
-            if (events.length) {
-                $('announce').textContent = events.map(e => eventText(e)[0]).join('. ');
-            }
-            state.items = items;
-            prevSessions = state.sessions;
-        }
+        text = await r.text();
         setOffline(false);
-        setFormatWarn('transcript', state.sessions.some(s => s.known === false));
-        updateTitle();
     } catch (e) {
         setOffline(true, e.status);
+    }
+    // only the fetch above says offline: a bug in handling the list (a Notification an Android browser refuses) is logged
+    try {
+        if (text !== null) {
+            showSessions(text);
+        }
+    } catch (e) {
+        console.error(e);
     }
     await findStarting();
     refreshChat();
     hooks.refreshLimits();
     refreshLog();
     refreshVersion();
+}
+
+/** @param {string} text the /api/sessions answer */
+function showSessions(text) {
+    // ponytail: skip identical re-renders so text in an open detail stays selectable; re-render each minute for the ages
+    if (text !== lastSessions || Date.now() - lastRender > 60_000) {
+        state.sessions = /** @type {Session[]} */ (JSON.parse(text));
+        migrateTracked();
+        openLinkedChat();
+        lastSessions = text;
+        lastRender = Date.now();
+        try {
+            sessionStorage.setItem('sessions', text);
+        } catch {}
+        // by its tmux too: an opened folder's older sessions are not this chat
+        const started = state.starting && state.sessions.find(s => s.cwd === state.starting && s.tmux === state.startingTmux && isMaster(s));
+        if (started) {
+            state.starting = null;
+            state.startingTmux = null;
+            bindChat(started.id);
+        }
+        checkProject();
+        renderBoard();
+        // diffed over all items, then filtered to every tracked project (not only the selected one), so changing the project filter doesn't read as transitions
+        const items = state.sessions.flatMap(s => s.items || []);
+        const events = [...askingEvents(prevSessions, state.sessions), ...attentionEvents(state.items, items, x => seenAt(x.pr))].filter(e => isTracked(e.item ?? e.session));
+        state.items = items; // before notifying: one that throws must not bring the same events back next poll
+        prevSessions = state.sessions;
+        // screen readers hear the same transitions, notifications on or not
+        if (events.length) {
+            $('announce').textContent = events.map(e => eventText(e)[0]).join('. ');
+        }
+        events.forEach(notify);
+    }
+    setFormatWarn('transcript', state.sessions.some(s => s.known === false));
+    updateTitle();
 }
 
 // wide windows open the milestone modal only for a saved Issues view from before it was a modal; the choice is not kept

@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* The page no longer shows Disconnected when handling a fresh session list fails in the browser (a notification Android refuses): only a failed request counts as offline.
 * A review row's "Findings sent" pill and buttons stay on one line on the narrow board.
 * Stepping into a background helper whose conversation is gone goes back to the chat that started it, instead of showing the whole page as Disconnected.
 * Closed helpers whose work is merged or whose branch is gone no longer clutter the board or `homebase helper list` and are forgotten a day after closing; ones kept for unmerged work stay with Re-open, and `helper list --all` shows everything.

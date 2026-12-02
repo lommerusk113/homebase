@@ -18,6 +18,18 @@ export default {
         await page.waitFor(`${flags} === 'false,false'`, { what: 'online again' });
     },
 
+    'a poll whose handling throws (a Notification an Android browser refuses) is not read as offline': async ({ page, open }) => {
+        await open();
+        await page.waitFor(loaded, { what: 'the chat' });
+        await page.ev(`import('/core.js').then(m => { m.lib.askingEvents = () => { throw new Error('render bug'); }; })`);
+        // a list that changes every poll, so each poll renders
+        await page.ev(`(() => { const f = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); j[0].title = 'poll ' + n++; return new Response(JSON.stringify(j), { status: 200 }); }; })()`);
+        for (let i = 0; i < 4; i++) {
+            await new Promise(r => setTimeout(r, 1000)); // past a poll
+            assert.equal(await page.ev(`document.body.classList.contains('disconnected')`), false, 'not offline');
+        }
+    },
+
     'a reply that fails to render shows as plain text, and the rest of the feed stays': async ({ page, open, answerPosts }) => {
         const at = n => new Date(Date.now() - (9 - n) * 60_000).toISOString();
         const feedOf = items => q => (q.url.includes('/api/transcript') ? { body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));

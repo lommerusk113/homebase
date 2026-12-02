@@ -592,6 +592,11 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .rows tr.starting b, .rows tr.asking b { display:flex; align-items:center; gap:6px; color:var(--muted); }
 .rows tr.asking b { color:inherit; }
 .rows tr.asking b .needs-you-mark { flex:none; } .rows tr.asking b bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; } /* the question's text gives way, not the mark */
+/* a title line: the title text gives way, its dot, tag and chips (manual, checks, stuck?) are never clipped */
+.rows .what b.tline { display:flex; align-items:center; }
+.rows .what b.tline > .chip { margin-left:6px; }
+.rows tr.starting b > :not(bdi), .rows .what b.tline > :not(bdi) { flex:none; }
+.rows tr.starting b bdi, .rows .what b.tline > bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .rows tr.rv td.what { white-space:normal; } /* only the title cell: action buttons and pills stay on one line */
 .rows tr.rv .next { white-space:normal; overflow:visible; }
 .rows tr.rv .chip { margin-right:2px; }
@@ -651,7 +656,7 @@ ul.comments li.seen a { color:var(--muted); }
   .rows .prog, .rows .pr, .rows .br, .rows .when { width:0; max-width:0; padding:0; } /* auto layout: content would widen a zero-width column */
   .rows .what { width:100%; max-width:0; }
   .rows .act { width:1%; }
-  .rows .sl:empty { display:none; }
+  .rows .sl:empty { display:none; } .rows .sl-b { width:auto; } /* buttons hug the right edge; the title gets what they leave */
 }
 .stage { display:flex; flex-direction:column; gap:3px; }
 .stage .bar { display:flex; gap:3px; }

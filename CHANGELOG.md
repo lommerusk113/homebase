@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Board rows: buttons hug the right edge, titles use the room they leave, and a title's tags (manual, checks, stuck?) are never cut off; only the title text ellipsizes.
 * The page no longer shows Disconnected when handling a fresh session list fails in the browser (a notification Android refuses): only a failed request counts as offline.
 * A review row's "Findings sent" pill and buttons stay on one line on the narrow board.
 * Stepping into a background helper whose conversation is gone goes back to the chat that started it, instead of showing the whole page as Disconnected.

@@ -317,13 +317,24 @@ export function reapDecisions(registry, list, live, now = Date.now(), awake = 0)
 // A gap of SLEPT_MS between two runs is the Mac asleep (lid closed): nothing ran or was sent meanwhile, so idleness restarts at the wake.
 // state: a stream helper's live state, newer than the polled list, so a helper a send just woke is left alone.
 export const SLEPT_MS = 5 * 60_000;
-let lastReap = 0, awake = 0;
+// A clock for a periodic run: called with each run's time, returns since when it ran without a gap of SLEPT_MS (0 until a gap).
+export function wakeClock() {
+
+    let last = 0, awake = 0;
+
+    return now => {
+        if (last && now - last > SLEPT_MS) {
+            awake = now;
+        }
+        last = now;
+
+        return awake;
+    };
+}
+const reapAwake = wakeClock();
 export async function reapHelpers(dir, list, live, now = Date.now(), close = (id, why) => closeHelper(dir, id, { reason: `reaper: ${why}` }, { now }), state = id => streamView(id)?.state) {
 
-    if (lastReap && now - lastReap > SLEPT_MS) {
-        awake = now;
-    }
-    lastReap = now;
+    const awake = reapAwake(now);
     const closed = [];
     for (const { id, why } of reapDecisions(helpers, list, live, now, awake)) {
         if (['working', 'asking', 'compacting'].includes(state(id))) {

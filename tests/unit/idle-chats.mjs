@@ -1,0 +1,93 @@
+// Idle main chats (server/idle.mjs): which ones close, the never-close cases, and the resume on open. Fake tmux only.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { idleDecisions, closeIdleChats, reopenChat, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
+import { helpers } from '../../server/tmux.mjs';
+import { now as T } from './helpers.mjs';
+
+const uuid = n => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`;
+const DAY = 864e5;
+const t = (n, extra) => ({ name: `cc-${String(n).padStart(8, '0')}`, path: `/x/p${n}`, created: T - 10 * DAY, ...extra });
+const s = (n, extra) => ({ id: uuid(n), tmux: `cc-${String(n).padStart(8, '0')}`, status: 'idle', lastActivity: T - 3 * DAY, updated: T - DAY, items: [], ...extra });
+const reg = (...ns) => Object.assign(new Map(ns.map(n => [uuid(n), `cc-${String(n).padStart(8, '0')}`])), { busy: new Set(), idle: new Set(), started: new Map(), twice: new Map() });
+const ids = out => out.map(d => d.id);
+
+// idle for over the limit: closed, with its tmux and the folder it started in
+assert.deepEqual(idleDecisions([s(1)], [t(1)], reg(1), { now: T }), [{ id: uuid(1), tmux: 'cc-00000001', cwd: '/x/p1', why: 'idle for 2 days' }]);
+assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: T - IDLE_CHAT_MS + 60_000 })], [t(1)], reg(1), { now: T })), [], 'not idle long enough');
+assert.deepEqual(ids(idleDecisions([s(1, { lastActivity: null, updated: T - 3 * DAY })], [t(1)], reg(1), { now: T })), [uuid(1)], 'no activity in the tail: its mtime');
+
+// never closed
+const never = (why, list, tmuxList = [t(1)], r = reg(1), opts = {}) => assert.deepEqual(ids(idleDecisions(list, tmuxList, r, { now: T, ...opts })), [], why);
+never('working', [s(1, { status: 'working' })]);
+never('asking', [s(1, { asking: true })]);
+never('needs you', [s(1, { needsYou: true })]);
+never('needs-you report', [s(1, { report: { phase: 'needs-you' } })]);
+never('pinned row', [s(1, { items: [{ pinned: true }] })]);
+never('registry busy', [s(1)], [t(1)], Object.assign(reg(1), { busy: new Set([uuid(1)]) }));
+never('attached in a terminal', [s(1)], [t(1, { attached: true })]);
+never('viewed a minute ago', [s(1)], [t(1)], reg(1), { viewed: new Map([[uuid(1), T - 60_000]]) });
+never('resumed recently (tmux new)', [s(1)], [t(1, { created: T - DAY })]);
+never('woke from sleep a day ago', [s(1)], [t(1)], reg(1), { awake: T - DAY });
+never('not our tmux', [s(1, { tmux: 'work' })], [{ name: 'work', path: '/x', created: 0 }], Object.assign(new Map([[uuid(1), 'work']]), { busy: new Set() }));
+never('no registry', [s(1)], [t(1)], null);
+never('nothing loaded yet', [], [t(1)]);
+never('no process in it', [s(1)], [t(1)], reg());
+helpers.set(uuid(1), { id: uuid(1) });
+never('a helper', [s(1)]);
+helpers.delete(uuid(1));
+// a /clear successor B runs in A's tmux: both have to be idle; the one to resume is B
+const cleared = [s(1, { lastActivity: T - 9 * DAY }), s(2, { tmux: 'cc-00000001' })];
+const inA = Object.assign(new Map([[uuid(2), 'cc-00000001']]), { busy: new Set() });
+assert.deepEqual(ids(idleDecisions(cleared, [t(1)], inA, { now: T })), [uuid(2)]);
+never('successor active', [s(1, { lastActivity: T - 9 * DAY }), s(2, { tmux: 'cc-00000001', lastActivity: T - 60_000 })], [t(1)], inA);
+// an unlisted chat (transcript aged out of the listing) in a tmux started long ago is closed too
+assert.deepEqual(ids(idleDecisions([s(5)], [t(1)], reg(1), { now: T })), [uuid(1)]);
+
+// close and resume, with a fake tmux and a temp Homebase dir
+const dir = mkdtempSync(join(tmpdir(), 'hb-idle-'));
+loadIdleClosed(dir);
+const calls = [];
+let running = new Set(['cc-00000001']);
+const tm = async args => {
+    calls.push(args);
+    if (args[0] === 'has-session' && !running.has(args[2].slice(1))) {
+        throw new Error('no session');
+    }
+    if (args[0] === 'kill-session') {
+        running.delete(args[2].slice(1));
+    }
+};
+const closed = await closeIdleChats(dir, [s(1)], [t(1)], reg(1), { now: T, tm, log: () => {} });
+assert.deepEqual(closed, [uuid(1)]);
+assert.deepEqual(calls, [['kill-session', '-t', '=cc-00000001']]);
+assert.ok(isIdleClosed(uuid(1)));
+assert.equal(JSON.parse(readFileSync(join(dir, 'idle-closed.json'), 'utf8'))[uuid(1)].cwd, '/x/p1');
+
+// a fresh server reads the registry back; opening the chat resumes it with --resume in the folder it started in, once
+loadIdleClosed(dir);
+calls.length = 0;
+assert.equal(await reopenChat(dir, uuid(1), { tm, exists: () => true }), true);
+assert.deepEqual(calls[0], ['has-session', '-t', '=cc-00000001']);
+const start = calls[1];
+assert.deepEqual(start.slice(0, 6), ['new-session', '-d', '-s', 'cc-00000001', '-c', '/x/p1']);
+assert.match(start.at(-1), new RegExp(`--resume ${uuid(1)}`));
+assert.ok(!isIdleClosed(uuid(1)));
+assert.equal(await reopenChat(dir, uuid(1), { tm }), false, 'not closed by Homebase: left alone');
+assert.equal(await reopenChat(dir, uuid(9), { tm }), false);
+
+// a chat a send already resumed is not started twice
+await closeIdleChats(dir, [s(3)], [t(3)], reg(3), { now: T, tm, log: () => {} });
+running.add('cc-00000003');
+calls.length = 0;
+assert.equal(await reopenChat(dir, uuid(3), { tm, exists: () => true }), false);
+assert.deepEqual(calls.map(c => c[0]), ['has-session']);
+assert.ok(!isIdleClosed(uuid(3)));
+
+// markViewed feeds the default viewed map
+markViewed(uuid(4), T - 1000);
+assert.deepEqual(ids(idleDecisions([s(4)], [t(4)], reg(4), { now: T })), [], 'just viewed');
+
+console.log('idle-chats ok');

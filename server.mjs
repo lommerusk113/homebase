@@ -38,6 +38,8 @@ import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
+import { loadIdleClosed, closeIdleChats, reopenChat, markViewed } from './server/idle.mjs';
+import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
 import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
@@ -142,6 +144,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     loadReviewers(DATA_DIR);
     loadReviewsSent(DATA_DIR);
     loadHelpers(DATA_DIR);
+    loadIdleClosed(DATA_DIR);
     writeToken(DATA_DIR, TOKEN); // for bin/homebase.mjs, owner-only
     warmMilestones();
     const kindOf = async key => (await polledSessions()).flatMap(s => s.items ?? []).find(i => i.key === key)?.state?.kind;
@@ -751,6 +754,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 return json(await agentFeed(await polledSessions(), q.get('session'), q.get('agent'), q.get('max')));
             }
             if (url.pathname === '/api/transcript') {
+                const id = url.searchParams.get('id');
+                markViewed(id); // the open chat: never closed as idle (server/idle.mjs); one closed as idle resumes
+                if (await reopenChat(DATA_DIR, id).catch(e => console.error(`chat resume: ${e.message}`))) {
+                    polledSessions.stale();
+                }
                 return json({ ...await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max')), held: heldOf(url.searchParams.get('id')) });
             }
             res.statusCode = 404;
@@ -787,7 +795,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         listenLocal();
     }
     // The helper reaper (server/helpers.mjs): at start and every 60 s, closes the registered helpers that exited, lost their
-    // parent, idled or waited too long. The demo touches nothing.
+    // parent, idled or waited too long, then the main chats idle for 2 days (server/idle.mjs). The demo touches nothing.
     const reap = async () => {
         try {
             if ((await reapHelpers(DATA_DIR, await polledSessions(), new Set((await liveTmux()).map(t => t.name)))).length) {
@@ -795,6 +803,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
         } catch (e) {
             console.error(`helper reaper: ${e.message}`);
+        }
+        try { // main chats idle for 2 days (server/idle.mjs)
+            if ((await closeIdleChats(DATA_DIR, await polledSessions(), await liveTmux(), await liveSessions())).length) {
+                polledSessions.stale();
+            }
+        } catch (e) {
+            console.error(`idle chats: ${e.message}`);
         }
     };
     // Issue worktrees (server/worktrees.mjs) of merged or closed MRs: removed when clean and unused, at start and every 5 min.

@@ -191,12 +191,12 @@ export const NEW_TMUX = /^cc-new-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 let liveCache = { at: 0, list: [] };
 
-// Every tmux session as { name, path, created } (path = its start dir, created in ms); [] without a tmux server. Cached for a moment, as every poll asks.
-export async function liveTmux(now = Date.now(), list = () => tmux(['list-sessions', '-F', '#{session_name}\t#{session_path}\t#{session_created}'])) {
+// Every tmux session as { name, path, created, attached } (path = its start dir, created in ms, attached: a terminal shows it); [] without a tmux server. Cached for a moment, as every poll asks.
+export async function liveTmux(now = Date.now(), list = () => tmux(['list-sessions', '-F', '#{session_name}\t#{session_path}\t#{session_created}\t#{session_attached}'])) {
 
     if (now - liveCache.at > 2000) {
         const out = await list().then(r => r.stdout, () => '');
-        liveCache = { at: now, list: out.split('\n').filter(Boolean).map(l => { const [name, path, created] = l.split('\t'); return { name, path, created: Number(created) * 1000 || 0 }; }) };
+        liveCache = { at: now, list: out.split('\n').filter(Boolean).map(l => { const [name, path, created, attached] = l.split('\t'); return { name, path, created: Number(created) * 1000 || 0, attached: Number(attached) > 0 }; }) };
     }
 
     return liveCache.list;

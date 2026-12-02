@@ -277,6 +277,20 @@ export default {
         await page.waitFor(button, { what: 'the helper stopped again, and its row staying' });
     },
 
+    'Dismiss helper in a Needs you row\'s ⋮ closes that helper, with no confirm': async ({ page, open, IDS, answerPosts }) => {
+        await open();
+        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) for (const i of s.items ?? []) if (i.key === 'agent-stopped') Object.assign(i, { helperSession: '${IDS.other}', helperClosed: false }); return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
+        const button = `document.querySelector('#masters .g-needs-you tr[data-key="agent-stopped"] .row-menu .close-helper-btn')`;
+        await page.waitFor(button, { what: 'Dismiss helper in the Needs you row' });
+        page.route = answerPosts;
+        await page.clickOn(`document.querySelector('#masters .g-needs-you tr[data-key="agent-stopped"] .row-menu summary')`);
+        await page.clickOn(button);
+        for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/helpers/stop')); i++) {
+            await sleep(100);
+        }
+        assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/stop?id=${IDS.other}`)), 'closed by its id');
+    },
+
     'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
         const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
         await open();

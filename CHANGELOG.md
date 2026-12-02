@@ -4,12 +4,19 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+<<<<<<< HEAD
 * The chat top bar counts only open helpers, not closed ones kept for unmerged work.
 * PDF files can be attached to a message like images (paste, drop or the + menu, up to 10 MB); they show as a file chip and Claude reads them from a `[PDF: <path>]` line.
+=======
+<<<<<<< HEAD
+>>>>>>> fc01c46 (## - Dismiss helper in a Needs you row's ⋮ closes that helper)
 * Board rows: buttons hug the right edge, titles use the room they leave, and a title's tags (manual, checks, stuck?) are never cut off; only the title text ellipsizes.
 * The page no longer shows Disconnected when handling a fresh session list fails in the browser (a notification Android refuses): only a failed request counts as offline.
 * A review row's "Findings sent" pill and buttons stay on one line on the narrow board.
 * Stepping into a background helper whose conversation is gone goes back to the chat that started it, instead of showing the whole page as Disconnected.
+=======
+* A helper row's (or helper chat row's) ⋮ has Dismiss helper, which closes it so it leaves Needs you; its unmerged work stays and Re-open still works.
+>>>>>>> e36d737 (## - Dismiss helper in a Needs you row's ⋮ closes that helper)
 * Closed helpers whose work is merged or whose branch is gone no longer clutter the board or `homebase helper list` and are forgotten a day after closing; ones kept for unmerged work stay with Re-open, and `helper list --all` shows everything.
 * Re-opening a helper whose worktree folder was deleted by hand adds it back instead of failing, and `homebase helper wait/read/list` give up on a Homebase that stops answering after 30 s (wait keeps retrying) instead of hanging.
 * Steadier server: an odd request path no longer stops Homebase, a helper whose folder is gone no longer shows as working forever or hangs a close or reload, the activity log no longer lists a chat's topics twice, and an odd transcript line no longer drops a chat off the board.

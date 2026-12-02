@@ -10,7 +10,7 @@ const item = useInjected(ItemKey);
 const { selected, toggle } = useInjected(SelectionKey);
 const { canDismiss, dismiss } = useInjected(WorkItemsKey);
 const { canStepIn, stepIn } = useStepIn();
-const { stopTurn } = useHelperStop();
+const { stopTurn, canStop, stop } = useHelperStop();
 </script>
 
 <template>
@@ -19,6 +19,7 @@ const { stopTurn } = useHelperStop();
         <button v-if="canStepIn(item)" type="button" @click="stepIn(item)">Open chat</button>
         <button v-if="item.helperSession && item.agentStatus === 'running'" type="button" title="Interrupts what it does now; the helper stays open" @click="stopTurn(item.helperSession)">Stop this turn only</button>
         <button v-if="canDismiss(item)" type="button" class="dismiss-btn" title="Hides the row on every device until its helper works again" @click="dismiss(item)">Dismiss · handled elsewhere</button>
+        <button v-if="canStop(item)" type="button" class="close-helper-btn" title="Closes the helper; its unmerged work stays and Re-open brings it back" @click="stop(item)">Dismiss helper</button>
         <PinPicker />
     </RowMenu>
 </template>

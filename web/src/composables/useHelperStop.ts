@@ -10,9 +10,12 @@ export function useHelperStop() {
     /** where the user can watch it outside Homebase */
     const attachHint = (x: WorkItem) => `Stop this helper · ${x.helperDriver === 'stream' ? 'homebase helper tmux ' : 'tmux attach -t cc-'}${x.helperSession!.slice(0, 8)}`;
 
-    async function stop(x: WorkItem) {
+    const stop = (x: WorkItem) => stopId(x.helperSession!);
 
-        const r = await api(`/api/helpers/stop?id=${encodeURIComponent(x.helperSession!)}`, { method: 'POST' }).catch(() => null);
+    /** Closes the helper with this chat id (its unmerged work stays, Re-open still works). */
+    async function stopId(id: string) {
+
+        const r = await api(`/api/helpers/stop?id=${encodeURIComponent(id)}`, { method: 'POST' }).catch(() => null);
         if (!r?.ok) {
             useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to stop this helper');
             return;
@@ -42,5 +45,5 @@ export function useHelperStop() {
         }
     }
 
-    return { canStop, canReopen, attachHint, stop, reopen, stopTurn };
+    return { canStop, canReopen, attachHint, stop, stopId, reopen, stopTurn };
 }

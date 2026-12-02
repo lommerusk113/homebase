@@ -579,7 +579,7 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
             activity: agents.filter(a => a !== agent).map(a => ({ id: a.id, description: a.description, status: a.status, tldr: a.tldr })),
             requested: requested && { at: requested.at, text: requested.text.slice(0, 200) },
             next: row.next,
-            queued: queue.has(it.pr) ? { at: queue.get(it.pr).at, target: prState?.target ?? queue.get(it.pr).target, ...(queue.get(it.pr).fix && { fix: { kind: queue.get(it.pr).fix.kind, at: queue.get(it.pr).fix.at, sha: queue.get(it.pr).fix.sha, helper: queue.get(it.pr).fix.helper }, fixes: queue.get(it.pr).fixes }) } : null, // for the store
+            queued: queuedOf(queue.get(it.pr), prState), // for the store
             action: row.action ?? (rev?.label ? rev : null),
             note: row.action ? null : rev?.note ?? null,
             checks: sessions.find(s => s.id === (agent?.sessionId ?? it.linkSession))?.checks ?? null,
@@ -588,6 +588,12 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
         };
     }).filter(x => !isDismissed(x)).map(withPin);
 }
+
+// A queued MR's entry as the store keeps it, or null when it is not queued.
+const queuedOf = (q, prState) => (q ? {
+    at: q.at, target: prState?.target ?? q.target,
+    ...(q.fix && { fix: { kind: q.fix.kind, at: q.fix.at, sha: q.fix.sha, helper: q.fix.helper }, fixes: q.fixes })
+} : null);
 
 export const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 

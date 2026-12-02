@@ -34,8 +34,15 @@ const { compactDue, confirm } = useInjected(ChatActionsKey);
 .c-bar .c-ctx { margin-left: auto; }
 .c-bar .c-chip { margin-left: 0; }
 .c-top { display: flex; align-items: flex-start; gap: 6px; }
-.c-top .c-send { display: grid; margin-top: 2px; width: 32px; height: 32px; background: var(--th-brand); color: var(--th-on-brand); border-radius: 8px; }
-.c-top .c-send:hover { background: var(--th-brand); color: var(--th-on-brand); filter: brightness(1.1); }
+.c-top .c-send { display: grid; margin-top: 2px; width: 32px; height: 32px; background: none; color: var(--muted); opacity: .7; border-radius: 8px; }
+.c-top .c-send:hover { background: none; color: var(--fg); opacity: 1; }
+.c-top .c-send:disabled { opacity: .3; pointer-events: none; }
+/* phone: Send is the main way to send, so it stays a filled button */
+@media (max-width: 900px) {
+    .c-top .c-send { background: var(--th-brand); color: var(--th-on-brand); opacity: 1; }
+    .c-top .c-send:hover { background: var(--th-brand); color: var(--th-on-brand); filter: brightness(1.1); }
+    .c-top .c-send:disabled { opacity: .45; }
+}
 .c-bar .c-compact { color: var(--accent); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .c-bar .c-ctx strong { font-weight: 600; }
 .c-ctx.warn { color: var(--c-needs); }

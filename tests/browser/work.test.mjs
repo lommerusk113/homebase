@@ -173,19 +173,12 @@ export default {
         assert.equal(await page.ev(`${row(MR(105))}.querySelector('.act-btn')`), null, 'no Merge button');
     },
 
-    'badges: CI, comments and review gate': async ({ page, open }) => {
+    'rows show the review gate badge, not CI or comment marks': async ({ page, open }) => {
         await open();
-        await page.waitFor(`${row(MR(101))}?.querySelector('.cm-badge')`, { what: 'the comment badge on !101' });
-        assert.equal(await page.ev(`${row(MR(101))}.querySelector('.cm-badge').textContent`), '💬 1');
-        const ci = key => page.ev(`[...${row(key)}.querySelectorAll('.pr .ci-pill')].map(p => p.className + ' ' + p.textContent).join()`);
-        assert.equal(await ci(MR(101)), 'ci-pill ci-failed ✗');
-        assert.equal(await ci(MR(102)), 'ci-pill ci-success ✓');
-        assert.equal(await ci(MR(103)), 'ci-pill ci-running ●');
+        await page.waitFor(`${row(MR(102))}?.querySelector('.gate-badge')`, { what: 'the gate badge on !102' });
         assert.equal(await page.ev(`${row(MR(102))}.querySelector('.gate-badge').className + ' ' + ${row(MR(102))}.querySelector('.gate-badge').textContent`), 'gate-badge gate-ready ✓ gate');
         assert.equal(await page.ev(`${row(MR(101))}.querySelector('.gate-badge')`), null, 'no gate where none ran');
-        // the board is a 400px side column beside the chat, too narrow for the MR column: the pipeline mark sits beside the title
-        const beside = `${row(MR(101))}.querySelector('.what .ci-pill.ci-failed').checkVisibility()`;
-        assert.equal(await page.ev(beside), true, 'the pipeline mark beside the title');
+        assert.equal(await page.ev(`${row(MR(101))}.querySelector('.ci-pill, .cm-badge')`), null, 'no CI or comment column on a row');
     },
 
     'a chat only the hook marker says is asking gets a Needs you row that opens it': async ({ page, open, homebase }) => {

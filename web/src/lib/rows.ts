@@ -66,3 +66,24 @@ export const DONE_COLUMNS: readonly Column[] = ['finished', 'done', 'closed', 'i
 
 /** The dots' legend, as a section heading's tooltip. */
 export const LEGEND = 'amber = needs you · blue = working · violet = waiting on review · red = failed · green = ready to merge · grey = idle';
+
+const WORDS: Record<string, string> = {
+    running: 'Working', 'chat-working': 'Working', requested: 'Working',
+    changes: 'Review comments', failing: 'Pipeline failed', conflict: 'Needs a rebase', draft: 'Draft',
+    stopped: 'Stopped', 'api-error': 'Stopped', 'rate-limit': 'Stopped', interrupted: 'Stopped', closed: 'Stopped', silent: 'Stopped',
+    merged: 'Merged', abandoned: 'Closed', pipeline: 'Pipeline running', 'needs-reviewer': 'Needs a reviewer',
+};
+
+/** The row's state in plain words (Working, Asks a question, Review comments, Pipeline failed, Approved, Review requested), from its state kind. */
+export function stateWord(x: WorkItem): string {
+
+    if (x.askedBy) {
+        return 'Asks a question';
+    }
+    const kind = x.state?.kind ?? '';
+    if (kind === 'ready') {
+        return x.prState?.approved ? 'Approved' : 'Ready to merge';
+    }
+
+    return WORDS[kind] ?? (x.column === 'review' ? 'Review requested' : x.stageLabel);
+}

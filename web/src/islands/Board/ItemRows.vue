@@ -21,7 +21,7 @@ provide(ItemKey, item);
     <tr :class="{ sel: selected === id }" :data-key="id" @click="toggle(item)">
         <ItemWhat />
         <ItemProgress />
-        <td class="pr"><PrParts /></td>
+        <td class="pr"><PrParts no-ci /></td>
         <td class="br"><span v-if="item.branch" class="chip mono">{{ item.branch }}</span></td>
         <ItemActions />
         <td class="when" :title="item.updated ? new Date(item.updated).toLocaleString() : undefined">{{ item.updated ? ago(item.updated) : '' }}</td>

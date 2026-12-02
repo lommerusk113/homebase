@@ -26,10 +26,10 @@ function dismiss() {
 </template>
 
 <style scoped>
-.b-legend { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--th-raised); font-size: 12px; line-height: 1.5; color: var(--muted); }
-.bl-text { flex: 1 1 260px; min-width: 0; }
+.b-legend { flex-shrink: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--th-raised); font-size: 12px; line-height: 1.5; color: var(--muted); }
+.bl-text { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bl-dot { display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; white-space: nowrap; }
 .bl-dot :deep(.state-dot) { animation: none; }
-.bl-ok { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.bl-ok { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .bl-ok:hover { filter: brightness(1.12); }
 </style>

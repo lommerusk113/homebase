@@ -26,7 +26,8 @@ export function useBoardGroups(work: ReturnType<typeof useWorkItems>,
     const count = (key: Section) => items(key).length + extra(key);
 
     const sections = computed(() => SECTIONS.filter(s => count(s.key)));
-    const loading = computed(() => !!hooks.milestoneHolding?.());
+    // reads oldState so a bump (renderBoard, after the hold ends) recomputes it; the hook alone is no reactive source
+    const loading = computed(() => oldState.value && !!hooks.milestoneHolding?.());
     // a board with no rows at all says so in words, as the welcome does
     const empty = computed(() => {
         if (SECTIONS.some(s => count(s.key)) || done.value.length) {

@@ -5,6 +5,7 @@ Notable changes to Homebase, newest first.
 ## Unreleased
 
 * Discuss first on a question card now starts the discussion at once: it picks Claude's own "Chat about this" (Claude drops the question and asks what to talk about) and focuses the box; the separate Chat about this button and the "Discussing…" mode are gone.
+* The board no longer sits on "Loading the milestone…" for a project with a stored milestone: it clears once the milestone's issues are in, or after 5 seconds.
 * A Review requested row moves to Waiting on others ("Findings sent") only once its review chat is done posting, not while it still reviews or posts; review chats no longer show up as "#42 · starting…" rows in Claude is working.
 * `links` in config.json ties a project to extra GitHub/GitLab repos: their milestones with the same title merge into the project's milestone (counts added, issues from both), and linked-only milestones are listed too.
 * Review on a row in Review requested no longer times out: the review chat is named up front with the review prompt as its first message, so it starts working and the row shows Reviewing… at once (GitHub PRs too).

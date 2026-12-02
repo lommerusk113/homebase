@@ -49,8 +49,9 @@ export const rulesFile = (dir = REPO, out = process.env.HOMEBASE_DIR ?? join(hom
     try {
         if (!existsSync(file) || readFileSync(file, 'utf8') !== text) {
             mkdirSync(out, { recursive: true });
-            writeFileSync(`${file}.tmp`, text);
-            renameSync(`${file}.tmp`, file);
+            const tmp = `${file}.${process.pid}.tmp`; // own name: an old server mid-reload writes it too
+            writeFileSync(tmp, text);
+            renameSync(tmp, file);
         }
     } catch {
         return src[0];

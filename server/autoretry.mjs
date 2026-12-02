@@ -158,7 +158,7 @@ export function saveRetries(map = retries, dir = savedIn) {
         return Promise.resolve();
     }
     saving = saving.catch(() => {}).then(async () => {
-        const file = join(dir, 'retries.json'), tmp = `${file}.tmp`;
+        const file = join(dir, 'retries.json'), tmp = `${file}.${process.pid}.tmp`; // own name: an old server mid-reload saves too
         await mkdir(dir, { recursive: true });
         await writeFile(tmp, JSON.stringify(Object.fromEntries(map)), { mode: 0o600 });
         await rename(tmp, file);

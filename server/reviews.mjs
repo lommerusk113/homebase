@@ -136,10 +136,16 @@ export async function markReviewSent(dir, url, sha, now = Date.now()) {
 /** The review chat's tmux name for a row (see startReview in start.mjs). */
 export const reviewTmux = r => `cc-new-${r.project.split('/').pop()}-review-${r.iid}`.replace(/[^A-Za-z0-9._-]/g, '-');
 
-// Fixed prompts: nothing from GitLab goes into them but the MR's own ref.
-const ref = r => `MR !${r.iid} of ${r.project} (${r.url})`;
-export const FINDINGS_PROMPT = r => `Post your review findings on ${ref(r)} to GitLab as review comments, as one batch: GitLab draft notes (glab api projects/:id/merge_requests/${r.iid}/draft_notes, then bulk_publish), each finding that applies to a line as an inline discussion with a position (file and line of the diff), the rest in one summary note. Post only what you listed. Do not approve or request changes unless your verdict says so. Then say what you posted.`;
-export const APPROVE_PROMPT = r => `Your review found nothing to fix on ${ref(r)}. Approve it (glab mr approve ${r.iid}), after posting any minor remarks you listed as one summary note. Then say what you did.`;
+// Fixed prompts: nothing from the forge goes into them but the MR's/PR's own ref. One set of sentences, the forge's words
+// and commands picked by the row (`github: true` rows are PRs, read and posted with gh).
+const words = r => r.github
+    ? { ref: `PR #${r.iid}`, forge: 'GitHub', read: 'gh (pr view, pr diff)', post: `GitHub as one review (gh api repos/${r.project}/pulls/${r.iid}/reviews, event COMMENT), each finding that applies to a line as an inline comment with a path and line of the diff, the rest in the review body`, approve: `gh pr review ${r.iid} --approve`, note: 'a review body' }
+    : { ref: `MR !${r.iid}`, forge: 'GitLab', read: 'glab (mr view, mr diff)', post: `GitLab as review comments, as one batch: GitLab draft notes (glab api projects/:id/merge_requests/${r.iid}/draft_notes, then bulk_publish), each finding that applies to a line as an inline discussion with a position (file and line of the diff), the rest in one summary note`, approve: `glab mr approve ${r.iid}`, note: 'one summary note' };
+export const reviewRef = r => `${words(r).ref} of ${r.project} (${r.url})`;
+export const FINDINGS_PROMPT = r => `Post your review findings on ${reviewRef(r)} to ${words(r).post}. Post only what you listed. Do not approve or request changes unless your verdict says so. Then say what you posted.`;
+export const APPROVE_PROMPT = r => `Your review found nothing to fix on ${reviewRef(r)}. Approve it (${words(r).approve}), after posting any minor remarks you listed as ${words(r).note}. Then say what you did.`;
+/** The prompt of a review chat: read-only, so nothing leaves the machine. */
+export const reviewPrompt = r => `Review ${reviewRef(r)} using the review-gate skill, then the polish-loop skill on the diff, reporting what it would change instead of applying it. Read it with ${words(r).read}, do not check it out. Read-only: do not push, comment, approve or edit anything on ${words(r).forge} or in the checkout. End with the findings and a TLDR.`;
 
 /**
  * What the row offers once its review chat (`session`, or undefined) is done, `rec` being what was sent for the MR:

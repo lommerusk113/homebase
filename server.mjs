@@ -62,7 +62,7 @@ export { pipelineOf, ciOf, issueOf, mentionsMr, limiter, dedupe, refetch, refres
 export {
     gateFor, toGate, rowOf, sameRepo, worksOnMr, requestFor, workItems, milestoneOf, itemUpdated
 } from './server/items.mjs';
-export { reviewRows, githubReviewRows } from './server/reviews.mjs';
+export { reviewRows, githubReviewRows, reviewPrompt } from './server/reviews.mjs';
 export { keepMilestone, worksOn, groupIssues, activeMilestones, noMilestones, mineView } from './server/milestones.mjs';
 export { limitsOf, peakLimits, contextOf } from './server/limits.mjs';
 export { parseLog, branchOf, markPushed, chatMilestones, nestCommits, groupByDay } from './server/log.mjs';
@@ -72,7 +72,7 @@ export { refuseIfBusy, restartChat, promptUp, send, runningTwice, interrupt } fr
 export { localHosts, allowedHost, allowedOrigin, tokenOk } from './server/security.mjs';
 export { remoteFrom, setupPairing, newCode, pair, deviceOf, cookieOf, deviceCookie, pairedDevices, revoke, isRemote, loginOk, isPairedRequest, pairPage, CODE_TTL_MS, MAX_FAILS, FAIL_WINDOW_MS } from './server/pairing.mjs';
 export { validName, mergeConfig, loadConfig, createProject, cloneProject, openProject, allowedDir, githubProjects, localProjects, DEFAULTS as NEW_PROJECT_DEFAULTS } from './server/newproject.mjs';
-export { validateStart, branchSlug, takenBy, startPrompt, startIssue, startReview, startFeature, reviewPrompt, prepareWorktree, targetOf } from './server/start.mjs';
+export { validateStart, branchSlug, takenBy, startPrompt, startIssue, startReview, startFeature, prepareWorktree, targetOf } from './server/start.mjs';
 export { vendorPath } from './server/static.mjs';
 export { accountOf, readToken, ghRun, scrub } from './server/account.mjs';
 export { saveUpload, readUpload, UPLOAD_MAX, UPLOAD_NAME } from './server/uploads.mjs';

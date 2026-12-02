@@ -100,6 +100,7 @@ import { join } from 'node:path';
 
     // review button: only an MR on the review list starts, in the project's checkout
     const { startReview, reviewPrompt } = await import('../../server.mjs');
+    const { FINDINGS_PROMPT, APPROVE_PROMPT } = await import('../../server/reviews.mjs');
     const rr = { url: 'https://gitlab.com/acme/alpha/-/merge_requests/9', iid: 9, project: 'acme/alpha' };
     const rbase = { request: async u => (u === rr.url ? rr : undefined), repos: new Map([['alpha', {}]]), dirOf: async () => '/tmp', tmux: async () => { throw new Error('no tmux'); } };
     const none = await startReview({ url: 'https://evil.example/x' }, rbase).catch(x => x);
@@ -130,7 +131,15 @@ import { join } from 'node:path';
     const viaLink = await startReview({ url: rr.url }, { ...rbase, dirOf: async () => link, tmux: async a => (a[0] === 'display-message' ? { stdout: `${target}\n` } : left('❯ Review MR !9 of acme/alpha\n')(a)), nap: async () => {}, waitMs: 1000, known: async () => [{ id: 'old1', tmux: 'cc-new-alpha-review-9' }], transcripts: async () => [] });
     assert.deepEqual([viaLink.sessionId, viaLink.reused], ['old1', true], 'symlinked folder');
     assert.ok(!typed.some(a => a[0] === 'kill-session'));
-    assert.match(reviewPrompt(rr), /!9 of acme\/alpha .*review-gate skill, then the polish-loop skill.*do not push, comment.*TLDR/);
+    assert.match(reviewPrompt(rr), /!9 of acme\/alpha .*review-gate skill, then the polish-loop skill.*glab \(mr view.*do not push, comment.*TLDR/);
+    // a GitHub PR row gets the same chat with gh's commands and words, in the project of that name
+    const gr = { url: 'https://github.com/contaas/alpha/pull/28', iid: 28, project: 'contaas/alpha', github: true };
+    assert.match(reviewPrompt(gr), /Review PR #28 of contaas\/alpha .*gh \(pr view, pr diff\).*on GitHub or in the checkout/);
+    assert.ok(!/glab|GitLab|MR/.test(reviewPrompt(gr) + FINDINGS_PROMPT(gr) + APPROVE_PROMPT(gr)));
+    assert.match(FINDINGS_PROMPT(gr), /pulls\/28\/reviews/);
+    assert.match(APPROVE_PROMPT(gr), /gh pr review 28 --approve/);
+    const gres = await startReview({ url: gr.url }, { ...rbase, request: async u => (u === gr.url ? gr : undefined) }).catch(x => x);
+    assert.match(gres.message, /Starting Claude/, 'a listed PR starts like an MR');
 }
 
 // feature mode: only a feature chat gets homebase-rules-feature.md after the normal rules, and keeps it on resume

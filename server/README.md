@@ -14,7 +14,7 @@
 | `sessions.mjs` | Repo names, subagent summaries and status, session summaries, `sessions()`, and `polledSessions()` (one shared build, reused for a second) for `/api/sessions` |
 | `items.mjs` | Work-item rules (pure): columns, lifecycle, next step, row action, gate badge, milestone of an MR |
 | `forge.mjs` | glab/gh calls: PR/MR state, `mergeMr` and `rebaseMr` (the only writes, behind the queue and POST `/api/rebase` for a row with that button), comments and threads, limiter, dedupe, the `prs` and `swr` caches, refresh button |
-| `reviews.mjs` | MRs by others (and GitHub PRs via `gh search prs`, `github: true` rows) that ask me for a review (`/api/reviews`), read-only, cached |
+| `reviews.mjs` | MRs by others (and GitHub PRs via `gh search prs`, `github: true` rows) that ask me for a review; `reviewPrompt` and the findings prompts pick glab or gh words by row (`/api/reviews`), read-only, cached |
 | `milestones.mjs` | Milestones tab: milestone lists, issue groups, linked MRs, start-up warm-up |
 | `log.mjs` | Activity log (☰ → Activity log…): finished subagents, git commits, chat topics and closed MRs of a project's last 7 days, `log()` for `/api/log` |
 | `limits.mjs` | Rate limits from the status-line dumps |

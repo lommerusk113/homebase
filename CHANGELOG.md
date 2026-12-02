@@ -4,7 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
-* GitHub pull requests that ask you for a review show in Review requested beside GitLab's; click opens the PR.
+* GitHub pull requests that ask you for a review show in Review requested beside GitLab's, with the same Review button (a read-only review chat in the matching project, using gh) and Send findings / Approve; click opens the PR.
 * Start feature… in the chat top bar's ⋯ starts a feature chat: it asks you questions until the feature is clear, shows a plan, then builds, and asks instead of guessing; its tab stays beside the main chat until it closes after 15 min idle.
 * A `claude -p`/SDK chat whose process is gone no longer sits in Needs you as "stopped mid-turn" after 30 minutes, and a stopped-mid-turn row's ⋯ has Dismiss (or Dismiss chat when its Claude still runs).
 * Board rows keep only Open chat, the row's main action and the ⋯ on the right: Changes and stopping a helper moved into the ⋯ (Stop is now Dismiss helper, with no confirm).

@@ -117,6 +117,15 @@ async function typePrompt(name, text, send, { tm, nap, waitMs }) {
     }
 }
 
+// ponytail: git refuses parallel fetches of one repo ("incorrect old value provided"), so chain them per dir
+const fetching = new Map();
+export function fetchOnce(dir, run) {
+    const next = (fetching.get(dir) ?? Promise.resolve()).catch(() => {}).then(() => run(dir, 'fetch', 'origin'));
+    fetching.set(dir, next);
+    next.catch(() => {}).then(() => { if (fetching.get(dir) === next) { fetching.delete(dir); } });
+    return next;
+}
+
 /** POST /api/issues/start. -> { ok, dir, tmux, sessionId, reused }. */
 export async function startIssue(body, deps = {}) {
 
@@ -144,7 +153,7 @@ export async function startIssue(body, deps = {}) {
 
     try {
         const main = await dirOf(project);
-        await git(main, 'fetch', 'origin');
+        await fetchOnce(main, git);
         const { dir, reused } = await prepareWorktree(main, iid, issue.title, await targetOf(main, issue.milestone));
 
         // a chat that already runs in the worktree is opened as it is

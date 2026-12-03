@@ -196,3 +196,14 @@ import { join } from 'node:path';
     assert.deepEqual([isFeature('feat-2222-3333'), isFeature('main-1111')], [true, false], 'marked, so it is never taken for the main chat and a resume keeps the rules');
     delete process.env.HOMEBASE_DIR;
 }
+
+// fetches of one repo run one at a time, other repos in parallel
+{
+    const { fetchOnce } = await import('../../server/start.mjs');
+    let running = 0, peak = 0;
+    const run = async () => { peak = Math.max(peak, ++running); await new Promise(r => setTimeout(r, 10)); running--; };
+    await Promise.all([fetchOnce('/a', run), fetchOnce('/a', run), fetchOnce('/a', run)]);
+    assert.equal(peak, 1, 'same repo: never two fetches at once');
+    await Promise.all([fetchOnce('/a', run), fetchOnce('/b', run)]);
+    assert.equal(peak, 2, 'different repos: in parallel');
+}

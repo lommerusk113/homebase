@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { prState, prs, mergeMr, rebaseMr } from '../../server/forge.mjs';
+import { prState, prs, mergeMr, rebaseMr, pickReviewer } from '../../server/forge.mjs';
 import { mr, fakeBin, withFakeGlab, glabMr, nextOf, colOf, actOf } from './helpers.mjs';
 
 {
@@ -160,4 +160,21 @@ import { mr, fakeBin, withFakeGlab, glabMr, nextOf, colOf, actOf } from './helpe
     await assert.rejects(rebaseMr(mr(7), async () => { throw Object.assign(new Error('x'), { stderr: 'glab: 403 Forbidden\n' }); }, { every: 1 }), { status: 409, message: "Couldn't rebase: glab: 403 Forbidden" });
     await assert.rejects(rebaseMr('https://github.com/o/r/pull/7', async () => assert.fail('no GitHub rebase'), { every: 1 }), { status: 400 });
     console.log('ok rebase');
+}
+
+{
+    // the reviewer to suggest: most active in the milestone as issue author or assignee, never me, the PR author or a bot
+    const u = login => ({ login });
+    const issues = [
+        { author: u('stella'), assignees: [u('stella'), u('me')] }, // counted once per issue
+        { author: u('stella'), assignees: [] },
+        { author: u('me'), assignees: [u('bo')] },
+        { author: u('dependabot[bot]'), assignees: [u('bo')] },
+        { author: u('me'), assignees: [u('me')] }
+    ];
+    assert.deepEqual(pickReviewer(issues, ['me']), { login: 'stella', count: 2 });
+    assert.deepEqual(pickReviewer(issues, ['me', 'stella']), { login: 'bo', count: 2 });
+    assert.equal(pickReviewer(issues, ['me', 'stella', 'bo']), null);
+    assert.equal(pickReviewer([]), null);
+    console.log('ok pickReviewer');
 }

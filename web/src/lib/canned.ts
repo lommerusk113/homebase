@@ -18,6 +18,7 @@ const CANNED: Record<string, Canned> = {
     ready: { label: 'Mark ready', text: ref => `Run review-gate on ${ref}. If the verdict is ready, mark it ready for review. If it's fix first, show me the findings and leave it a draft.`, of: mr },
     merge: { label: 'Merge + close issue', text: ref => `Run review-gate on ${ref}. If the verdict is ready, merge it and close its issue. If it's fix first, show me the findings and don't merge.`, of: mr },
     review: { label: 'Request review', text: ref => `Assign a reviewer to ${ref} — suggest who.`, of: mr },
+    reviewFrom: { label: 'Request review', text: (ref, who, milestone) => `Request review from @${who} on ${ref} (most active in milestone ${milestone}).`, of: mr },
     start: { label: 'Start', text: iid => `Implement #${iid}`, of: issue, arg: '\\d+' },
     startUnassigned: { label: 'Start', text: iid => `Assign #${iid} to me first (it is unassigned), then implement it.`, of: issue, arg: '\\d+' },
     startManual: { label: 'Start', text: iid => `Read issue #${iid} with \`glab issue view ${iid} --comments\` and the code it touches, read-only. Give a short summary: what it asks, the open questions and the risks. Then wait for my questions. Don't change code or start helpers until I say so.`, of: issue, arg: '\\d+' },

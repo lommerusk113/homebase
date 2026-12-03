@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Request review on an unreviewed GitHub PR names a reviewer: the person other than you and the PR's author who is most active (issue author or assignee) in its issue's milestone; without a milestone or another person it still asks Claude to suggest one.
 * An open PR/MR nobody has approved shows Needs a reviewer with Request review, not Ready to merge, also on GitHub repos that require no approval.
 * A board row's ⋮ menu button is visible all the time instead of only on hover.
 * A board row's menu button is three vertical dots, and Open chat moved from the row into that menu (first item); a row asking you still shows its Needs you marker.

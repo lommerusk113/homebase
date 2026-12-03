@@ -123,11 +123,49 @@ async function fetchPr(url) {
 
     const repo = repoOfUrl(url);
     const view = fields => ghRun(repo, ['pr', 'view', url, '--json', fields], { timeout: apiTimeout() });
-    const fields = 'state,title,body,reviewDecision,isDraft,headRefName,baseRefName,milestone,reviewRequests,latestReviews,statusCheckRollup,headRefOid,updatedAt,createdAt,mergeable';
+    const fields = 'state,title,body,author,reviewDecision,isDraft,headRefName,baseRefName,milestone,reviewRequests,latestReviews,statusCheckRollup,headRefOid,updatedAt,createdAt,mergeable';
     // a token without read:org (the personal one) can't read reviewRequests; the reviewers then come from the reviews alone
     const { stdout } = await view(fields).catch(e => (/required scopes/.test(e.message) ? view(fields.replace('reviewRequests,', '')) : Promise.reject(e)));
 
-    return settle(ghPr(JSON.parse(stdout), url), prs.get(url)?.value);
+    const pr = JSON.parse(stdout);
+    const ps = settle(ghPr(pr, url), prs.get(url)?.value);
+    // only an unreviewed PR needs a suggestion; a failed lookup just leaves the generic "suggest who"
+    ps.suggestedReviewer = !ps.reviewers.length && !ps.approved ? await suggestReviewer(repo, ps, pr.author?.login).catch(() => null) : null;
+
+    return ps;
+}
+
+// The person other than `exclude` (logins) most active in a milestone: issue author or assignee, once per issue, bots skipped.
+// issues: `gh issue list --json author,assignees`. Returns { login, count } or null.
+export function pickReviewer(issues, exclude = []) {
+
+    const counts = new Map();
+    for (const i of issues) {
+        for (const login of new Set([i.author?.login, ...(i.assignees ?? []).map(a => a.login)].filter(Boolean))) {
+            if (!exclude.includes(login) && !isBot({ username: login })) {
+                counts.set(login, (counts.get(login) ?? 0) + 1);
+            }
+        }
+    }
+    const [login, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+
+    return login ? { login, count } : null;
+}
+
+// { login, milestone } for an unreviewed GitHub PR: the PR's milestone, else its issue's. Cached per milestone for an hour
+// (the milestone's issues change slowly; one gh call lists up to 300). GitLab has no suggestion.
+async function suggestReviewer(repo, ps, prAuthor) {
+
+    const title = ps.milestone?.title ?? (ps.issue ? (await fetchIssue(repo, ps.issue)).milestone?.title : null);
+    if (!title) {
+        return null;
+    }
+    const issues = await cached(`reviewer:${accountOf(repo)}:${repo.path}:${title}`, 3600_000, () => apiSlot(() => ghRun(repo,
+        ['issue', 'list', '--milestone', title, '--state', 'all', '--limit', '300', '--json', 'author,assignees'], { timeout: apiTimeout() }).then(r => JSON.parse(r.stdout))));
+    const mine = (await signedIn(repo))?.username;
+    const pick = pickReviewer(issues, [mine, prAuthor].filter(Boolean));
+
+    return pick ? { login: pick.login, milestone: title } : null;
 }
 
 // A `gh pr view --json` answer as the PR state the board reads (settled on its own; fetchPr settles it on the last answer).

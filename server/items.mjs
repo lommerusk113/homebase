@@ -239,7 +239,10 @@ export const KINDS = {
     draft: { ...mrKind('needs-you', c => canned('ready', mrRefOf(c))), next: () => 'Ready except draft: mark ready' },
     ready: { ...mrKind('ready', mergeAction), next: c => (c.ps.blocked === 'rebase' ? 'Behind its target — Merge rebases it first' : mrNext(c.ps, c.mr)) },
     'in-review': mrKind('review'),
-    'needs-reviewer': mrKind('review', c => canned('review', mrRefOf(c)))
+    'needs-reviewer': mrKind('review', c => {
+        const who = c.ps?.suggestedReviewer;
+        return who ? canned('reviewFrom', mrRefOf(c), who.login, who.milestone) : canned('review', mrRefOf(c));
+    })
 };
 
 // The group of a row. A draft MR that isn't running its pipeline and has no other blocker is kind 'draft' (see deriveKind), so it waits on you.

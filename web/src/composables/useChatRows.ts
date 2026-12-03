@@ -3,7 +3,7 @@ import { inView, markHandled, state } from 'old/core.js';
 import { ago } from '@/lib/time';
 import { askedIds, waitsOnYou } from '@/lib/waiting';
 import { isMaster, bindChat, focusChat } from 'old/chat.js';
-import { startingIssues, sessionTopic, workingTitle, workingLine } from '@/lib/board';
+import { issueChat, startingIssues, sessionTopic, workingTitle, workingLine } from '@/lib/board';
 import { oldState } from '@/old';
 import { useNotice } from '@/composables/useNotice';
 import type { useWorkItems } from '@/composables/useWorkItems';
@@ -21,6 +21,8 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
     // newest chat first, by when it started, so a chat's row never moves inside its group as chats take turns writing
     const visible = computed(() => oldState.value.sessions.filter(inView).toSorted((a, b) => (b.created ?? 0) - (a.created ?? 0) || a.id.localeCompare(b.id)));
     const byId = computed(() => new Map(visible.value.map(s => [s.id, s])));
+    // the main chats and the chats Homebase started on an issue (in its worktree, so never the project's main chat)
+    const ownRow = (s: Session) => isMaster(s) || !!issueChat(s);
 
     // these rows are main chats only, never hidden by the milestone filter: a main chat works on many issues, so where it is
     // checked out or cd'd says nothing about its milestone
@@ -28,15 +30,15 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
     // a chat whose question names an MR shown in Needs you is that row (askedBy), else it gets its own row
     const asked = computed(() => askedIds(work.items.value));
     const asking = computed(() => visible.value.filter(s => waitsOnYou(s) && !asked.value.has(s.id) && !(s.needsId && !s.asking && handled.has(s.needsId))));
-    const died = computed(() => visible.value.filter(s => !!s.died && isMaster(s) && s.status !== 'working' && !waitsOnYou(s) && !seen.has(s.diedId ?? s.id)));
+    const died = computed(() => visible.value.filter(s => !!s.died && ownRow(s) && s.status !== 'working' && !waitsOnYou(s) && !seen.has(s.diedId ?? s.id)));
     // "#N · starting…": the main chat took the issue on, but no subagent or MR shows it yet
-    const starting = computed(() => visible.value.filter(isMaster).flatMap(s => {
+    const starting = computed(() => visible.value.filter(ownRow).flatMap(s => {
         const items = visible.value.filter(o => o.project === s.project).flatMap(o => o.items || []);
 
         return startingIssues(s, items).map(n => ({ key: `starting:${s.id}:${n}`, sid: s.id, n }));
     }));
     // one row per session: a "starting #N" placeholder already stands for a working chat
-    const working = computed(() => visible.value.filter(s => isMaster(s) && s.status === 'working' && !waitsOnYou(s) && !starting.value.some(p => p.sid === s.id)));
+    const working = computed(() => visible.value.filter(s => ownRow(s) && s.status === 'working' && !waitsOnYou(s) && !starting.value.some(p => p.sid === s.id)));
 
     /** A reply that wrongly needs you can be marked as handled; a question or permission prompt is answered in the chat (null). */
     const replyOf = (s: Session) => (s.asking ? null : s.needsId ?? null);

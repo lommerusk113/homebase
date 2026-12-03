@@ -46,6 +46,22 @@ import { agent, glabMr, nextOf, colOf, actOf } from './helpers.mjs';
 }
 
 {
+    // a chat Homebase started on an issue runs in that issue's worktree: it owns the issue and gets its own board row,
+    // whatever its prompt or helpers' branches say; a helper (parentId) or feature chat there does not
+    const { issueChat, issueWork } = await import('../../web/src/lib/board.ts');
+    const wt = '/w/pracsys/.claude/worktrees/149-supplier-automation-a-foreign';
+    const chat = { id: 'c', status: 'working', now: null, home: wt, cwd: wt, items: [{ key: 'h', sessionId: 'c', title: 'Fix reason order', branch: 'helper/fix-reason-order-0f8a', column: 'doing' }] };
+    assert.equal(issueChat(chat), '149');
+    assert.equal(issueChat({ ...chat, home: null }), null, 'no tmux start dir: not started there');
+    assert.equal(issueChat({ ...chat, parentId: 'p' }), null);
+    assert.equal(issueChat({ ...chat, feature: true }), null);
+    assert.equal(issueChat({ ...chat, home: '/w/pracsys/.claude/worktrees/fix-reason-order-0f8a' }), null);
+    assert.equal(issueChat({ ...chat, home: '/w/pracsys' }), null);
+    assert.deepEqual(issueWork('149', [chat]), { sessionId: 'c', key: null }, 'Start stays taken while its chat works through helpers');
+    console.log('ok issue chat');
+}
+
+{
     // a glab/gh failure as the kind the page words
     const { problemOf } = await import('../../server/forge.mjs');
     assert.equal(problemOf(null), null);

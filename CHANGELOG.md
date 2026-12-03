@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A chat started on an issue shows on the board (Claude is working, Needs you, stopped) and keeps its issue card taken while it works through helpers: it runs in the issue's worktree, so it was never counted as a chat of its own and the board read "No PRs or subagents right now".
 * Start on an issue sends its prompt right away: a chat with the prompt left unsent had no transcript, so it never showed on the board and the issue fell back to Unassigned. Starting again sends the prompt of a chat left that way.
 * Start on an issue no longer fails with "signal timed out" while the server is still fetching and booting: that request waits up to 5 minutes instead of 15 seconds.
 * Starting several issues at once no longer fails with "incorrect old value provided": `git fetch origin` runs one at a time per repo and later starts wait for it.

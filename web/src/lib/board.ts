@@ -40,6 +40,10 @@ export function startingIssues(s: Session, items: WorkItem[]): string[] {
     return askedIssues(s).filter(n => !items.some(x => covers(x, n)));
 }
 
+/** The issue a chat Homebase started on it owns: its tmux started in that issue's worktree (.claude/worktrees/<n>-…). null for a helper, a feature chat or any other chat. */
+export const issueChat = (s: Pick<Session, 'home' | 'parentId' | 'sidechain' | 'feature'>): string | null =>
+    (s.parentId || s.sidechain || s.feature ? null : s.home?.match(/\/\.(?:claude\/)?worktrees\/(\d+)-[^/]+\/?$/)?.[1] ?? null);
+
 // Who already works on issue n in these sessions (one project's): the work item on it (not one whose MR is merged or was closed),
 // else the chat whose running or queued prompt names it. null when nobody does.
 export function issueWork(n: string, sessions: Session[]): { sessionId: string | null, key: string | null } | null {
@@ -47,7 +51,7 @@ export function issueWork(n: string, sessions: Session[]): { sessionId: string |
     if (item) {
         return { sessionId: item.sessionId, key: item.key };
     }
-    const s = sessions.find(s => askedIssues(s).includes(n));
+    const s = sessions.find(s => askedIssues(s).includes(n) || issueChat(s) === n);
 
     return s ? { sessionId: s.id, key: null } : null;
 }

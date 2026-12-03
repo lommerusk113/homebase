@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// A work row's ⋮: details, its chat, Changes, stopping the helper's turn, Dismiss for a row with nothing left to act on, Dismiss helper or Dismiss chat (ends its Claude), and Move to.
+// A work row's ⋮: details, its chat, Open on GitHub/GitLab (the MR/PR), Changes, stopping the helper's turn, Dismiss for a row with nothing left to act on, Dismiss helper or Dismiss chat (ends its Claude), and Move to.
 import { ItemKey, SelectionKey, WorkItemsKey, useInjected } from '@/keys';
 import { useStepIn } from '@/composables/useStepIn';
 import { useHelperStop } from '@/composables/useHelperStop';
 import { useChatClose } from '@/composables/useChatClose';
 import RowMenu from '@/components/RowMenu.vue';
 import DiffIcon from '@/components/DiffIcon.vue';
+import { forgeWords } from '@/lib/forge';
 import PinPicker from './PinPicker.vue';
 
 const item = useInjected(ItemKey);
@@ -20,6 +21,7 @@ const chat = useChatClose();
     <RowMenu>
         <button type="button" @click="toggle(item)">{{ selected === item.key ? 'Hide details' : 'Show details' }}</button>
         <DiffIcon :item="item" />
+        <a v-if="item.pr" :href="item.pr" target="_blank" rel="noopener" class="open-forge">Open on {{ forgeWords(item.pr).forge }}</a>
         <button v-if="canStepIn(item)" type="button" @click="stepIn(item)">Open chat</button>
         <button v-if="item.helperSession && item.agentStatus === 'running'" type="button" title="Interrupts what it does now; the helper stays open" @click="stopTurn(item.helperSession)">Stop this turn only</button>
         <button v-if="canDismiss(item)" type="button" class="dismiss-btn" title="Hides the row on every device until its helper works again" @click="dismiss(item)">Dismiss · handled elsewhere</button>

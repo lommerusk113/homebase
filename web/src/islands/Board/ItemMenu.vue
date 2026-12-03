@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A work row's chevron menu: its chat, details, Open on GitHub/GitLab (the MR/PR, or the GitLab issue of a row without one), Changes, stopping the helper's turn, Dismiss for a row with nothing left to act on, Dismiss helper or Dismiss chat (ends its Claude), and Move to.
+// A work row's menu: its chat, details, Open on GitHub/GitLab (the MR/PR, or the GitLab issue of a row without one), Changes, stopping the helper's turn, Dismiss for a row with nothing left to act on, Dismiss helper or Dismiss chat (ends its Claude), and Move to.
 import { ItemKey, SelectionKey, WorkItemsKey, useInjected } from '@/keys';
 import { useStepIn } from '@/composables/useStepIn';
 import { useHelperStop } from '@/composables/useHelperStop';

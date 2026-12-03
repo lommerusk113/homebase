@@ -83,7 +83,7 @@ onUpdated(drawn);
         cursor: revert-layer;
     }
 }
-/* the gutter once held Dismiss, now in the row's chevron menu: the state dot leads the title instead */
+/* the gutter once held Dismiss, now in the row's menu: the state dot leads the title instead */
 #masters .rows .what { padding-left: 12px; }
 /* the board column (design: one line per row): the title, then its stage word in the column's colour and its age;
    the stage bar (styles.css) and the age column give way to it */

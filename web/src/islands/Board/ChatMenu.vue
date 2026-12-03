@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A chat row's chevron menu: open the chat, stop its running turn (the chat stays), or Dismiss it (its Claude ends, a reopen resumes it; a stopped-mid-turn row with no Claude running is just put away).
+// A chat row's menu: open the chat, stop its running turn (the chat stays), or Dismiss it (its Claude ends, a reopen resumes it; a stopped-mid-turn row with no Claude running is just put away).
 import { toRef } from 'vue';
 import { ChatRowsKey, useInjected } from '@/keys';
 import { useHelperStop } from '@/composables/useHelperStop';

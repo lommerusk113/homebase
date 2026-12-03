@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Moves the row to another section by hand: a small select in the row's chevron menu, with "pinned" beside it while it holds.
+// Moves the row to another section by hand: a small select in the row's menu, with "pinned" beside it while it holds.
 // Auto drops the pin; the pin also drops itself when the row's computed state changes (server/pins.mjs).
 import { DONE_COLUMNS, SECTIONS } from '@/lib/rows';
 import { ItemKey, WorkItemsKey, useInjected } from '@/keys';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The row's buttons in fixed slots (its Needs you marker, one-click command, that it was sent, or Re-open on a closed helper, then the chevron menu; Open chat, Changes and Dismiss helper live in the menu), so they line up on every row, filled or not.
+// The row's buttons in fixed slots (its Needs you marker, one-click command, that it was sent, or Re-open on a closed helper, then the menu; Open chat, Changes and Dismiss helper live in the menu), so they line up on every row, filled or not.
 import { ItemKey, useInjected } from '@/keys';
 import SentPill from './SentPill.vue';
 import ActionButton from './ActionButton.vue';

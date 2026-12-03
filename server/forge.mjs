@@ -485,10 +485,12 @@ const API_PARALLEL = 8;
 const apiTimeout = () => Number(process.env.HOMEBASE_API_TIMEOUT_MS) || 60_000;
 const apiSlot = limiter(API_PARALLEL);
 const apiOnce = dedupe();
+// A page of 100 PRs with their bodies is several MB of JSON; execFile's 1 MB default failed the call, and the issue tab then showed no PRs.
+const API_MAX_BYTES = 64 << 20;
 export const api = (repo, path) => {
 
     const gitlab = isGitLab(repo);
-    const call = () => (gitlab ? run('glab', ['api', path], { timeout: apiTimeout() }) : ghRun(repo, ['api', path], { timeout: apiTimeout() }));
+    const call = () => (gitlab ? run('glab', ['api', path], { timeout: apiTimeout(), maxBuffer: API_MAX_BYTES }) : ghRun(repo, ['api', path], { timeout: apiTimeout(), maxBuffer: API_MAX_BYTES }));
 
     // the timeout kills a hung glab/gh, so it never holds a limiter slot for good; the account is part of the key
     return apiOnce(`${gitlab ? 'glab' : `gh:${accountOf(repo)}`} ${path}`, () => apiSlot(call)).then(({ stdout }) => JSON.parse(stdout));

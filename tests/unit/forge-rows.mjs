@@ -91,7 +91,29 @@ import { agent, glabMr, nextOf, colOf, actOf } from './helpers.mjs';
     assert.deepEqual(Object.keys(links), ['7', '8', '9']);
     assert.deepEqual([links[7][0].iid, links[7][0].state, links[7][0].author.username, links[8][0].state, links[9][0].state], [1, 'open', 'ann', 'merged', 'closed']);
     assert.equal(groupIssues([{ iid: 7, state: 'open', assignees: [] }], links).groups.doing.length, 1);
+    // a PR into a non-default base branch links the same way (the base is never looked at)
+    const sa = ghLinks([pull(176, { title: '#149 - Stop a foreign-currency EHF', head: { ref: '149-supplier-automation-a-foreign-currency-e' }, base: { ref: 'supplier-automation' } })]);
+    assert.equal(sa[149][0].iid, 176);
     console.log('ok github parity');
+}
+
+{
+    // a big PR list (several MB, over execFile's 1 MB default) still comes back through api()
+    const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { api } = await import('../../server/forge.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'fakegh-'));
+    writeFileSync(join(dir, 'gh'), "#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' 'a' | sed 's/^/[\"/;s/$/\"]/'\n");
+    chmodSync(join(dir, 'gh'), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${dir}:${path}`;
+    try {
+        assert.equal((await api({ host: 'github.com', path: 'o/big' }, 'repos/o/big/pulls'))[0].length, 3_000_000);
+    } finally {
+        process.env.PATH = path;
+    }
+    console.log('ok big api output');
 }
 
 {

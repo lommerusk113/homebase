@@ -46,10 +46,6 @@ const onKey = (e: KeyboardEvent) => {
 summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); cursor: pointer; list-style: none; opacity: .55; }
 summary::-webkit-details-marker { display: none; }
 summary:hover, summary:focus-visible, .row-menu[open] > summary { opacity: 1; }
-@media (hover: hover) {
-    /* no :global() here: Vue drops everything after it, which hid the whole row */
-    :is(.c-row, .hb-row, tr):not(:hover):not(:focus-within) .row-menu:not([open]) > summary { opacity: 0; }
-}
 @media (hover: none) {
     summary { width: 44px; height: 44px; opacity: 1; }
     .rm-list :slotted(button), .rm-list :slotted(a) { min-height: 44px; }

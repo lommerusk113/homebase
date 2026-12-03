@@ -393,9 +393,12 @@ function itemGroups(sessions, prOf, now, seeds) {
     // a stopped agent the master retried (a later agent with the same description) is history, not work to continue
     const retried = (a, list) => a.status === 'stopped' && list.some(b => b !== a && b.description === a.description && b.updated > a.updated);
 
+    // a subagent (no helperSession) that stopped or went silent is nothing the user can continue: no row, unless Homebase is retrying it
+    const deadSub = a => a.status === 'stopped' && !a.helperSession && !a.retry;
+
     const loose = [];
     for (const s of sessions) {
-        for (const a of (s.agents ?? []).filter((a, _, list) => !retried(a, list))) {
+        for (const a of (s.agents ?? []).filter((a, _, list) => !retried(a, list) && !deadSub(a))) {
             const own = { ...a, sessionId: s.id };
             const refs = new Set((a.prs ?? []).filter(u => sameRepo(u, s.project)).map(u => byUrl.get(u)).filter(Boolean));
             for (const it of byUrl.values()) {

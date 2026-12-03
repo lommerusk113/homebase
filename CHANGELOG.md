@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A subagent that went silent or stopped no longer lands in Needs you with a Continue button it can't use: it gets no row (helpers keep theirs).
 * A GitHub PR that already has a requested reviewer shows Waiting for review by them, not Needs a reviewer, and a click on Request review ends its hold once the reviewer is set: the requested reviewers now come from REST, as the GraphQL field needs read:org.
 * The issue tab finds the PRs of GitHub issues again on repos with many or long PRs: the PR list call hit a 1 MB output limit, failed silently, and every issue read "no PR".
 * Request review on an unreviewed GitHub PR names a reviewer: the person other than you and the PR's author who is most active (issue author or assignee) in its issue's milestone; without a milestone or another person it still asks Claude to suggest one.

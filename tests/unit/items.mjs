@@ -103,6 +103,12 @@ assert.deepEqual(forged.map(i => [i.key, i.sessionId, i.column]), [[mr(1), 'old'
     assert.deepEqual([conflicted.action.kind, conflicted.action.helper, conflicted.action.label], ['helper', 'conflict', 'Rebase']);
 }
 
+// a silent subagent (no helperSession) gets no row; a silent helper keeps its Continue
+{
+    const rows = extra => workItems([{ id: 's', project: 'p', prs: [], agents: [agent('x', 10, { status: 'stopped', stopReason: 'silent', description: 'Gate: code-review', ...extra })] }], () => null, 10, new Map());
+    assert.equal(rows({}).length, 0);
+    assert.equal(rows({ helperSession: 'h1' })[0].column, 'needs-you');
+}
 // a stopped agent retried by a later one with the same description no longer offers Continue on the MR
 {
     const review = () => ({ state: 'open', reviewers: ['Ann'], issue: '7', branch: 'b7' });
@@ -333,7 +339,7 @@ console.log('ok same repo');
     const { loadDismissed, dismiss } = await import('../../server/dismissed.mjs');
     const dir = join(mkdtempSync(join(tmpdir(), 'hb-dismissed-')), 'homebase');
     const rows = (a, prs = []) => workItems([{ id: 's', project: 'p', prs, agents: [a] }], () => open(), 2000, new Map()).map(i => i.key);
-    const stopped = agent('helper-1', 1000, { status: 'stopped' });
+    const stopped = agent('helper-1', 1000, { status: 'stopped', helperSession: 'h1' });
     assert.deepEqual(rows(stopped), ['helper-1']);
 
     for (const key of [mr(5), '../x', '', null, 'a b', 'x'.repeat(129)]) {
@@ -343,7 +349,7 @@ console.log('ok same repo');
 
     await dismiss(dir, 'helper-1', 1500);
     assert.deepEqual(rows(stopped), [], 'gone');
-    assert.deepEqual(rows(agent('other', 1000, { status: 'stopped' })), ['other'], 'only that row');
+    assert.deepEqual(rows(agent('other', 1000, { status: 'stopped', helperSession: 'h2' })), ['other'], 'only that row');
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'dismissed.json'), 'utf8')), [['helper-1', 1500]]);
     loadDismissed(join(dir, 'none'));
     assert.deepEqual(rows(stopped), ['helper-1'], 'nothing saved there');
@@ -431,7 +437,7 @@ console.log('ok same repo');
     const { loadPins, pin } = await import('../../server/pins.mjs');
     const dir = join(mkdtempSync(join(tmpdir(), 'hb-pins-')), 'homebase');
     const rows = a => workItems([{ id: 's', project: 'p', prs: [], agents: [a] }], () => open(), 2000, new Map());
-    const stopped = agent('helper-1', 1000, { status: 'stopped' });
+    const stopped = agent('helper-1', 1000, { status: 'stopped', helperSession: 'h1' });
     const [row] = rows(stopped);
     assert.equal(row.column, 'needs-you');
     assert.ok(row.fp && !row.pinned);

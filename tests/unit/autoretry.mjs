@@ -121,7 +121,7 @@ assert.equal(apiErrorOf(err("You've hit your limit", { error: 'rate_limit' })).k
 
 // the row: Doing with the try it is on while Homebase continues it; out of tries it keeps its Continue and says so
 {
-    const row = retry => workItems([{ id: 's', project: 'p', prs: [], agents: [{ id: 'h', description: 'Fix login', status: 'stopped', stopReason: 'api-error', updated: 5, started: 1, prs: [], retry }] }], () => null, 10, new Map())[0];
+    const row = retry => workItems([{ id: 's', project: 'p', prs: [], agents: [{ id: 'h', description: 'Fix login', status: 'stopped', stopReason: 'api-error', updated: 5, started: 1, prs: [], helperSession: 'hs', retry }] }], () => null, 10, new Map())[0];
     const going = row({ text: 'Retrying (2/3)…' });
     assert.deepEqual([going.column, going.next, going.action], ['doing', 'Retrying (2/3)…', null]);
     const gaveUp = row({ gaveUp: 'retried 3 times' });

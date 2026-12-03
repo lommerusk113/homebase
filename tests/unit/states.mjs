@@ -16,7 +16,7 @@ import { open, mr } from './helpers.mjs';
 
 const url = mr(1), NOW = 10_000_000;
 const main = (extra = {}) => ({ id: 'm', project: 'p', prs: [{ url, at: 1 }], agents: [], status: 'idle', ...extra });
-const helper = extra => ({ id: 'a', description: 'Fix !1', status: 'running', stage: 1, updated: NOW - 1000, prs: [url], ...extra });
+const helper = extra => ({ id: 'a', description: 'Fix !1', status: 'running', stage: 1, updated: NOW - 1000, prs: [url], helperSession: 'hs', ...extra });
 const chat = extra => ({ id: 'c', project: 'p', prs: [], agents: [], status: 'idle', ...extra });
 const row = (ps, sessions = [main()], sent = new Map(), errorOf = () => null) =>
     workItems(sessions, () => ps, NOW, new Map(), [], new Map(), errorOf, sent).find(x => x.pr === url);

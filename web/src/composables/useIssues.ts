@@ -21,6 +21,7 @@ const openIid = ref<number | null>(null);
 const closedOpen = ref(false);
 const sentAt = reactive(new Map<number, number>()); // iid -> last send
 const startsOn = reactive(new Set<number>()); // iids whose worktree and chat are being made
+const START_TIMEOUT_MS = 5 * 60_000; // fetch, worktree and Claude boot; api() would give up after 15 s
 const clock = ref(0); // bumped when a "just sent" mark may have run out, or the outbox changed under it
 
 hooks.collapseIssue = () => {
@@ -128,7 +129,7 @@ export function useIssues() {
 
         startsOn.add(c.iid);
         try {
-            const r = await api('/api/issues/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: data.value.project, iid: c.iid, manual: manual.value }) });
+            const r = await api('/api/issues/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: data.value.project, iid: c.iid, manual: manual.value }), signal: AbortSignal.timeout(START_TIMEOUT_MS) });
             if (!r.ok) {
                 throw new Error(await r.text());
             }

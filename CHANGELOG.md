@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Start on an issue no longer fails with "signal timed out" while the server is still fetching and booting: that request waits up to 5 minutes instead of 15 seconds.
 * Starting several issues at once no longer fails with "incorrect old value provided": `git fetch origin` runs one at a time per repo and later starts wait for it.
 * Start on an issue works for GitHub projects too: same assignee check, `<iid>-<slug>` branch from the milestone's or default branch, worktree and chat as on GitLab; Start (manual) reads it with `gh issue view`.
 * A GitLab board row without an MR gets "Open on GitLab" in its ⋮ menu, linking to its issue (from "#N" in its title or a branch "N-…").

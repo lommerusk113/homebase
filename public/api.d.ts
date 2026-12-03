@@ -175,6 +175,8 @@ interface WorkItem {
     manual?: boolean; // its chat is in manual mode
     firstTitle?: string | null;// the agent's spawn description, when a later SendMessage renamed the row
     pr: string | null;
+    /** GitLab issue page of a row without an MR (its "#N" or branch "N-…"), else null */
+    issueUrl?: string | null;
     forgeError?: string | null; // why the last MR/PR lookup (or its comments, "comments: …") failed, in plain words; the last good data is kept
     prState: PrState | null;
     column: Column;

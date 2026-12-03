@@ -433,6 +433,15 @@ export async function cached(key, ttl, fn) {
 }
 
 export const isGitLab = repo => repo.host.includes('gitlab');
+
+// The page of the GitLab issue a row without an MR works on ("#N" in its title, else a branch "N-slug"); null on GitHub or without a number.
+export function issueUrl(project, title, branch) {
+
+    const repo = repoPaths.get(project);
+    const iid = issueOf(title) ?? branch?.match(/^(\d+)-/)?.[1];
+
+    return repo && isGitLab(repo) && iid ? `https://${repo.host}/${repo.path}/-/issues/${iid}` : null;
+}
 // Every glab/gh call goes through one limiter, and an identical call already in flight is shared.
 const API_PARALLEL = 8;
 // ponytail: HOMEBASE_API_TIMEOUT_MS exists so the tests needn't wait a minute for a hung CLI

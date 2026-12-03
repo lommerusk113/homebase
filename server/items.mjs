@@ -1,7 +1,7 @@
 // Work-item rules (pure): one item per MR or loose agent, its column, lifecycle stage, next step, row action, gate badge and milestone.
 import { PR_URL } from './entries.mjs';
 import { USAGE_KEYS, IDLE_CUTOFF_MS, formatDuration, formatTokens } from './usage.mjs';
-import { mentionsMr, namesMr, mrRef, mrNumber, forgeWords } from './forge.mjs';
+import { mentionsMr, namesMr, mrRef, mrNumber, forgeWords, issueUrl } from './forge.mjs';
 import { waitsOnYou } from '../web/src/lib/waiting.ts';
 import { canned } from '../web/src/lib/canned.ts';
 import { sentRows, HOLD_MS } from './once.mjs';
@@ -568,6 +568,7 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
             helperDriver: agent?.helperDriver ?? null, // 'stream' (no tmux: step in with homebase helper tmux) or 'tmux'
             updated: itemUpdated(agent, it.linkedAt, prState),
             since: it.pr ? prState?.createdAt ?? null : Math.min(...agents.map(a => a.started ?? a.updated)), // its fixed order in its group: an MR's creation on the forge (else sessions.mjs's first seen), a helper's start
+            issueUrl: it.pr ? null : issueUrl(it.project, title, [prState?.branch, agent?.branch].find(b => b && b !== 'HEAD')),
             branch: [prState?.branch, agent?.branch].find(b => b && b !== 'HEAD') ?? null, // transcript gitBranch is unreliable inside worktrees; HEAD is a detached checkout
             stepAt: agent?.status === 'running' ? agent.stepAt ?? null : null,
             worktreePath: agent?.worktreePath ?? null,

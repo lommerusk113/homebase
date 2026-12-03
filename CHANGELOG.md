@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A GitLab board row without an MR gets "Open on GitLab" in its ⋮ menu, linking to its issue (from "#N" in its title or a branch "N-…").
 * A board row with an MR/PR gets "Open on GitHub" (or GitLab) in its ⋮ menu, opening it in a new tab.
 * Discuss first on a question card now starts the discussion at once: it picks Claude's own "Chat about this" (Claude drops the question and asks what to talk about) and focuses the box; the separate Chat about this button and the "Discussing…" mode are gone.
 * The board no longer sits on "Loading the milestone…" for a project with a stored milestone: it clears once the milestone's issues are in, or after 5 seconds.

@@ -123,11 +123,12 @@ async function fetchPr(url) {
 
     const repo = repoOfUrl(url);
     const view = fields => ghRun(repo, ['pr', 'view', url, '--json', fields], { timeout: apiTimeout() });
-    const fields = 'state,title,body,author,reviewDecision,isDraft,headRefName,baseRefName,milestone,reviewRequests,latestReviews,statusCheckRollup,headRefOid,updatedAt,createdAt,mergeable';
-    // a token without read:org (the personal one) can't read reviewRequests; the reviewers then come from the reviews alone
-    const { stdout } = await view(fields).catch(e => (/required scopes/.test(e.message) ? view(fields.replace('reviewRequests,', '')) : Promise.reject(e)));
+    // reviewRequests (GraphQL) needs read:org, which the tokens lack; the requested reviewers come from REST instead
+    const fields = 'state,title,body,author,reviewDecision,isDraft,headRefName,baseRefName,milestone,latestReviews,statusCheckRollup,headRefOid,updatedAt,createdAt,mergeable';
+    const [{ stdout }, asked] = await Promise.all([view(fields), api(repo, `repos/${repo.path}/pulls/${url.split('/').pop()}/requested_reviewers`).catch(() => null)]);
 
     const pr = JSON.parse(stdout);
+    pr.reviewRequests = [...(asked?.users ?? []).map(u => ({ login: u.login })), ...(asked?.teams ?? []).map(t => ({ name: t.slug }))];
     const ps = settle(ghPr(pr, url), prs.get(url)?.value);
     // only an unreviewed PR needs a suggestion; a failed lookup just leaves the generic "suggest who"
     ps.suggestedReviewer = !ps.reviewers.length && !ps.approved ? await suggestReviewer(repo, ps, pr.author?.login).catch(() => null) : null;

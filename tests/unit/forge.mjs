@@ -178,3 +178,20 @@ import { mr, fakeBin, withFakeGlab, glabMr, nextOf, colOf, actOf } from './helpe
     assert.equal(pickReviewer([]), null);
     console.log('ok pickReviewer');
 }
+
+{
+    // a GitHub PR with a requested reviewer waits on that reviewer (REST requested_reviewers; GraphQL reviewRequests needs read:org)
+    const pr = { state: 'OPEN', title: 'T', body: '', reviewDecision: 'REVIEW_REQUIRED', isDraft: false, headRefName: 'b', baseRefName: 'main', latestReviews: [], statusCheckRollup: [], mergeable: 'MERGEABLE', headRefOid: 'abc1234' };
+    writeFileSync(join(fakeBin, 'gh'), `#!/bin/sh\ncase "$*" in\n*requested_reviewers*) echo '{"users":[{"login":"stellanova88"}],"teams":[]}';;\n*) echo '${JSON.stringify(pr)}';;\nesac\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${fakeBin}:${path}`;
+    try {
+        const ps = await prState('https://github.com/o/r/pull/176');
+        assert.deepEqual(ps.reviewers, ['stellanova88']);
+        assert.equal(nextOf(ps, null), 'Waiting for review by stellanova88');
+        assert.deepEqual([colOf(ps, null, true), actOf('https://github.com/o/r/pull/176', ps, null, 'T')], ['review', null]);
+    } finally {
+        process.env.PATH = path;
+    }
+    console.log('ok requested reviewer');
+}

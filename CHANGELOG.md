@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Start on an issue sends its prompt right away: a chat with the prompt left unsent had no transcript, so it never showed on the board and the issue fell back to Unassigned. Starting again sends the prompt of a chat left that way.
 * Start on an issue no longer fails with "signal timed out" while the server is still fetching and booting: that request waits up to 5 minutes instead of 15 seconds.
 * Starting several issues at once no longer fails with "incorrect old value provided": `git fetch origin` runs one at a time per repo and later starts wait for it.
 * Start on an issue works for GitHub projects too: same assignee check, `<iid>-<slug>` branch from the milestone's or default branch, worktree and chat as on GitLab; Start (manual) reads it with `gh issue view`.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A not-started card's button: Start opens a new chat in its own worktree with the prompt typed in, unsent; "Check on it" shows the chat that already has it.
+// A not-started card's button: Start opens a new chat in its own worktree with the prompt sent; "Check on it" shows the chat that already has it.
 import { computed } from 'vue';
 import { IssuesKey, useInjected } from '@/keys';
 import type { Card } from '@/composables/useIssues';

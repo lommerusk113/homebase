@@ -120,7 +120,7 @@ export function useIssues() {
         return who.length && !who.some(p => p.username === data.value?.me?.username) ? `Assigned to ${who.map(p => firstName(p.name)).join(', ')}, only they can start it` : undefined;
     }
 
-    /** Start: the server makes the issue's branch and worktree and a chat there with the prompt typed in, unsent; this opens that chat. */
+    /** Start: the server makes the issue's branch and worktree and a chat there with the prompt sent; this opens that chat. */
     async function start(c: Card) {
 
         if (startsOn.has(c.iid) || workOn(c) || takenBy(c) || !data.value?.project) {

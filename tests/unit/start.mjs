@@ -60,6 +60,24 @@ import { join } from 'node:path';
     const gh = await startIssue({ project: 'beta', iid: 12 }, { ...base, issueOf: issue([me]), known: async () => [{ id: 'sess2', cwd: first.dir }] }).catch(x => x);
     assert.deepEqual([gh.sessionId, gh.reused], ['sess2', true], 'a GitHub issue starts the same way');
     assert.match(startPrompt(7, [], true, 'gh'), /`gh issue view 7 --comments`/);
+    // a fresh start names the chat up front with the prompt as its first message: Claude writes no transcript before one, so an
+    // unsent prompt left the chat off the board; it returns at once with the session id, nothing waits on a transcript
+    const made = [];
+    const sent = await startIssue({ project: 'beta', iid: 14 }, { ...base, issueOf: issue([]), nap: async () => {}, trustMs: 0, newId: () => 'id-14',
+        tmux: async a => { made.push(a); return { stdout: '' }; }, transcripts: async () => { throw new Error('no wait'); } });
+    assert.deepEqual([sent.sessionId, sent.tmux, sent.reused], ['id-14', 'cc-new-beta-14', false]);
+    assert.match(made[0].at(-1), /--session-id id-14 -- 'Assign #14 to me first \(it is unassigned\), then implement it\.'$/);
+    assert.ok(!made.some(a => a[0] === 'send-keys'), 'nothing typed into the composer');
+    // a chat left by an earlier start with its prompt still unsent in the composer gets it sent
+    const keys = [];
+    const leftover = await startIssue({ project: 'beta', iid: 14 }, { ...base, issueOf: issue([]), nap: async () => {}, trustMs: 0, waitMs: 1000, known: async () => [], transcripts: async () => [],
+        tmux: async a => {
+            if (a[0] === 'new-session') { throw new Error('duplicate session: cc-new-beta-14'); }
+            if (a[0] === 'display-message') { return { stdout: `${join(repo, '.claude', 'worktrees', '14-fix-login')}\n` }; }
+            if (a[0] === 'capture-pane') { return { stdout: '❯ Assign #14 to me first (it is unassigned), then implement it.\n' }; }
+            keys.push(a);
+        } });
+    assert.deepEqual([leftover.tmux, keys], ['cc-new-beta-14', [['send-keys', '-t', 'cc-new-beta-14', 'Enter']]]);
     assert.match(startPrompt(7, [], true), /`glab issue view 7 --comments`/);
 
     // one issue lookup for both forges: GitHub's payload as GitLab's shape, a PR number is no issue

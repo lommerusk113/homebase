@@ -1,5 +1,5 @@
 // "Start from issue": POST /api/issues/start { project, iid } makes the issue's branch and worktree from origin/<target>
-// and starts a chat there with the issue prompt typed into its composer, unsent. Never pushes, never touches a remote branch.
+// and starts a chat there with the issue prompt as its first message. Never pushes, never touches a remote branch.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
@@ -9,8 +9,8 @@ import { slug } from './items.mjs';
 import { canned } from '../web/src/lib/canned.ts';
 import { randomUUID } from 'node:crypto';
 import { tmux, sleep, sendSteps, claudeLine, rulesFile, quoted } from './tmux.mjs';
-import { markFeature } from './manual.mjs';
-import { capture, promptUp } from './startup.mjs';
+import { markFeature, markManual } from './manual.mjs';
+import { capture, promptUp, trustNewProject } from './startup.mjs';
 import { startChat, failer, listTranscripts } from './newproject.mjs';
 import { reviewRequest, reviewPrompt, reviewRef } from './reviews.mjs';
 
@@ -40,7 +40,7 @@ export function validateStart(body, repos = repoPaths) {
 /** The name of whoever has the issue when `me` is not one of them, else null (nobody, or me, may start it). */
 export const takenBy = (assignees, me) => (assignees?.length && !assignees.some(a => a.username === me?.username) ? assignees.map(a => a.name ?? a.username).join(', ') : null);
 
-// The wording is web/src/lib/canned.ts's, which the transcript parser recognises. Manual: read and discuss, sent; otherwise the prompt waits unsent.
+// The wording is web/src/lib/canned.ts's, which the transcript parser recognises. Sent as the chat's first message.
 export const startPrompt = (iid, assignees, manual = false, cli = 'glab') => canned(manual ? (cli === 'gh' ? 'startManualGh' : 'startManual') : assignees?.length ? 'start' : 'startUnassigned', iid).message;
 
 const git = (repo, ...args) => run('git', ['-C', repo, ...args], GIT).then(r => r.stdout.trim());
@@ -130,7 +130,7 @@ export function fetchOnce(dir, run) {
 export async function startIssue(body, deps = {}) {
 
     const { repos = repoPaths, issueOf = fetchIssue, meOf = signedIn, dirOf = repoDirOf,
-        tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions } = deps;
+        tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions, newId = randomUUID } = deps;
     const { project, iid, repo } = validateStart(body, repos);
     const manual = body.manual === true;
 
@@ -164,9 +164,31 @@ export async function startIssue(body, deps = {}) {
 
         const steps = [{ id: 'chat', label: 'Starting chat', state: 'pending' }];
         const name = `${project}-${iid}`.replace(/[^A-Za-z0-9._-]/g, '-');
+        const prompt = startPrompt(iid, assignees, manual, isGitLab(repo) ? 'glab' : 'gh');
+        // named up front with the prompt as its first message (as startReview does): Claude writes no transcript before its first
+        // message, and Homebase knows a chat only by its transcript, so a chat with the prompt left unsent never reached the board
+        const id = newId();
+        if (manual) {
+            markManual(id);
+        }
+        try {
+            await tm(['new-session', '-d', '-s', `cc-new-${name}`, '-x', '200', '-y', '50', '-c', dir, 'zsh', '-lic', claudeLine(` --session-id ${id} -- ${quoted(prompt)}`, rulesFile(), { manual })]);
+            await trustNewProject(`cc-new-${name}`, dir, { tm, nap, waitMs: trustMs }); // a new worktree may ask; the prompt runs once answered
+
+            return { ok: true, dir, tmux: `cc-new-${name}`, sessionId: id, reused, manual };
+        } catch (e) {
+            if (!/duplicate session/.test(`${e?.message} ${e?.stderr}`)) {
+                throw failer(steps)(0, e, `Starting Claude in ${dir} failed:`);
+            }
+        }
+        // a leftover chat of an earlier start: opened as it is; one that never sent its prompt (no transcript) sends it now
         const started = await startChat({ name, dir, steps, fail: failer(steps), tm, nap, transcripts, waitMs, trustMs, before: new Set(await transcripts(dir)), manual, known }, 0, `Starting Claude in ${dir} failed:`);
-        if (!started.reused) { // a leftover chat of an earlier start keeps what it has
-            await typePrompt(started.tmux, startPrompt(iid, assignees, manual, isGitLab(repo) ? 'glab' : 'gh'), manual, { tm, nap, waitMs });
+        if (!started.sessionId) {
+            if ((await capture(started.tmux, tm)).includes(prompt)) {
+                await tm(['send-keys', '-t', started.tmux, 'Enter']); // typed by an older start, waiting unsent in the composer
+            } else {
+                await typePrompt(started.tmux, prompt, true, { tm, nap, waitMs });
+            }
         }
 
         return { ok: true, dir, tmux: started.tmux, sessionId: started.sessionId, reused, manual };

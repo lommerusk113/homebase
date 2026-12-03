@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The row's first cell: its title (with, in the narrow board, its stage word and age) over its next step (Dismiss and Move to are in the row's ⋮).
+// The row's first cell: its title (with, in the narrow board, its stage word and age) over its next step (Dismiss and Move to are in the row's chevron menu).
 import { COL } from 'old/core.js';
 import { ago } from '@/lib/time';
 import { stateWord } from '@/lib/rows';

@@ -46,7 +46,7 @@ export default {
         await asPhone(page, async () => {
             await open({ project: 'all' });
             await pane(page, 'work');
-            await page.clickOn(`document.querySelector('#masters tr[data-key="asking:${IDS.asker}"] wa-button.step-in')`);
+            await page.openChat(`document.querySelector('#masters tr[data-key="asking:${IDS.asker}"]')`);
             await page.waitFor(`document.querySelector('#ptabs [data-pane="chat"]').getAttribute('aria-pressed') === 'true' && ${shown('feed')}`, { what: 'the Chat tab after stepping in' });
         });
     },

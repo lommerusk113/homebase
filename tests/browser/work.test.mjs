@@ -213,11 +213,11 @@ export default {
                 if (s.id === "${IDS.other}") Object.assign(s, { parentId: "${IDS.master}", status: 'working', home: null, helper: { closed: false, tmux: 'cc-aaaaaaaa', driver: 'tmux' } });
             }
             return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
-        const link = `${row(`asking:${IDS.master}`)}?.querySelector('td.act wa-button.step-in')`;
-        await page.waitFor(link, { what: "the main chat's Needs you row with Open chat" });
+        const mrow = row(`asking:${IDS.master}`);
+        await page.waitFor(`${mrow}?.querySelector('.row-menu')`, { what: "the main chat's Needs you row with Open chat" });
         await page.ev(`import('/chat.js').then(m => m.focusChat('${IDS.other}'))`); // the pane on another chat: the helper's own
         await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.other}')`, { what: 'the helper in the pane' });
-        await page.clickOn(link);
+        await page.openChat(mrow);
         await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.master}')`, { what: 'that chat in the pane' });
     },
 
@@ -229,7 +229,6 @@ export default {
         await page.waitFor(`document.querySelector('#masters .g-doing tr[data-key="${key}"]')`, { what: 'the main chat row in Doing' });
         assert.equal(await page.ev(`${row(key)}.querySelector('b').textContent.split(' ').filter(Boolean).join(' ')`), 'Main chat Login work', "the chat's own name, as the pane header shows it");
         assert.equal(await page.ev(`${row(key)}.querySelector('.next').textContent`), 'alpha · Now: Where the move stands · for 2m', 'the reply topic is what it does now');
-        assert.equal(await page.ev(`(() => { const r = ${row(key)}, t = r.querySelector('b').getBoundingClientRect(), i = r.querySelector('td.act wa-button.step-in').getBoundingClientRect(); return i.left > t.left && i.top < t.bottom; })()`), true, 'the Open chat icon sits in the action column on the title line');
         assert.equal(await page.ev(`!!document.querySelector('#masters tr[data-key="asking:${IDS.master}"]')`), false, 'working, so not in Needs you');
         await page.click(`#masters tr[data-key="${key}"]`);
         await page.waitFor(`!document.getElementById('c-back').hidden`, { what: 'the master chat to open with a way back' });
@@ -364,11 +363,9 @@ export default {
     },
 
     'Step in opens a helper\'s own messages in the chat pane, read-only; Back returns': async ({ page, open, IDS }) => {
-        const step = `${row('agent-stopped')}?.querySelector('wa-button.step-in')`;
         await open();
-        await page.waitFor(step, { what: 'the helper row with its Open chat icon' });
-        assert.deepEqual(await page.ev(`[${step}.getAttribute('aria-label'), ${step}.title]`), ['Open chat', 'Open chat']);
-        await page.clickOn(step);
+        await page.waitFor(`${row('agent-stopped')}?.querySelector('.row-menu')`, { what: 'the helper row with its menu' });
+        await page.openChat(row('agent-stopped'));
         await page.waitFor(`document.getElementById('feed').textContent.includes('Find out why the auth test is flaky')`, { what: "the helper's own message in the feed" });
         assert.equal(await page.ev(`document.getElementById('c-focus').textContent`), 'Helper: Investigate flaky test');
         assert.match(await page.ev(`document.getElementById('c-back').textContent`), /^← Back to /);

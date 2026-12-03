@@ -233,7 +233,7 @@ export default {
                     : answerPosts(q));
         await page.waitFor(`document.querySelector('[data-key="asking:${IDS.master}"] small.next')?.textContent.startsWith('A background helper is asking')`, { what: 'the main chat row saying a helper asks' });
         assert.equal(await page.ev(`document.getElementById('ask').hidden`), true, 'no card in the main chat');
-        await page.clickOn(`document.querySelector('#masters tr[data-key="agent-stopped"] wa-button.step-in')`);
+        await page.openChat(`document.querySelector('#masters tr[data-key="agent-stopped"]')`);
         await page.waitFor(`document.getElementById('c-focus').textContent === 'Helper: Investigate flaky test' && !document.getElementById('ask').hidden`, { what: "the card in the helper's chat" });
         assert.ok(await page.ev(`document.querySelector('#masters tr[data-key="agent-stopped"] .needs-you-mark')`), "the helper's row says Needs you");
         await page.click('#ask-opts wa-button');

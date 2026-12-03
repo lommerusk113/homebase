@@ -94,12 +94,11 @@ export default {
         assert.equal(await page.ev(`${back}.hidden`), false);
     },
 
-    'a chat row has the Open chat icon, and the icon opens that chat': async ({ page, open, IDS }) => {
+    'a chat row\'s menu has Open chat, and it opens that chat': async ({ page, open, IDS }) => {
         await open({ project: 'all', chat: IDS.worker });
-        const icon = `document.querySelector('${row(IDS.asker)} wa-button.step-in')`;
-        await page.waitFor(icon, { what: 'the icon on the asking row' });
-        assert.deepEqual(await page.ev(`[${icon}.getAttribute('aria-label'), ${icon}.title]`), ['Open chat', 'Open chat']);
-        await page.clickOn(icon);
+        const asker = `document.querySelector('${row(IDS.asker)}')`;
+        await page.waitFor(`${asker}?.querySelector('.row-menu')`, { what: 'the menu on the asking row' });
+        await page.openChat(asker);
         await page.waitFor(`!document.getElementById('ask').hidden && /Which database/.test(document.getElementById('ask-q').textContent)`, { what: "that chat's question" });
     },
 

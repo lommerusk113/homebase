@@ -43,7 +43,7 @@ export default {
         assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/stop?id=${IDS.other}`)), 'stopped by its id');
 
         // step in: the helper's own chat, Back returns to the parent (the main chat here, so the focus ends)
-        await page.clickOn(`${row}.querySelector('wa-button.step-in')`);
+        await page.openChat(row);
         await page.waitFor(`import('/core.js').then(m => m.state.focus === '${IDS.other}') && !${back}.hidden`, { what: "the helper's chat in the pane" });
         assert.ok((await page.ev(`document.getElementById('c-name').textContent`)).startsWith('Helper · '));
         assert.notEqual(await page.ev(`${back}.textContent`), '← Back to main');
@@ -56,14 +56,14 @@ export default {
         const note = 'Closed — Re-open it from its row to continue on branch helper/tidy';
         await open();
         await page.ev(asHelper(IDS, note));
-        await page.waitFor(`${row}?.querySelector('wa-button.step-in')`, { what: "the closed helper's row" });
+        await page.waitFor(`${row}?.querySelector('.row-menu')`, { what: "the closed helper's row" });
         assert.equal(await page.ev(`!!${row}.querySelector('.stop-btn')`), false, 'no Stop once closed');
         await page.clickOn(`${row}.querySelector('.reopen-btn')`);
         for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/helpers/reopen')); i++) {
             await sleep(100);
         }
         assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/reopen?id=${IDS.other}`)), 'Re-open posts its id');
-        await page.clickOn(`${row}.querySelector('wa-button.step-in')`);
+        await page.openChat(row);
         await page.waitFor(`document.getElementById('msg').getAttribute('placeholder') === ${JSON.stringify(note)}`, { what: "the composer's closed note" });
         assert.equal(await page.ev(`document.getElementById('msg').disabled`), true);
     },

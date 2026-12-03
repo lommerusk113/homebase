@@ -111,6 +111,11 @@ export async function connect(port) {
                 throw new Error(`the click on ${what} moved before it landed: it hit ${miss}`);
             }
         },
+        // Open chat from a board row's chevron menu: opens the menu of the row (a page expression), then clicks its Open chat.
+        async openChat(rowExpr) {
+            await page.clickOn(`${rowExpr}.querySelector('.row-menu > summary')`, 'the row menu');
+            await page.clickOn(`[...${rowExpr}.querySelectorAll('.rm-list button')].find(b => b.textContent.trim() === 'Open chat')`, 'Open chat in the row menu');
+        },
         close: () => ws.close()
     };
 

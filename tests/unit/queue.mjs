@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { queueStep, advanceQueue, placeOf, restoreQueue } from '../../server/queue.mjs';
 
-const ok = { state: 'open', approved: true, reviewRequired: true, ready: true, blocked: null, ci: null, sha: 'aaa1111', target: 'main' };
+const ok = { state: 'open', approved: true, ready: true, blocked: null, ci: null, sha: 'aaa1111', target: 'main' };
 assert.equal(queueStep(ok).do, 'merge');
 assert.equal(queueStep({ ...ok, ready: false, blocked: 'rebase' }).do, 'rebase');
 assert.equal(queueStep({ ...ok, ready: false, ci: 'running' }).do, 'wait');
@@ -18,7 +18,6 @@ assert.deepEqual(queueStep({ ...ok, ci: 'failing' }), { do: 'fix', kind: 'pipeli
 for (const [why, ps] of [['approval', { approved: false }], ['draft', { draft: true }], ['discussions', { changes: true }]]) {
     assert.equal(queueStep({ ...ok, blocked: 'conflict', ...ps }).do, 'stop', `conflict and ${why}`);
 }
-assert.equal(queueStep({ ...ok, approved: false, reviewRequired: false }).do, 'merge', 'a project that needs no approval');
 console.log('ok queue step');
 
 // one per target: only the oldest of a line moves; a rebase leaves it in the queue, a merge takes it out, a failure stops it with the reason

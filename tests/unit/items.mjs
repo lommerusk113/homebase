@@ -95,9 +95,9 @@ assert.deepEqual(forged.map(i => [i.key, i.sessionId, i.column]), [[mr(1), 'old'
 // Rebase: a GitLab MR that is only behind asks GitLab (kind rebase, the chat message kept as the fallback); a conflicted one asks the chat
 {
     const rows = (blocked, more) => workItems([{ id: 's', project: 'p', prs: [{ url: mr(71), at: 1 }], agents: [] }], () => open({ blocked, branch: 'b71', ...more }), 10, new Map());
-    const [behind] = rows('rebase', { reviewRequired: true }), [conflicted] = rows('conflict');
+    const [behind] = rows('rebase'), [conflicted] = rows('conflict');
     // behind and nothing else in the way: Ready to merge, the one Merge button (the queue rebases it)
-    assert.deepEqual((([r]) => [r.column, r.action.kind, r.action.label])(rows('rebase', { approved: true, reviewRequired: true })), ['ready', 'merge', 'Merge']);
+    assert.deepEqual((([r]) => [r.column, r.action.kind, r.action.label])(rows('rebase', { approved: true })), ['ready', 'merge', 'Merge']);
     assert.equal(behind.action.kind, 'rebase');
     assert.match(behind.action.message, /^Rebase !71 .*onto its target/);
     assert.deepEqual([conflicted.action.kind, conflicted.action.helper, conflicted.action.label], ['helper', 'conflict', 'Rebase']);

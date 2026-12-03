@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* An open PR/MR nobody has approved shows Needs a reviewer with Request review, not Ready to merge, also on GitHub repos that require no approval.
 * A board row's ⋮ menu button is visible all the time instead of only on hover.
 * A board row's menu button is three vertical dots, and Open chat moved from the row into that menu (first item); a row asking you still shows its Needs you marker.
 * A chat started on an issue shows on the board (Claude is working, Needs you, stopped) and keeps its issue card taken while it works through helpers: it runs in the issue's worktree, so it was never counted as a chat of its own and the board read "No PRs or subagents right now".

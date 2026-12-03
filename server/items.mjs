@@ -86,9 +86,7 @@ function mrNext(prState, mr) {
         return `Draft — mark it ready for review${open}`;
     }
     if (prState.ready) {
-        // GitHub with no review required is ready unapproved: it says Ready, not Approved
-        const ok = prState.approvedBy?.length ? `Approved by ${prState.approvedBy.join(', ')}` : prState.approved === false ? 'Ready' : 'Approved';
-        return `${ok} — merge it${open}`;
+        return `Approved${prState.approvedBy?.length ? ` by ${prState.approvedBy.join(', ')}` : ''} — merge it${open}`;
     }
 
     if (prState.approved) { // approved, but the forge doesn't call it mergeable yet (no pipeline yet, still checking)
@@ -103,7 +101,7 @@ function mrNext(prState, mr) {
 // requires them resolved). On GitHub a PR that can't merge always has another reason (review, draft, CI, conflict).
 // An MR whose one blocker is being behind its target (GitLab only; a real conflict, draft, missing approval, threads and a
 // pipeline each keep it in Needs you with the chat's Rebase).
-const behindOnly = ps => ps.blocked === 'rebase' && !ps.draft && !ps.ci && (ps.approved || !ps.reviewRequired) && ps.mergeStatus !== 'discussions_not_resolved';
+const behindOnly = ps => ps.blocked === 'rebase' && !ps.draft && !ps.ci && ps.approved && ps.mergeStatus !== 'discussions_not_resolved';
 const waitsOnThreads = ps => !!ps.replied && !ps.ready && ps.mergeStatus === 'discussions_not_resolved';
 
 // The step review comments ask for, or null when there are none.

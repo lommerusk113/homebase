@@ -28,10 +28,9 @@ const kinds = [
     ['changes', open({ changes: true, ci: 'failing', blocked: 'conflict' }), 'needs-you', 'Fix & reply'],
     ['failing', open({ ci: 'failing', blocked: 'conflict' }), 'needs-you', 'Fix pipeline'],
     ['conflict', open({ blocked: 'conflict' }), 'needs-you', 'Rebase'],
-    ['conflict', open({ blocked: 'rebase', reviewRequired: true }), 'needs-you', 'Rebase'], // behind, but not approved: the chat's Rebase
-    ['conflict', open({ blocked: 'rebase', approved: true, reviewRequired: true, draft: true }), 'needs-you', 'Rebase'],
+    ['conflict', open({ blocked: 'rebase' }), 'needs-you', 'Rebase'], // behind, but not approved: the chat's Rebase
+    ['conflict', open({ blocked: 'rebase', approved: true, draft: true }), 'needs-you', 'Rebase'],
     ['ready', open({ blocked: 'rebase', approved: true }), 'ready', 'Merge'], // only behind: Merge queues it, the queue rebases it
-    ['ready', open({ blocked: 'rebase', reviewRequired: false }), 'ready', 'Merge'],
     ['blocked', open({ blocked: 'checks', draft: true }), 'review', 'Review'],
     ['draft', open({ draft: true }), 'needs-you', 'Mark ready'],
     ['pipeline', open({ draft: true, ci: 'running' }), 'review', 'Review'],
@@ -176,15 +175,15 @@ assert.match(row(conflict, [main(), asks]).next, /^Asks: !1: keep both migration
     assert.deepEqual(shown(row(null, [main()], sent(NOW - 1000))), ['doing', null]);
 }
 {
-    // a PR that needs no review, with replied threads: Ready, not Approved, and mergeable
-    const x = row(open({ ready: true, approved: false, replied: 1, repliedTo: ['Bo'], sha: 'abc1234' }));
-    assert.deepEqual([x.next, ...shown(x)], ['Ready — merge it · 1 open thread', 'ready', 'Merge']);
+    // an unreviewed GitHub PR (empty reviewDecision) is not ready: Needs a reviewer, Request review
+    const gh = settle(ghPr({ state: 'OPEN', title: 't', headRefName: 'b', baseRefName: 'main', isDraft: false, reviewDecision: '', mergeable: 'MERGEABLE', headRefOid: 'abc1234' }, 'https://github.com/o/p/pull/9'), null);
+    const x = row(open(gh));
+    assert.deepEqual([gh.ready, x.next, ...shown(x)], [false, 'Needs a reviewer', 'review', 'Request review']);
 }
 {
     // texts that say what the button does, and who acts
     assert.equal(row(open({ reviewers: ['Ann'] }), [main({ agents: [helper({ status: 'stopped' })] })]).next, 'Helper stopped — Continue resumes it');
     assert.equal(row(open({ ready: true, approved: true, replied: 2, repliedTo: ['Ann'] })).next, 'Approved — merge it · 2 open threads');
-    assert.equal(row(open({ ready: true, approved: false })).next, 'Ready — merge it', 'GitHub without a required review: not Approved');
     assert.equal(row(open({ ready: true, approved: false, unanswered: 1, unansweredBy: ['Bo'] })).next, "Reply to Bo's comment", 'unreviewed GitHub PR: no Approved');
     assert.match(row(open({ approved: true, ci: 'running', unanswered: 1, unansweredBy: ['Bo'] })).next, /^Approved — 1 unanswered comment from Bo/);
     const notYet = row(open({ approved: true, approvedBy: ['Ann'] }));

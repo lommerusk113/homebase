@@ -104,7 +104,6 @@ async function fetchPr(url) {
             reviewers: (mr.reviewers ?? []).map(r => r.name),
             approved: approvedBy.length > 0,
             approvedBy,
-            reviewRequired: true,
             // mergeability: true, false, or null while GitLab still checks
             mergeable: CHECKING.includes(status) ? null : status === 'mergeable',
             mergeStatus: status ?? null, // why GitLab won't merge it yet
@@ -146,7 +145,6 @@ export function ghPr(pr, url) {
         reviewers: [...new Set([...(pr.reviewRequests ?? []).map(r => r.login ?? r.name), ...reviews.map(r => r.author?.login)].filter(Boolean))],
         approved: pr.reviewDecision === 'APPROVED',
         approvedBy: reviews.filter(r => r.state === 'APPROVED').map(r => r.author?.login).filter(Boolean),
-        reviewRequired: !!pr.reviewDecision, // an empty reviewDecision: the repo requires no review (hobby repos without branch protection)
         mergeable: pr.mergeable === 'UNKNOWN' ? null : pr.mergeable !== 'CONFLICTING', // UNKNOWN: GitHub still computing
         mergeStatus: null,
         blocked: pr.mergeable === 'CONFLICTING' ? 'conflict' : null,
@@ -169,7 +167,7 @@ export function settle(answer, prev) {
     const kept = answer.state === 'open' && answer.mergeable == null && prev?.sha && prev.sha === answer.sha && prev.mergeable != null;
     const ps = kept ? { ...answer, mergeable: prev.mergeable, blocked: prev.blocked, mergeStatus: prev.mergeStatus } : answer;
 
-    return { ...ps, ready: ps.state === 'open' && ps.mergeable === true && !ps.blocked && !ps.draft && !ps.ci && (ps.approved || !ps.reviewRequired) };
+    return { ...ps, ready: ps.state === 'open' && ps.mergeable === true && !ps.blocked && !ps.draft && !ps.ci && ps.approved };
 }
 
 // The one write: merges a GitLab MR now, only while its head is still `sha` (what the board showed approved). No auto-merge;

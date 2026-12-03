@@ -32,7 +32,7 @@ export function queueStep(ps) {
     if (ps.changes || ps.mergeStatus === 'discussions_not_resolved') {
         return stop('it has unresolved discussions');
     }
-    if (ps.reviewRequired && !ps.approved) {
+    if (!ps.approved) {
         return stop('it needs approval');
     }
     // only a conflict or a failed pipeline can be fixed by its chat; one that also needs approval or threads would only wait again

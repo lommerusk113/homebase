@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Start on an issue works for GitHub projects too: same assignee check, `<iid>-<slug>` branch from the milestone's or default branch, worktree and chat as on GitLab; Start (manual) reads it with `gh issue view`.
 * A GitLab board row without an MR gets "Open on GitLab" in its ⋮ menu, linking to its issue (from "#N" in its title or a branch "N-…").
 * A board row with an MR/PR gets "Open on GitHub" (or GitLab) in its ⋮ menu, opening it in a new tab.
 * Discuss first on a question card now starts the discussion at once: it picks Claude's own "Chat about this" (Claude drops the question and asks what to talk about) and focuses the box; the separate Chat about this button and the "Discussing…" mode are gone.

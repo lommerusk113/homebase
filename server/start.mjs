@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
-import { api, isGitLab, signedIn } from './forge.mjs';
+import { fetchIssue, isGitLab, signedIn, forgeWords } from './forge.mjs';
 import { repoPaths, sessions } from './sessions.mjs';
 import { slug } from './items.mjs';
 import { canned } from '../web/src/lib/canned.ts';
@@ -22,7 +22,7 @@ const inFlight = new Set();
 /** Branch name part of a title: [a-z0-9-] only, at most 40 characters, no trailing dash. */
 export const branchSlug = title => slug(String(title ?? '')).slice(0, 40).replace(/-$/, '') || 'issue';
 
-/** Request validation: iid is digits, project is one Homebase knows (a GitLab one: GitHub hobby repos have no issues). */
+/** Request validation: iid is digits, project is one Homebase knows (GitLab or GitHub). */
 export function validateStart(body, repos = repoPaths) {
 
     const { project, iid } = body ?? {};
@@ -33,9 +33,6 @@ export function validateStart(body, repos = repoPaths) {
     if (!repo) {
         throw bad('unknown project', 404);
     }
-    if (!isGitLab(repo)) {
-        throw bad('only GitLab projects have issues to start from', 400);
-    }
 
     return { project, iid: String(iid), repo };
 }
@@ -44,7 +41,7 @@ export function validateStart(body, repos = repoPaths) {
 export const takenBy = (assignees, me) => (assignees?.length && !assignees.some(a => a.username === me?.username) ? assignees.map(a => a.name ?? a.username).join(', ') : null);
 
 // The wording is web/src/lib/canned.ts's, which the transcript parser recognises. Manual: read and discuss, sent; otherwise the prompt waits unsent.
-export const startPrompt = (iid, assignees, manual = false) => canned(manual ? 'startManual' : assignees?.length ? 'start' : 'startUnassigned', iid).message;
+export const startPrompt = (iid, assignees, manual = false, cli = 'glab') => canned(manual ? (cli === 'gh' ? 'startManualGh' : 'startManual') : assignees?.length ? 'start' : 'startUnassigned', iid).message;
 
 const git = (repo, ...args) => run('git', ['-C', repo, ...args], GIT).then(r => r.stdout.trim());
 const has = (repo, ref) => git(repo, 'rev-parse', '--verify', '--quiet', ref).then(() => true, () => false);
@@ -123,7 +120,7 @@ async function typePrompt(name, text, send, { tm, nap, waitMs }) {
 /** POST /api/issues/start. -> { ok, dir, tmux, sessionId, reused }. */
 export async function startIssue(body, deps = {}) {
 
-    const { repos = repoPaths, issueOf = (repo, iid) => api(repo, `projects/${encodeURIComponent(repo.path)}/issues/${iid}`), meOf = signedIn, dirOf = repoDirOf,
+    const { repos = repoPaths, issueOf = fetchIssue, meOf = signedIn, dirOf = repoDirOf,
         tmux: tm = tmux, nap = sleep, transcripts = listTranscripts, waitMs = 20_000, trustMs = 60_000, known = sessions } = deps;
     const { project, iid, repo } = validateStart(body, repos);
     const manual = body.manual === true;
@@ -131,9 +128,9 @@ export async function startIssue(body, deps = {}) {
     const issue = await issueOf(repo, iid).catch(() => { throw bad(`could not read issue #${iid}`, 502); });
     const me = await meOf(repo);
     if (!me) {
-        throw bad('could not tell who you are on GitLab', 502);
+        throw bad(`could not tell who you are on ${forgeWords(project).forge}`, 502);
     }
-    const assignees = (issue.assignees ?? []).map(a => ({ name: a.name, username: a.username }));
+    const assignees = issue.assignees ?? [];
     const owner = takenBy(assignees, me);
     if (owner) {
         throw bad(`Assigned to ${owner}, only they can start it`, 403);
@@ -160,7 +157,7 @@ export async function startIssue(body, deps = {}) {
         const name = `${project}-${iid}`.replace(/[^A-Za-z0-9._-]/g, '-');
         const started = await startChat({ name, dir, steps, fail: failer(steps), tm, nap, transcripts, waitMs, trustMs, before: new Set(await transcripts(dir)), manual, known }, 0, `Starting Claude in ${dir} failed:`);
         if (!started.reused) { // a leftover chat of an earlier start keeps what it has
-            await typePrompt(started.tmux, startPrompt(iid, assignees, manual), manual, { tm, nap, waitMs });
+            await typePrompt(started.tmux, startPrompt(iid, assignees, manual, isGitLab(repo) ? 'glab' : 'gh'), manual, { tm, nap, waitMs });
         }
 
         return { ok: true, dir, tmux: started.tmux, sessionId: started.sessionId, reused, manual };

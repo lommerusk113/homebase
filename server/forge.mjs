@@ -472,6 +472,17 @@ export async function pages(repo, path) {
 
 // { name, username } of a GitLab user or a GitHub login (GitHub's issue payload has no display name).
 export const person = u => ({ name: u.name ?? u.login, username: u.username ?? u.login });
+// One issue of either forge as { title, assignees: [{ name, username }], milestone: { title } | null }; a GitHub PR number is no issue.
+export async function fetchIssue(repo, iid, get = api) {
+
+    const i = await get(repo, isGitLab(repo) ? `projects/${encodeURIComponent(repo.path)}/issues/${iid}` : `repos/${repo.path}/issues/${iid}`);
+    if (i.pull_request) {
+        throw new Error(`#${iid} is a pull request`);
+    }
+
+    return { title: i.title, assignees: (i.assignees ?? []).map(person), milestone: i.milestone ? { title: i.milestone.title } : null };
+}
+
 // The signed-in user of a repo's forge account: whoAmI throws when the lookup fails, signedIn answers null then. Cached
 // 24 h per account and host; a failure is never cached, so the next call asks again.
 const ME_TTL_MS = 24 * 3600_000;

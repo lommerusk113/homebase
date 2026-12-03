@@ -24,9 +24,10 @@ import { join } from 'node:path';
 
     const repos = new Map([['alpha', { host: 'gitlab.com', path: 'acme/alpha' }], ['beta', { host: 'github.com', path: 'acme/beta' }]]);
     assert.deepEqual(validateStart({ project: 'alpha', iid: 12 }, repos), { project: 'alpha', iid: '12', repo: repos.get('alpha') });
+    assert.deepEqual(validateStart({ project: 'beta', iid: 3 }, repos), { project: 'beta', iid: '3', repo: repos.get('beta') }, 'a GitHub project starts too');
     const statusOf = body => { try { validateStart(body, repos); } catch (e) { return e.status; } };
     for (const [body, status] of [[{ project: 'alpha', iid: '1; rm' }, 400], [{ project: 'alpha', iid: '-1' }, 400], [{ project: 'alpha' }, 400], [null, 400],
-        [{ project: 'nope', iid: 1 }, 404], [{ project: '__proto__', iid: 1 }, 404], [{ project: 'beta', iid: 1 }, 400]]) {
+        [{ project: 'nope', iid: 1 }, 404], [{ project: '__proto__', iid: 1 }, 404]]) {
         assert.equal(statusOf(body), status, JSON.stringify(body));
     }
 
@@ -56,6 +57,21 @@ import { join } from 'node:path';
     assert.deepEqual([e.status, e.message], [403, 'Assigned to Ann, only they can start it']);
     const r = await startIssue({ project: 'alpha', iid: 12 }, { ...base, issueOf: issue([me]), known: async () => [{ id: 'sess1', cwd: first.dir }] }).catch(x => x);
     assert.deepEqual([r.sessionId, r.reused], ['sess1', true]);
+    const gh = await startIssue({ project: 'beta', iid: 12 }, { ...base, issueOf: issue([me]), known: async () => [{ id: 'sess2', cwd: first.dir }] }).catch(x => x);
+    assert.deepEqual([gh.sessionId, gh.reused], ['sess2', true], 'a GitHub issue starts the same way');
+    assert.match(startPrompt(7, [], true, 'gh'), /`gh issue view 7 --comments`/);
+    assert.match(startPrompt(7, [], true), /`glab issue view 7 --comments`/);
+
+    // one issue lookup for both forges: GitHub's payload as GitLab's shape, a PR number is no issue
+    const { fetchIssue } = await import('../../server/forge.mjs');
+    const calls = [];
+    const fake = answer => async (repo, path) => { calls.push(path); return answer; };
+    assert.deepEqual(await fetchIssue({ host: 'github.com', path: 'acme/beta' }, '5', fake({ title: 'T', assignees: [{ login: 'ann' }], milestone: { title: 'v2' } })),
+        { title: 'T', assignees: [{ name: 'ann', username: 'ann' }], milestone: { title: 'v2' } });
+    assert.deepEqual(await fetchIssue({ host: 'gitlab.com', path: 'acme/alpha' }, '5', fake({ title: 'G', assignees: [{ name: 'Ann', username: 'ann' }], milestone: null })),
+        { title: 'G', assignees: [{ name: 'Ann', username: 'ann' }], milestone: null });
+    assert.deepEqual(calls, ['repos/acme/beta/issues/5', 'projects/acme%2Falpha/issues/5']);
+    await assert.rejects(fetchIssue({ host: 'github.com', path: 'acme/beta' }, '6', fake({ title: 'PR', pull_request: {} })));
 }
 
 // manual mode: claudeLine adds the rule only for manual chats, and a marked chat keeps it on resume

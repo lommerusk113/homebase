@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* An issue card says "in progress" only when a live row works on it; a chat that merely mentioned the issue leaves the card as it was (Check on it still opens that chat).
 * Start on an issue and Start feature no longer switch your view to the new chat: it starts in the background, the card says Starting…, and the chat appears as a row you can step into.
 * Opening a closed helper's chat, or typing a message to it, re-opens it by itself (same session, worktree and model) while its worktree exists; Re-open on its row still works for the rest.
 * Helpers are no longer closed ("its parent chat is gone") when their parent chat was closed as idle: it reopens from its row, so its helpers, working, waiting or finished, stay open.

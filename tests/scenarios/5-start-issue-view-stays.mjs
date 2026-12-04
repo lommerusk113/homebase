@@ -1,5 +1,5 @@
 // Start on an issue, the view stays: with chat A open, Start on #30 starts its chat in the background. The open chat and the saved
-// binding stay A, a row for the new chat appears and the card reads "starting…". Phase 2: a poll that misses A leaves the pane on A
+// binding stay A, a row for the new chat appears and the card reads "starting…". A poll that misses A leaves the pane on A
 // and saves nothing. Phase 6: the card reads "in progress" once that chat works (today it falls back to "not started"), and chat B
 // merely naming #6 in its prompt makes no "starting" row and leaves #8's card alone.
 // The server's own start (worktree, tmux, trust dialog) is played here when the page posts it: startIssue has its unit tests.
@@ -40,9 +40,9 @@ export default async t => {
         return { body: 'ok' }; // nothing else reaches the server: no send types into a chat
     };
     await page.goto(base);
-    await page.ev(`localStorage.clear(); ${Object.entries({ tracked: '["alpha","beta","gamma"]', project: 'alpha', tab: 'issues', chat: A, 'auto-compact': '0' }).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')}`);
-    await page.goto(base);
-    await page.waitFor(`localStorage.getItem('chat:alpha') === ${JSON.stringify(A)}`, { what: 'chat A bound' });
+    await page.ev(`localStorage.clear(); ${Object.entries({ tracked: '["alpha","beta","gamma"]', project: 'alpha', tab: 'issues', chat: A, 'chat:alpha': A, 'auto-compact': '0' }).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')}`);
+    await page.goto(base); // A bound as a click would save it: a shown fallback is never saved (phase 2)
+    await page.waitFor(`${openChat}.then(id => id === ${JSON.stringify(A)})`, { what: 'chat A open' });
     await page.waitFor(`${card(30)}?.querySelector('.act-btn') && !${card(30)}.querySelector('.act-btn').disabled`, { what: 'the Start button on #30' });
     t.check(await page.ev(cardState(30)) === 'not started', 'card #30 reads not started');
 
@@ -63,7 +63,6 @@ export default async t => {
     t.check(samples.some(x => x.row), 'a row for the new chat appeared');
     t.check(samples.some(x => x.st === 'starting…'), 'the card read starting…');
 
-    t.phase(2, 'select() only on a gesture: pickChat shows a fallback but never saves it');
     const without = (await t.sessions()).filter(s => s.id !== A);
     const before = page.route;
     page.route = q => (q.method === 'GET' && q.url.includes('/api/sessions') ? { body: JSON.stringify(without), headers: { 'content-type': 'application/json' } } : before(q));

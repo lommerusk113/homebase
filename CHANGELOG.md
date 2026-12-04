@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Helpers are no longer closed ("its parent chat is gone") when their parent chat was closed as idle: it reopens from its row, so its helpers, working, waiting or finished, stay open.
 * A headless helper's question shows its options as answer buttons on its Needs you row, and an asking row no longer offers Plan it. Its options also survive Claude's own permission prompt for the question.
 * A helper whose Claude process is gone (e.g. after a crash) no longer shows "Asks a question" in Needs you: nothing can answer it; a message to it resumes it.
 * Review on a "Review requested" MR no longer switches your view to the new review chat: it starts in the background and the row says Reviewing….

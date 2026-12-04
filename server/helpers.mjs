@@ -12,6 +12,7 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
+import { isIdleClosed } from './idle.mjs'; // circular (idle.mjs imports wakeClock): only called at run time
 import { streamDriver, isStream, startChild, closeChild, view as streamView } from './stream.mjs';
 
 const run = promisify(execFile);
@@ -298,7 +299,8 @@ export function reapDecisions(registry, list, live, now = Date.now(), awake = 0)
         const v = helperView(h, list, live, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
         const quiet = since == null ? 0 : now - Math.max(since, awake);
         const parent = chatIn(list, parentTmux(h));
-        const parentGone = !live.has(parentTmux(h));
+        // a parent closed by Homebase (idle.mjs) is reopenable, not gone: its helpers stay whatever they do
+        const parentGone = !live.has(parentTmux(h)) && !isIdleClosed(h.parent) && !isIdleClosed(parent?.id);
         const why = v.status === 'exited' ? 'its claude exited'
             // a parent closed as idle (idle.mjs) looks gone too: a helper waiting on you stays answerable (24 h rule below)
             : parentGone && now - (parent?.lastActivity ?? parent?.updated ?? 0) > PARENT_GONE_MS && !['working', 'starting', 'asking', 'needs you'].includes(v.status) ? 'its parent chat is gone'

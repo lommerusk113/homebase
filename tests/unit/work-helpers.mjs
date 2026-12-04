@@ -1,10 +1,11 @@
 // Work helpers in their own tmux (server/helpers.mjs) and the CLI that drives them (bin/homebase.mjs), with fake tmux and git.
 process.env.HOMEBASE_HELPER_DRIVER = 'tmux'; // this test covers the tmux driver; tests/unit/stream.mjs covers the stream one
 import assert from 'node:assert/strict';
-import { mkdtempSync, statSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
+import { loadIdleClosed } from '../../server/idle.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
 import { callerTmux, parseArgs, readOut, wait, sendTo, api } from '../../bin/homebase.mjs';
 import { createServer } from 'node:http';
@@ -362,6 +363,16 @@ console.log('ok helper nesting');
     assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { needsYou: true, lastActivity: T - M })], noParent, T), [], 'needs you');
     assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { asking: true, status: 'waiting', lastActivity: T - M })], noParent, T), [], 'asking');
     assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), new Set(['cc-00000003', 'cc-00000090']), T), [], 'parent alive');
+    // an idle-closed parent is reopenable, not gone: its idle and finished helpers stay too
+    {
+        const dir = mkdtempSync(join(tmpdir(), 'hb-idlec-'));
+        writeFileSync(join(dir, 'idle-closed.json'), JSON.stringify({ [P]: { at: T, cwd: '/x', tmux: 'cc-00000090' } }));
+        loadIdleClosed(dir);
+        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [], 'parent idle-closed');
+        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'waiting'), noParent, T), [], 'parent idle-closed, helper finished');
+        loadIdleClosed(mkdtempSync(join(tmpdir(), 'hb-idlec-')));
+        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [{ id: uuid(3), why: 'its parent chat is gone' }], 'really gone again');
+    }
     // a just-started helper whose tmux the cache doesn't list yet is not exited
     assert.deepEqual(reapDecisions(new Map([h(1, { at: T - 2000 })]), list, live, T), []);
 

@@ -221,6 +221,7 @@ export async function world(name, { fixture = false } = {}) {
             }
             await t.stop().catch(() => {});
             try { tmuxRun(['kill-server']); } catch {}
+            rmSync(join(process.env.TMUX_TMPDIR ?? '/tmp', `tmux-${process.getuid()}`, socket), { force: true }); // the socket file stays behind
             rmSync(dir, { recursive: true, force: true });
         }
     };

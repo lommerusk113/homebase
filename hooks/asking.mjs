@@ -32,7 +32,10 @@ try {
             const questions = (h.tool_input?.questions ?? []).map(q => ({ question: String(q.question ?? ''), options: (q.options ?? []).map(o => String(o.label ?? '')).filter(Boolean) }));
             write({ questions, toolUseId: h.tool_use_id ?? null });
         } else if (ev === 'Notification' && h.notification_type === 'permission_prompt') {
-            write({ permission: String(h.message || 'Claude needs your permission') });
+            // a headless chat (claude -p) asks an AskUserQuestion through a permission prompt: its questions marker says more
+            if (!(/\bAskUserQuestion\b/.test(h.message ?? '') && marker()?.questions)) {
+                write({ permission: String(h.message || 'Claude needs your permission') });
+            }
         } else if (ev === 'UserPromptSubmit' || ev === 'Stop') {
             rmSync(file, { force: true });
         } else if (ev === 'PostToolUse' && !h.agent_id) {

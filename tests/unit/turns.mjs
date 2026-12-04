@@ -138,6 +138,8 @@ import { status, summarize, pendingQuestion, turnState, askMarker, markIdle, pan
     const m = await askMarker(id);
     assert.deepEqual([m.questions, m.toolUseId], [[{ question: 'Merge now?', options: ['Yes', 'No'] }], 'q1']);
     assert.ok(Date.now() - Date.parse(m.at) < 60_000);
+    hook({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use AskUserQuestion' });
+    assert.deepEqual((await askMarker(id)).questions, m.questions, 'a headless chat\'s permission prompt for the question keeps its options');
     hook({ hook_event_name: 'PostToolUse', tool_name: 'Agent' }); // a background agent launched in the same message
     assert.ok(readdirSync(join(dir, 'asking')).includes(`${id}.json`), 'another tool finishing keeps the question');
     hook({ hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', agent_id: 'x' });

@@ -936,7 +936,7 @@ export async function sessions() {
         s.manual = isManual(s.id);
         s.feature = isFeature(s.id);
         s.items?.forEach(it => { it.manual = isManual(it.sessionId);
-            it.action ??= it.manual && it.sessionId ? canned('plan') : null;
+            it.action ??= it.manual && it.sessionId && !it.askedBy ? canned('plan') : null; // not on a row that asks: answering comes first
         });
     }
 

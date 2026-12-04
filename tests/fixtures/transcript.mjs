@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, utimesSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 export const clockNow = (file = process.env.HOMEBASE_CLOCK_OFFSET_FILE) => {
     let offset = 0;
@@ -24,11 +25,15 @@ export const idOf = args => args[args.findIndex(a => a === '--session-id' || a =
 export function transcript(id, cwd, entrypoint) {
 
     const dir = projectDir(cwd), path = join(dir, `${id}.jsonl`);
+    let gitBranch = 'main'; // the folder's branch, as Claude Code records it
+    try {
+        gitBranch = execFileSync('git', ['-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || gitBranch;
+    } catch {}
     let last = null;
     const write = e => {
         mkdirSync(dir, { recursive: true });
         const at = clockNow(), uuid = randomUUID();
-        appendFileSync(path, `${JSON.stringify({ parentUuid: last, isSidechain: false, cwd, sessionId: id, entrypoint, version: '2.1.322', gitBranch: 'main', uuid, timestamp: new Date(at).toISOString(), ...e })}\n`);
+        appendFileSync(path, `${JSON.stringify({ parentUuid: last, isSidechain: false, cwd, sessionId: id, entrypoint, version: '2.1.322', gitBranch, uuid, timestamp: new Date(at).toISOString(), ...e })}\n`);
         utimesSync(path, new Date(at), new Date(at));
         last = uuid;
     };

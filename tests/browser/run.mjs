@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, connect, sleep } from './cdp.mjs';
 import { buildFixture, touchSession, IDS } from './fixture.mjs';
+import { stoppedHelperScript } from './stopped-helper.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO = join(HERE, '..', '..');
@@ -168,11 +169,19 @@ const answerPosts = q => {
 };
 
 const DEFAULTS = { tracked: '["alpha","beta","gamma"]', project: 'alpha', tab: 'work', chat: IDS.master, 'auto-compact': '0' }; // auto-compact is on by default; a test that wants it says so (null = unset)
+let stoppedScript = null;
 const ctx = {
     page, base, remoteBase, IDS, answerPosts, homebase: env.HOMEBASE_DIR, code: env.HOMEBASE_CODE_DIR,
     // Fresh page: storage reset to DEFAULTS plus overrides (null removes a key), then loaded and the board drawn.
-    async open(storage = {}) {
+    async open(storage = {}, { stopped = false } = {}) { // stopped: adds the stopped helper row the server no longer lists (stopped-helper.mjs)
         page.route = answerPosts;
+        if (stoppedScript) {
+            await page.cmd('Page.removeScriptToEvaluateOnNewDocument', { identifier: stoppedScript });
+            stoppedScript = null;
+        }
+        if (stopped) {
+            stoppedScript = (await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: stoppedHelperScript(IDS.master) })).identifier;
+        }
         if (!(await page.ev('location.href').catch(() => '')).startsWith(base)) {
             await page.goto(base);
         }

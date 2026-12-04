@@ -73,16 +73,15 @@ export default {
         await page.waitFor(`${row(MR(102))} && ${row(MR(106))}`, { what: 'the !102 row and the forge-seeded !106' });
         assert.deepEqual(await page.ev(groups), {
             // newest work first (MRs by creation, helpers by start; docs/row-states.md), then review requests, then the chats; the master's last reply asks for a decision
-            'needs-you': ['agent-stopped', MR(104), MR(102), ...[MR(201), MR(202)].map(u => `review:${u}`), `asking:${IDS.master}`], // my own !102 review request is dropped; ready to merge needs you
+            'needs-you': [MR(104), MR(102), ...[MR(201), MR(202)].map(u => `review:${u}`), `asking:${IDS.master}`], // my own !102 review request is dropped; ready to merge needs you
             doing: [MR(105), MR(101), `starting:${IDS.worker}:7`], // placeholders after the item rows
             waiting: [MR(107), MR(106), MR(103)],
             done: ['agent-notes', MR(100)] // finished, merged and closed, in the Done slide-in
         });
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#masters .g-head')].map(h => h.textContent)`),
-            ['Needs you · 6', 'Claude is working · 3', 'Waiting on others · 3']);
+            ['Needs you · 5', 'Claude is working · 3', 'Waiting on others · 3']);
         assert.equal(await page.ev(`document.querySelector('#masters .done-btn').textContent`), 'Done 2 · finished, merged, closed ›');
-        assert.match(await page.ev(`${row('agent-stopped')}.querySelector('.next').textContent`), /^Next: No output for \d+m — may still be working/);
-        assert.equal(await page.ev(`${row('agent-stopped')}.querySelector('.act-btn').textContent`), 'Continue');
+        assert.equal(await page.ev(`!!${row('agent-stopped')}`), false, 'a stopped subagent gets no row: it cannot be continued');
         assert.equal(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('b bdi').textContent`), 'Should I tag the release now or wait for QA?', 'the needs-you title is what the reply asks');
         assert.match(await page.ev(`${row(`asking:${IDS.master}`)}.querySelector('.next').textContent`), /^alpha · Login work · \w+( ago)?$/);
         assert.equal(await page.ev(`${row(MR(104))}.querySelector('.next').textContent`), "Next: Reply to Ann Reviewer's comment");
@@ -106,7 +105,7 @@ export default {
     },
 
     'a row action already sent from elsewhere (a second device) is refused quietly: Already sent, one send': async ({ page, open }) => {
-        await open();
+        await open({}, { stopped: true });
         const btn = `${row('agent-stopped')}.querySelector('.act-btn')`, sends = () => page.posts.filter(p => p.url.includes('/api/send'));
         await page.waitFor(`${btn}`, { what: 'the Continue button' });
         const once = `once=${encodeURIComponent('agent-stopped')}`;
@@ -206,7 +205,7 @@ export default {
             await page.waitFor(`document.querySelector('#masters .g-needs-you tr[data-key="asking:${IDS.worker}"]')`, { what: 'the asking row in Needs you' });
             assert.equal(await page.ev(`${ask}.querySelector('b').textContent.split(' ').filter(Boolean).join(' ')`), 'Main chat Refactor the session store is asking');
             assert.equal(await page.ev(`${ask}.querySelector('.next').textContent`), 'Merge it now? · click to answer in the chat');
-            assert.equal(await page.ev(`document.querySelector('#masters .g-needs-you .g-head').textContent`), 'Needs you · 7'); // with !102 ready to merge and the two review requests
+            assert.equal(await page.ev(`document.querySelector('#masters .g-needs-you .g-head').textContent`), 'Needs you · 6'); // with !104 to fix, !102 ready to merge and the two review requests
             await page.click(`#masters tr[data-key="asking:${IDS.worker}"]`);
             await page.waitFor(`document.getElementById('status-text').textContent.startsWith('Claude is asking')`, { what: 'the chat status to say asking' });
             assert.equal(await page.ev(`document.getElementById('c-back').hidden`), false);
@@ -261,36 +260,25 @@ export default {
         await page.waitFor(`!${row('agent-notes')}.checkVisibility()`, { what: 'the slide-in closed' });
     },
 
-    'Dismiss puts away a row without an MR on every device, until its helper works again': async ({ page, open, IDS, homebase, answerPosts }) => {
-        const file = join(dirname(homebase), 'home', '.claude', 'projects', '-fx-alpha', IDS.master, 'subagents', 'agent-stopped.jsonl');
-        const was = statSync(file).mtime, button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
-        await open();
+    'Dismiss puts away a row without an MR: the server is told its key': async ({ page, open, homebase, answerPosts }) => { // the server's side (until its helper works again) is in tests/unit/items.mjs
+        const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
+        await open({}, { stopped: true });
         await page.waitFor(`${button} && ${row(MR(104))}`, { what: 'the stopped helper with its Dismiss button' });
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#masters .row-menu .dismiss-btn')].map(b => b.closest('tr').dataset.key)`), ['agent-stopped', 'agent-notes'],
             'only on the rows with no MR whose helper is not working: the stopped one and the finished one');
         assert.equal(await page.ev(`${button}.textContent`), 'Dismiss · handled elsewhere', "in the row's ⋮");
-        try {
-            page.route = q => (q.url.includes('/api/dismissed') ? null : answerPosts(q)); // this POST only writes the fixture's dismissed.json
-            await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
-            await page.clickOn(button);
-            await page.waitFor(`!${row('agent-stopped')}`, { what: 'the row gone' });
-            assert.equal(await page.ev(`import('/core.js').then(m => m.state.selected)`), null, 'dismissing does not open the row');
-            assert.deepEqual(JSON.parse(readFileSync(join(homebase, 'dismissed.json'), 'utf8')).map(e => e[0]), ['agent-stopped']);
-            await open(); // another load, as another device: the server leaves it out
-            assert.deepEqual(await page.ev(`import('/core.js').then(m => m.api('/api/sessions')).then(r => r.json()).then(l => l.flatMap(s => s.items).filter(i => i.key === 'agent-stopped'))`), [], 'the server no longer lists it');
-            await page.waitFor(`${row(MR(104))} && !${row('agent-stopped')}`, { what: 'the board without it after a reload' }); // the first draw may be the tab's cached list
-            await sleep(2000); // and it stays away over the next polls
-            assert.equal(await page.ev(`!!${row('agent-stopped')}`), false, 'still gone');
-            utimesSync(file, new Date(), new Date()); // a new message resumed the helper: its transcript moves
-            await page.waitFor(row('agent-stopped'), { what: 'the row back once its helper works again' });
-        } finally {
-            utimesSync(file, was, was);
+        page.route = q => (q.url.includes('/api/dismissed') ? null : answerPosts(q)); // this POST only writes the fixture's dismissed.json
+        await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
+        await page.clickOn(button);
+        await page.waitFor(`import('/core.js').then(m => m.state.selected === null)`, { what: 'the row not opened' });
+        for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/dismissed')); i++) {
+            await sleep(100);
         }
-        await page.waitFor(button, { what: 'the helper stopped again, and its row staying' });
+        assert.deepEqual(JSON.parse(readFileSync(join(homebase, 'dismissed.json'), 'utf8')).map(e => e[0]), ['agent-stopped']);
     },
 
     'Dismiss helper in a Needs you row\'s ⋮ closes that helper, with no confirm': async ({ page, open, IDS, answerPosts }) => {
-        await open();
+        await open({}, { stopped: true });
         await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) for (const i of s.items ?? []) if (i.key === 'agent-stopped') Object.assign(i, { helperSession: '${IDS.other}', helperClosed: false }); return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
         const button = `document.querySelector('#masters .g-needs-you tr[data-key="agent-stopped"] .row-menu .close-helper-btn')`;
         await page.waitFor(button, { what: 'Dismiss helper in the Needs you row' });
@@ -316,7 +304,7 @@ export default {
     },
 
     'Dismiss chat in a row\'s ⋮ closes its main chat after a confirm, a manual chat without one': async ({ page, open, answerPosts }) => {
-        await open();
+        await open({}, { stopped: true });
         // the row's chat runs (home: its tmux) and is quiet; manual flips per run
         await page.ev(`(() => { window.manualChat = false; window.asked = []; window.confirm = q => { window.asked.push(q); return window.confirmAnswer; }; const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) if ((s.items ?? []).some(i => i.key === 'agent-stopped')) { Object.assign(s, { home: s.cwd, status: 'idle', asking: false, needsYou: false, parentId: undefined, helper: undefined, manual: window.manualChat }); for (const i of s.items) if (i.key === 'agent-stopped') i.helperSession = null; } return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
         const button = `${row('agent-stopped')}?.querySelector('.row-menu .close-chat-btn')`;
@@ -351,20 +339,7 @@ export default {
 
     'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
         const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
-        await open();
-        await page.waitFor(button, { what: 'the Dismiss button' });
-        assert.ok(await page.ev(`!!${row('agent-stopped')}.querySelector('small.next').title`), 'the next line carries the state reason');
-        page.route = q => (q.url.includes('/api/dismissed') ? { status: 500, body: 'disk full', headers: { 'content-type': 'text/plain' } } : null);
-        await page.clickOn(`${row('agent-stopped')}.querySelector('.row-menu summary')`);
-        await page.clickOn(button);
-        await page.waitFor(`document.getElementById('c-err').textContent.trim() !== ''`, { what: 'the error line' });
-        assert.ok(await page.ev(`!!${row('agent-stopped')}`), 'the row stays');
-        page.route = null;
-    },
-
-    'a failed Dismiss shows an error and keeps the row; a row\'s state reason is its tooltip': async ({ page, open }) => {
-        const button = `${row('agent-stopped')}?.querySelector('.row-menu .dismiss-btn')`;
-        await open();
+        await open({}, { stopped: true });
         await page.waitFor(button, { what: 'the Dismiss button' });
         assert.ok(await page.ev(`!!${row('agent-stopped')}.querySelector('small.next').title`), 'the next line carries the state reason');
         page.route = q => (q.url.includes('/api/dismissed') ? { status: 500, body: 'disk full', headers: { 'content-type': 'text/plain' } } : null);
@@ -377,15 +352,15 @@ export default {
 
     'Step in opens a helper\'s own messages in the chat pane, read-only; Back returns': async ({ page, open, IDS }) => {
         await open();
-        await page.waitFor(`${row('agent-stopped')}?.querySelector('.row-menu')`, { what: 'the helper row with its menu' });
-        await page.openChat(row('agent-stopped'));
-        await page.waitFor(`document.getElementById('feed').textContent.includes('Find out why the auth test is flaky')`, { what: "the helper's own message in the feed" });
-        assert.equal(await page.ev(`document.getElementById('c-focus').textContent`), 'Helper: Investigate flaky test');
+        await page.waitFor(`${row(MR(101))}?.querySelector('.row-menu')`, { what: 'the helper row with its menu' });
+        await page.openChat(row(MR(101)));
+        await page.waitFor(`document.getElementById('feed').textContent.includes('Fix the login redirect for !101')`, { what: "the helper's own message in the feed" });
+        assert.equal(await page.ev(`document.getElementById('c-focus').textContent`), 'Helper: Implement !101');
         assert.match(await page.ev(`document.getElementById('c-back').textContent`), /^← Back to /);
         assert.ok(await page.ev(`document.getElementById('msg').hasAttribute('disabled')`), 'an in-process lookup is read-only');
-        assert.equal(await page.ev(`location.hash`), `#chat=${IDS.master}&agent=agent-stopped`, 'deep link');
+        assert.equal(await page.ev(`location.hash`), `#chat=${IDS.master}&agent=agent-run`, 'deep link');
         await page.clickOn(`document.getElementById('c-back')`);
-        await page.waitFor(`document.getElementById('c-back').hidden && !document.getElementById('feed').textContent.includes('Find out why the auth test is flaky') && location.hash === ''`, { what: 'the chat back' });
+        await page.waitFor(`document.getElementById('c-back').hidden && !document.getElementById('feed').textContent.includes('Fix the login redirect for !101') && location.hash === ''`, { what: 'the chat back' });
     },
 
     'Merge on an approved MR shows it queued at once, with no dialog, and puts it back with the error when the POST fails': async ({ page, open }) => {

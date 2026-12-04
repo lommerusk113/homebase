@@ -107,9 +107,9 @@ export default {
     },
 
     'closing help, the changes panel or a row action puts focus back on the row, also when the board was redrawn meanwhile': async ({ page, open }) => {
-        await open();
+        await open({}, { stopped: true }); // its Continue is a plain send, which asks in a dialog (a merge or a helper's button asks itself)
         const redraw = `import('/list.js').then(m => (m.renderBoard(), true))`;
-        const key = await page.waitFor(`document.querySelector('#masters tr[data-key] .act-btn')?.closest('tr').dataset.key`, { what: 'a row with an action' });
+        const key = await page.waitFor(`document.querySelector('#masters tr[data-key="agent-stopped"] .act-btn')?.closest('tr').dataset.key`, { what: 'a row with a Continue action' });
         await page.ev(`document.querySelector('#masters tr[data-key="${key}"]').focus()`);
         await page.key('?', 'Slash');
         await page.waitFor(`document.querySelector('wa-dialog .keys-help')?.checkVisibility()`, { what: 'the help' });

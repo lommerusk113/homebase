@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { MR } from './fixture.mjs';
+import { sleep } from './cdp.mjs';
 
 const row = key => `document.querySelector('#masters tr[data-key="${key}"]')`;
 const phone = (page, on) => page.cmd('Emulation.setDeviceMetricsOverride', on ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -19,13 +20,15 @@ export default {
         assert.deepEqual(await page.ev('window.__opened'), [MR(201), MR(201)]);
     },
 
-    'Review on an MR whose chat the server cannot match to a session says so': async ({ page, open }) => {
+    'Review starts the reviewer without opening its chat or showing an error, whether or not the server matched a session': async ({ page, open }) => {
         await open();
-        const k = `review:${MR(201)}`;
+        const k = `review:${MR(201)}`, chat = `localStorage.getItem('chat')`, mine = await page.ev(chat);
         await page.waitFor(row(k));
         await page.ev(`(() => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/reviews/start') ? Promise.resolve(new Response(JSON.stringify({ ok: true, dir: '/x', tmux: 'cc-new-alpha-review-201', sessionId: null, reused: true }))) : f(u, o); })()`);
         await page.ev(`${row(k)}.querySelector('.review-btn').click()`);
-        await page.waitFor(`document.querySelector('#c-err')?.textContent.includes('cc-new-alpha-review-201')`, { what: 'the error line' });
+        await sleep(1000);
+        assert.equal(await page.ev(`document.querySelector('#c-err')?.textContent.trim() ?? ''`), '', 'no error line');
+        assert.equal(await page.ev(chat), mine, 'the open chat stays');
     },
 
     'phone: the expanded detail has the MR chip and CI pill': async ({ page, open }) => {
@@ -78,7 +81,7 @@ export default {
     },
 
     'a row without an MR is judged by its issue\'s milestone, and kept when that is unknown': async ({ page, open }) => {
-        await open();
+        await open({}, { stopped: true });
         await page.waitFor(`${row('agent-stopped')} && document.querySelector('.ms-pick summary .t')?.textContent === 'Sprint 12'`, { what: 'the row and the pill' });
         await page.waitFor(`import('/core.js').then(core => core.hooks.milestoneId() === 11)`, { what: 'Sprint 12 picked' });
         const shownWith = o => page.ev(`(async () => {

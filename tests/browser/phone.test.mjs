@@ -102,7 +102,7 @@ export default {
 
     'a tap on a row\'s action shows what it will send first, and sends only on Send': async ({ page, open }) => {
         await asPhone(page, async () => {
-            await open();
+            await open({}, { stopped: true });
             await pane(page, 'work');
             const btn = `#masters tr[data-key="agent-stopped"] .act-btn`, sends = () => page.posts.filter(p => p.url.includes('/api/send'));
             const foot = n => `[...document.querySelectorAll('wa-dialog[open] wa-button[slot="footer"]')].at(${n})`;

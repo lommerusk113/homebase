@@ -356,6 +356,15 @@ const noTmux = async () => { throw new Error('no such session'); };
     await send(gone, 'hello', { spawn: (shell, args, o) => spawn(process.execPath, [FAKE], o), tm: noTmux });
     await until(() => view(gone.id) === null, 'the failed child to be dropped');
     assert.equal(await Promise.race([stop(gone.id), nap(1000).then(() => 'hung')]), false);
+
+    // a stream helper with no child can't be asking (a crash left the marker): idle, so it leaves Needs you; one stepped into tmux keeps it
+    const stale = () => [{ id: gone.id, status: 'asking', asking: true, question: 'Push?', asks: 'Push?' }];
+    const dead = stale();
+    attachStream(dead);
+    assert.deepEqual(dead, [{ id: gone.id, status: 'idle', asking: false, question: null, asks: null }]);
+    const stepped = stale();
+    attachStream(stepped, view, new Set([`cc-${gone.id.slice(0, 8)}`]));
+    assert.equal(stepped[0].asking, true);
     delete process.env.HOMEBASE_CLAUDE_BIN;
     rmSync(d, { recursive: true, force: true });
     console.log('ok stream restart');

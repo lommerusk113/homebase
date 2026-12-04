@@ -27,9 +27,9 @@ import { workItems, milestoneOf, sameRepo } from './items.mjs';
 import { plainCommand } from '../web/src/lib/text.ts';
 import { rulesStale, readSeen } from './rules.mjs';
 import { checksStatus } from './checks.mjs';
-import { aliases, clears, CLEAR_WAIT_MS, tmuxFor, findClearedSuccessor, linkClears, liveTmux, mapNewProjects, startingProjects } from './tmux.mjs';
+import { aliases, clears, helpers, CLEAR_WAIT_MS, tmuxFor, findClearedSuccessor, linkClears, liveTmux, mapNewProjects, startingProjects } from './tmux.mjs';
 import { nestHelpers } from './helpers.mjs';
-import { view as streamView } from './stream.mjs';
+import { view as streamView, isStream } from './stream.mjs';
 import { apiErrorOf, autoContinue } from './autoretry.mjs';
 
 const run = promisify(execFile);
@@ -861,13 +861,16 @@ async function attachTmux(out, now, live) {
 // A helper with a live stream child (server/stream.mjs) knows its own state: an open turn is working, whatever the transcript's
 // markers say, and no open turn is not working (a finished turn reads as the short 'waiting', as after a reply). A compaction shows as `compacting`.
 // A pending question needs no overlay: the child writes the hook marker the transcript state already reads.
-export function attachStream(out, view = streamView) {
+export function attachStream(out, view = streamView, tmuxLive = new Set()) {
 
     for (const s of out) {
         const v = view(s.id);
         if (v) {
             s.status = v.state === 'working' || v.state === 'compacting' ? 'working' : s.status === 'working' ? 'waiting' : s.status;
             s.compacting = v.state === 'compacting';
+        } else if (s.asking && isStream(helpers.get(s.id), tmuxLive)) {
+            // a stream helper's question lives in its child: with none (a crash left the marker) nobody can answer it; a send resumes it
+            Object.assign(s, { asking: false, question: null, asks: null, status: 'idle' });
         }
     }
 }
@@ -924,8 +927,9 @@ export async function sessions() {
 
     await attachTmux(out, now, live); // first: it sets clearedFrom, which attachItems follows
     attachReports(out, live);
-    attachStream(out);
-    nestHelpers(out, new Set((await liveTmux()).map(t => t.name)), now); // before the items: a helper's row is an agent of its parent
+    const tmuxLive = new Set((await liveTmux()).map(t => t.name));
+    attachStream(out, streamView, tmuxLive);
+    nestHelpers(out, tmuxLive, now); // before the items: a helper's row is an agent of its parent
     autoContinue(out, live, now); // marks `retry` on what it continues, before the rows are built
     attachItems(out, await itemsOf(out), now);
     for (const s of out) {

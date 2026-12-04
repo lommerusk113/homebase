@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A helper whose Claude process is gone (e.g. after a crash) no longer shows "Asks a question" in Needs you: nothing can answer it; a message to it resumes it.
 * Review on a "Review requested" MR no longer switches your view to the new review chat: it starts in the background and the row says Reviewing….
 * A helper waiting on you is no longer closed because its parent chat was closed as idle (e.g. over lunch): its question in Needs you stays answerable.
 * A closed helper no longer sits in Needs you: its old question can't be answered in a closed chat (a kept branch still shows as a helper row).

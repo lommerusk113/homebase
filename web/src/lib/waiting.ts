@@ -1,7 +1,7 @@
 // What waits on the user.
 
-/** Waits on the user: a question or permission prompt, or idle with a reply that asks for a decision. */
-export const waitsOnYou = (s: Session): boolean => !s.sidechain && !!(s.asking || (s.needsYou && s.status !== 'working'));
+/** Waits on the user (never a closed helper's chat, it can't answer): a question or permission prompt, or idle with a reply that asks for a decision. */
+export const waitsOnYou = (s: Session): boolean => !s.sidechain && !s.helper?.closed && !!(s.asking || (s.needsYou && s.status !== 'working'));
 
 /** Chats waiting on you whose Needs you work row stands for them (the MR their question names): they get no row of their own. */
 export const askedIds = (items: WorkItem[]): Set<string> => new Set(items.flatMap(x => (x.column === 'needs-you' && x.askedBy ? [x.askedBy] : [])));

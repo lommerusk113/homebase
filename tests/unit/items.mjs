@@ -471,3 +471,11 @@ console.log('ok same repo');
     loadPins(join(dir, 'none'));
     console.log('ok pinned rows');
 }
+
+// a closed helper's chat can't answer or be answered: its old question puts no row in Needs you
+{
+    const { waitsOnYou } = await import('../../web/src/lib/waiting.ts');
+    assert.equal(waitsOnYou({ needsYou: true, status: 'idle' }), true);
+    assert.equal(waitsOnYou({ needsYou: true, status: 'idle', helper: { closed: 'Closed — Re-open it', tmux: 'cc-1' } }), false);
+    assert.equal(waitsOnYou({ asking: true, helper: { closed: 'Closed — Re-open it', tmux: 'cc-1' } }), false);
+}

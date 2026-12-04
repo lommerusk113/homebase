@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A closed helper no longer sits in Needs you: its old question can't be answered in a closed chat (a kept branch still shows as a helper row).
 * The "Claude is asking" card is easier to read: the question itself is the big bold line, the reason sits under it in small grey text with **bold** and `code` drawn, and the header names the issue or MR the chat is on. Claude's rules ask for short questions that lead with the deciding fact.
 * A chat opened from a Needs you row no longer shows empty for seconds: the board read every work row's changed files at once and the chat's own transcript queued behind them; the rows now read two at a time.
 * A subagent that went silent or stopped no longer lands in Needs you with a Continue button it can't use: it gets no row (helpers keep theirs).

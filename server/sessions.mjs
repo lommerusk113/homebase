@@ -861,6 +861,7 @@ async function attachTmux(out, now, live) {
 // A helper with a live stream child (server/stream.mjs) knows its own state: an open turn is working, whatever the transcript's
 // markers say, and no open turn is not working (a finished turn reads as the short 'waiting', as after a reply). A compaction shows as `compacting`.
 // A pending question needs no overlay: the child writes the hook marker the transcript state already reads.
+// A stream helper with no child (it died, or a restart ended it unresumed) works on nothing: `stopped`, which the next send resumes.
 export function attachStream(out, view = streamView, tmuxLive = new Set()) {
 
     for (const s of out) {
@@ -871,6 +872,8 @@ export function attachStream(out, view = streamView, tmuxLive = new Set()) {
         } else if (s.asking && isStream(helpers.get(s.id), tmuxLive)) {
             // a stream helper's question lives in its child: with none (a crash left the marker) nobody can answer it; a send resumes it
             Object.assign(s, { asking: false, question: null, asks: null, status: 'idle' });
+        } else if (s.status === 'working' && isStream(helpers.get(s.id), tmuxLive)) {
+            s.status = 'stopped';
         }
     }
 }

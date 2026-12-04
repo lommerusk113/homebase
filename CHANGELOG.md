@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Headless helpers mid-turn are resumed after every Homebase reload, also several in a row (a late interrupt result or a reload during the resume used to drop them); one whose process is gone shows as Stopped (Continue resumes it), not working or "stuck?".
 * An issue card says "in progress" only when a live row works on it; a chat that merely mentioned the issue leaves the card as it was (Check on it still opens that chat).
 * Start on an issue and Start feature no longer switch your view to the new chat: it starts in the background, the card says Starting…, and the chat appears as a row you can step into.
 * Opening a closed helper's chat, or typing a message to it, re-opens it by itself (same session, worktree and model) while its worktree exists; Re-open on its row still works for the rest.

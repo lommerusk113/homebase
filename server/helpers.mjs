@@ -277,7 +277,7 @@ export function helperView(h, list, live, now = Date.now()) {
         : s.asking ? 'asking' : s.needsYou ? 'needs you' : s.status;
 
     return {
-        ...h, status, done: ['closed', 'exited', 'idle', 'waiting'].includes(status),
+        ...h, status, done: ['closed', 'exited', 'idle', 'waiting', 'stopped'].includes(status),
         topic: s?.topic ?? null, now: s?.now ?? null, step: s?.step ?? null, question: s?.question ?? null,
         tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, lastActivity: s?.lastActivity ?? null
     };
@@ -388,12 +388,13 @@ export function nestHelpers(list, live, now = Date.now(), registry = helpers) {
             continue;
         }
         const v = helperView(h, list, live, now), running = !v.done;
-        const failed = !running && !h.closedAt && s?.apiError ? s.apiError : null; // its last turn failed on the API: stopped, not finished
+        // its last turn failed on the API, or its stream child is gone mid-turn (sessions.mjs attachStream): stopped, not finished
+        const failed = running || h.closedAt ? null : s?.apiError ?? (v.status === 'stopped' ? { kind: 'interrupted' } : null);
         const { tldr, text: body } = splitTldr(s?.lastReply ?? '');
         const waits = v.status === 'asking' || v.status === 'needs you';
         (parent.agents ??= []).push({
             id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: isStream(h, live) ? 'stream' : 'tmux', description: h.title,
-            status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (failed.kind === 'rate-limit' ? 'rate-limit' : 'api-error') : null,
+            status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (['rate-limit', 'interrupted'].includes(failed.kind) ? failed.kind : 'api-error') : null,
             outcome: running || failed ? null : (tldr || body).split('\n').find(l => l.trim())?.slice(0, 120) ?? null,
             stage: running ? 1 : 4, step: waits ? `Needs you: ${s?.question ?? s?.needsText ?? 'see its chat'}` : s?.step ?? null, stepAt: s?.stepAt ?? null,
             tldr: tldr || null, body, branch: h.branch ?? s?.head ?? null, branches: [...new Set([h.branch, s?.head].filter(Boolean))], prs: (s?.prs ?? []).map(p => p.url),

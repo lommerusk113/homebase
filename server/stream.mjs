@@ -119,7 +119,6 @@ function setOpen(id, on) {
         console.error(`could not write ${openFile()}: ${e.message}`);
     }
 }
-let shuttingDown = false; // the interrupts of a shutdown end turns that must still be resumed: their record stays
 let closing = false; // from a shutdown until this server is gone (resumeOpen is a new start): sends are refused, not lost
 
 function mark(id, p) {
@@ -154,7 +153,8 @@ function ingest(id, c, chunk) {
         }
         const before = c.st.pending.size;
         reduce(c.st, ev);
-        if (ev.type === 'result' && !c.st.turns && !shuttingDown) {
+        // c.keep: a shutdown's interrupt ends a turn that must still be resumed, also when its `result` is read after the exit
+        if (ev.type === 'result' && !c.st.turns && !c.keep) {
             setOpen(id, false);
         }
         if (ev.type === 'control_response') {
@@ -230,6 +230,9 @@ export function view(id) {
     return c ? { state: stateOf(c.st), question: questionOf(c.st.pending.values().next().value) } : null;
 }
 
+/** Whether helper `id` is driven by a stream child that is not running (it died, or a restart ended it unresumed): a send resumes it. */
+export const childless = (id, live) => isStream(helpers.get(id), live) && !children.has(id);
+
 /** The helper whose live stream child belongs to tmux name `name` (the card's address for a question), else null. */
 export const byTmux = name => [...helpers.values()].find(h => tmuxName(h.id) === name && children.has(h.id)) ?? null;
 
@@ -256,10 +259,12 @@ export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
 
     return withLock(`stream:${h.id}`, async () => {
 
+        const stepped = await tm(['has-session', '-t', `=${tmuxName(h.id)}`]).then(() => true, () => false);
+        // checked after that wait: a child started once a shutdown began would escape it and run beside the next server's
         if (closing) { // the child would be ended, or one started here die with this server: the message never reaches Claude
             throw Object.assign(new Error('Homebase is restarting: send again in a few seconds'), { status: 503 });
         }
-        if (await tm(['has-session', '-t', `=${tmuxName(h.id)}`]).then(() => true, () => false)) {
+        if (stepped) {
             throw conflict('This helper was stepped into in tmux: send again');
         }
         const c = children.get(h.id) ?? launch(h, { spawn });
@@ -388,6 +393,9 @@ export async function resumeOpen(opts = {}) {
             await send(h, RESUMED, opts); // records the new turn, which the next result clears
             done.push(id);
         } catch (e) {
+            if (closing) { // the next server's turn: a reload came while this one was still resuming
+                break;
+            }
             setOpen(id, false);
             console.error(`helper ${id.slice(0, 8)}: not resumed after the restart: ${e.message}`);
         }
@@ -402,17 +410,14 @@ export async function resumeOpen(opts = {}) {
  */
 export async function shutdown({ waitMs = 3000 } = {}) {
 
-    shuttingDown = closing = true;
-    try {
-        await Promise.all([...children].map(async ([id, c]) => {
-            if (c.st.turns > 0) {
-                await control(c, { subtype: 'interrupt' }, waitMs);
-            }
-            await stop(id, { waitMs });
-        }));
-    } finally {
-        shuttingDown = false;
-    }
+    closing = true;
+    await Promise.all([...children].map(async ([id, c]) => {
+        c.keep = true;
+        if (c.st.turns > 0) {
+            await control(c, { subtype: 'interrupt' }, waitMs);
+        }
+        await stop(id, { waitMs });
+    }));
 }
 
 /** Test hook: forget every child (without touching processes). */

@@ -2,11 +2,13 @@
 // speaking the protocol (tests/fixtures/fake-claude-stream.mjs). Never the real claude.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget } from '../../server/stream.mjs';
+import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget, childless } from '../../server/stream.mjs';
 import { attachStream } from '../../server/sessions.mjs';
 import { helpers } from '../../server/tmux.mjs';
 import { startHelper, closeHelper, helperView } from '../../server/helpers.mjs';
@@ -365,6 +367,46 @@ const noTmux = async () => { throw new Error('no such session'); };
     const stepped = stale();
     attachStream(stepped, view, new Set([`cc-${gone.id.slice(0, 8)}`]));
     assert.equal(stepped[0].asking, true);
+    // one whose child is gone mid-turn (a restart that did not resume it) is stopped, not working: a send resumes it
+    const working = [{ id: gone.id, status: 'working' }];
+    attachStream(working);
+    assert.equal(working[0].status, 'stopped');
+    assert.equal(childless(gone.id, new Set()), true);
+    assert.equal(childless(gone.id, new Set([`cc-${gone.id.slice(0, 8)}`])), false, 'stepped into tmux');
+
+    // the interrupt's `result` read after the child's exit (Node may deliver stdout after 'exit') still keeps the record
+    const late = mk(34);
+    helpers.set(late.id, late);
+    const lateSpawn = () => {
+        const p = Object.assign(new EventEmitter(), { pid: 1, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
+        p.stdin.setEncoding('utf8');
+        p.stdin.on('data', d => d.split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.type === 'control_request').forEach(m =>
+            p.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } })}\n`)));
+        p.stdin.on('finish', () => {
+            p.emit('exit', 0);
+            setTimeout(() => p.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success' })}\n`), 20);
+        });
+        return p;
+    };
+    writeFileSync(join(d, 'open-turns.json'), '[]');
+    await resumeOpen(opts); // a new start: sends are taken again
+    startChild(late, 'brief', { spawn: lateSpawn });
+    await shutdown();
+    await nap(60);
+    assert.deepEqual(openTurns(), [late.id], 'a late result after the exit does not drop the record');
+
+    // a reload while the last start is still resuming: what it has not resumed yet stays recorded for the next server
+    const [r1, r2] = [mk(35), mk(36)];
+    [r1, r2].forEach(h => helpers.set(h.id, h));
+    writeFileSync(join(d, 'open-turns.json'), JSON.stringify([r1.id, r2.id]));
+    let ending2;
+    const reloading = { ...opts, tm: async () => { ending2 ??= shutdown(); throw new Error('no such session'); } };
+    assert.deepEqual(await resumeOpen(reloading), []);
+    await ending2;
+    assert.equal(view(r1.id), null, 'no child started once the shutdown began');
+    assert.deepEqual(openTurns(), [r1.id, r2.id]);
+    await resumeOpen({ ...opts, spawn: lateSpawn }).then(ids => assert.deepEqual(ids, [r1.id, r2.id], 'the next start resumes both'));
+    await Promise.all([r1, r2].map(h => stop(h.id)));
     delete process.env.HOMEBASE_CLAUDE_BIN;
     rmSync(d, { recursive: true, force: true });
     console.log('ok stream restart');

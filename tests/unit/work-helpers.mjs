@@ -326,6 +326,19 @@ console.log('ok helper send retry');
         { status: 409, message: 'Closed — Re-open it from its row to continue' });
     helpers.clear();
 }
+// a stream helper whose child is gone mid-turn (sessions.mjs attachStream sets 'stopped'): a stopped row Continue resumes, not a working one
+{
+    helpers.clear();
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    const h = { id: uuid(1), parent: P, title: 'Address review', at: now, closedAt: null, branch: null, cwd: '/x/alpha' };
+    helpers.set(h.id, h);
+    const list = [{ id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] }, { id: uuid(1), project: 'alpha', status: 'stopped', step: 'pushing', prs: [] }];
+    assert.equal(helperView(h, list, new Set(), now + 10).done, true, 'a wait on it returns');
+    nestHelpers(list, new Set(), now + 10);
+    assert.deepEqual([list[0].agents[0].status, list[0].agents[0].stopReason], ['stopped', 'interrupted']);
+    process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
+    helpers.clear();
+}
 console.log('ok helper nesting');
 
 // the reaper: which open registered helpers close, and why; everything else is left alone

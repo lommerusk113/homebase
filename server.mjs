@@ -16,7 +16,7 @@ import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
 import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
 import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
-import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen } from './server/stream.mjs';
+import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen, childless } from './server/stream.mjs';
 import { startIssue, startReview, startFeature } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
 import { startupDialog, answerStartup, paneQuestion, answerQuestion, cancelQuestion, confirmModelSwitch } from './server/startup.mjs';
@@ -780,7 +780,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 if (await reopenChat(DATA_DIR, id).catch(e => console.error(`chat resume: ${e.message}`))) {
                     polledSessions.stale();
                 }
-                return json({ ...await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max')), held: heldOf(url.searchParams.get('id')) });
+                const t = await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max'));
+                if (childless(url.searchParams.get('id'), new Set((await liveTmux()).map(x => x.name)))) { // its stream child is gone: nothing works
+                    Object.assign(t, { working: false, stuck: false });
+                }
+                return json({ ...t, held: heldOf(url.searchParams.get('id')) });
             }
             res.statusCode = 404;
             res.end('not found');

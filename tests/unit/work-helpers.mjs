@@ -382,6 +382,8 @@ console.log('ok helper nesting');
     const noActivity = new Map([h(2, { at: T - 5 * 3600_000 })]);
     assert.deepEqual(reapDecisions(noActivity, [{ id: P, tmux: 'cc-00000090', lastActivity: T }, s(2, { lastActivity: null })], live, T), [], 'activity unknown: not idle since h.at');
     assert.deepEqual(reapDecisions(noActivity, [{ id: P, tmux: 'cc-00000090', lastActivity: T }, s(2, { lastActivity: null, updated: T - 31 * M })], live, T), [{ id: uuid(2), why: 'idle for 30 min' }]);
+    const reopened = new Map([h(2, { at: T - 5 * 3600_000, reopenedAt: T - M })]);
+    assert.deepEqual(reapDecisions(reopened, [{ id: P, tmux: 'cc-00000090', lastActivity: T }, s(2, { lastActivity: null, updated: T - 31 * M })], live, T), [], 'just re-opened: not idle');
 
     // reapHelpers closes each through the given close, keeps going past a failure, and returns the closed ids
     helpers.clear();

@@ -15,6 +15,7 @@ const ID = /^[0-9a-f-]{36}$/;
 const viewed = new Map(); // chat id -> when a page last read its transcript (the open chat polls it, so it never looks idle)
 const closed = new Map(); // chat id -> { at, cwd, tmux }
 export const markViewed = (id, now = Date.now()) => viewed.set(id, now);
+export const viewedAt = id => viewed.get(id) ?? 0;
 export const isIdleClosed = id => closed.has(id);
 
 // At server start: the chats Homebase closed and has not resumed yet (a broken file is set aside).

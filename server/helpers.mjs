@@ -12,7 +12,7 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
-import { isIdleClosed } from './idle.mjs'; // circular (idle.mjs imports wakeClock): only called at run time
+import { isIdleClosed, viewedAt } from './idle.mjs'; // circular (idle.mjs imports wakeClock): only called at run time
 import { streamDriver, isStream, startChild, closeChild, view as streamView } from './stream.mjs';
 
 const run = promisify(execFile);
@@ -243,7 +243,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
                 .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd, ...(h.base ? [h.base] : [])])) // a deleted branch starts again from its base
                 .catch(addFailed);
         }
-        Object.assign(h, { closedAt: null, closedReason: null, kept: null, reportRead: null });
+        Object.assign(h, { closedAt: null, closedReason: null, kept: null, reportRead: null, reopenedAt: Date.now() });
         if (start && !streamDriver()) {
             await tm(['new-session', '-d', ...tmuxSession(h.id, h.cwd)]);
         }
@@ -310,7 +310,7 @@ export function reapDecisions(registry, list, live, now = Date.now(), awake = 0)
             continue;
         }
         const v = helperView(h, list, live, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
-        const quiet = since == null ? 0 : now - Math.max(since, awake);
+        const quiet = since == null ? 0 : now - Math.max(since, awake, h.reopenedAt ?? 0, viewedAt(h.id)); // re-opened or on screen: not idle
         const parent = chatIn(list, parentTmux(h));
         // a parent closed by Homebase (idle.mjs) is reopenable, not gone: its helpers stay whatever they do
         const parentGone = !live.has(parentTmux(h)) && !isIdleClosed(h.parent) && !isIdleClosed(parent?.id);

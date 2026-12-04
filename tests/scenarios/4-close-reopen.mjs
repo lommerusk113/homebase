@@ -1,6 +1,6 @@
 // Close / reopen: a helper commits and is stopped, its worktree kept. A send re-opens it in that worktree and reaches the fake.
 // Kept open while its chat is on screen, it is reaped after 31 min unviewed, also once the idle parent's tmux is gone (the reaper
-// reads server/liveness.mjs, not the tmux list). Phase 4: opening a closed helper's chat (the transcript GET) is read-only: it stays closed and starts nothing.
+// reads server/liveness.mjs, not the tmux list). Opening a closed helper's chat (the transcript GET) is read-only: it stays closed and starts nothing.
 import { existsSync } from 'node:fs';
 
 export default async t => {
@@ -25,7 +25,6 @@ export default async t => {
     t.check(t.idleClosed().includes(parent.id) && !t.hasTmux(parent.tmux), 'the parent was closed as idle meanwhile: no tmux session runs');
     await t.until('reaped as idle once unviewed', async () => /idle for 30 min/.test((await t.helper(h.id)).closedReason ?? ''));
 
-    t.phase(4, 'the transcript GET no longer re-opens a closed helper (ensureOpen on write paths only)');
     const before = t.launches();
     await t.view(h.id);
     t.check(t.launches() === before && !t.hasTmux(`cc-${h.id.slice(0, 8)}`), 'opening its chat started no process');

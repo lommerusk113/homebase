@@ -39,12 +39,12 @@ import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
-import { loadIdleClosed, closeIdleChats, closeChat, reopenChat } from './server/idle.mjs';
+import { loadIdleClosed, closeIdleChats, closeChat, ensureOpen } from './server/idle.mjs';
 import { markViewed, liveFacts, childless } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
-import { loadHelpers, autoReopen, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
 
 import { version, replaceSelf, listenRetry } from './server/reload.mjs';
 import { vapidKeys, validSub, addSub, removeSub, removeDeviceSubs, readSubs, watchSessions, watchedAt, pageFocused } from './server/push.mjs';
@@ -282,9 +282,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                         return deny(403, 'step in from the Mac');
                     }
                     const h = findHelper(q.get('id'));
-                    if (h.closedAt) {
-                        return deny(409, 'closed: re-open it first (homebase helper reopen)');
-                    }
+                    await ensureOpen(DATA_DIR, h.id); // a closed one re-opens; stepIn starts its tmux
                     const name = await stepIn(h);
                     polledSessions.stale();
                     return json({ tmux: name });
@@ -306,9 +304,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     if (parentTmux(h) !== parentOf(list, q.get('parent')).tmux) {
                         return deny(403, 'not a helper of this chat');
                     }
-                    if (h.closedAt) {
-                        await reopenHelper(DATA_DIR, h.id, { start: false }); // send() starts it (and waits for its prompt)
-                    }
+                    await ensureOpen(DATA_DIR, h.id); // a closed one re-opens; send() starts it (and waits for its prompt)
                     await send(h.id, await readBody(req, MAX_SEND));
                     return res.end('sent');
                 }
@@ -566,7 +562,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     const text = toManual ? `${MANUAL_SWITCH}\n\n${body}` : body;
                     let held = false;
                     try {
-                        await autoReopen(DATA_DIR, chatId, { start: false }); // a closed helper re-opens, then send() starts it
+                        await ensureOpen(DATA_DIR, chatId); // a closed helper or idle-closed chat re-opens, then send() starts it
                         await send(chatId, text, null, {
                             answered: () => { said = 'answered'; }, // typed into the open question's text box
                             typed,
@@ -775,13 +771,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
             if (url.pathname === '/api/transcript') {
                 const id = url.searchParams.get('id');
-                if (await autoReopen(DATA_DIR, id)) { // a closed helper's chat opened: it resumes
-                    polledSessions.stale();
-                }
-                markViewed(id); // the open chat: never closed as idle (server/idle.mjs); one closed as idle resumes
-                if (await reopenChat(DATA_DIR, id).catch(e => console.error(`chat resume: ${e.message}`))) {
-                    polledSessions.stale();
-                }
+                markViewed(id); // the open chat: never closed as idle (server/idle.mjs). Read-only: a closed chat re-opens on its next write (ensureOpen)
                 const t = await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max'));
                 if (childless(url.searchParams.get('id'), await liveFacts())) { // its stream child is gone: nothing works
                     Object.assign(t, { working: false, stuck: false });

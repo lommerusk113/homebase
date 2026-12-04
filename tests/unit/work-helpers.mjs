@@ -307,7 +307,7 @@ console.log('ok helper send retry');
     ];
     nestHelpers(list, F(['cc-00000001']), now + 10);
     assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001', driver: 'tmux' }]);
-    assert.equal(list[2].helper.closed, 'Closed — Re-open it from its row to continue');
+    assert.equal(list[2].helper.closed, 'Closed — a message re-opens it');
     assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out or merged closed helper has no row, a kept one does');
     assert.equal(list[0].agents[0].step, 'running npm test');
     assert.deepEqual(list[0].agents[0].branches, ['helper/fix-it', '2284-x'], 'and the branch its folder has now, after a cd into an MR worktree');
@@ -318,7 +318,7 @@ console.log('ok helper send retry');
     assert.equal(items.find(i => i.key === uuid(2)).helperClosed, true);
     // a closed helper is read-only: a send is refused before any tmux is touched (it would resume it)
     await assert.rejects(send(uuid(2), 'hi', { cwd: '/x', updated: now }, { tm: async () => { throw new Error('touched tmux'); }, reg: async () => new Map() }),
-        { status: 409, message: 'Closed — Re-open it from its row to continue' });
+        { status: 409, message: 'Closed — a message re-opens it' });
     helpers.clear();
 }
 // a stream helper whose child is gone mid-turn (sessions.mjs attachStream sets 'stopped'): a stopped row Continue resumes, not a working one

@@ -52,8 +52,8 @@ export default {
         await page.waitFor(`import('/core.js').then(m => m.state.focus === null) && ${back}.hidden`, { what: 'the parent back' });
     },
 
-    'a closed helper stays under its parent, read-only, with Re-open instead of Stop': async ({ page, open, IDS }) => {
-        const note = 'Closed — Re-open it from its row to continue on branch helper/tidy';
+    'a closed helper stays under its parent, with Re-open instead of Stop, and its box takes a message that re-opens it': async ({ page, open, IDS }) => {
+        const note = 'Closed — a message re-opens it on branch helper/tidy';
         await open();
         await page.ev(asHelper(IDS, note));
         await page.waitFor(`${row}?.querySelector('.row-menu')`, { what: "the closed helper's row" });
@@ -65,7 +65,7 @@ export default {
         assert.ok(page.posts.some(p => p.url.includes(`/api/helpers/reopen?id=${IDS.other}`)), 'Re-open posts its id');
         await page.openChat(row);
         await page.waitFor(`document.getElementById('msg').getAttribute('placeholder') === ${JSON.stringify(note)}`, { what: "the composer's closed note" });
-        assert.equal(await page.ev(`document.getElementById('msg').disabled`), true);
+        assert.equal(await page.ev(`document.getElementById('msg').disabled`), false, 'a send re-opens it');
     },
 
     'a helper that is asking has a Needs you row that steps into the helper chat, not the parent': async ({ page, open, IDS }) => {

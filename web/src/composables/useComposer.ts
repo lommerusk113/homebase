@@ -21,8 +21,8 @@ export function useComposer() {
     const { send } = useSend();
 
     // a helper's box has a draft of its own, apart from the chat that started it
-    /** a closed helper's chat, and an in-process lookup's, is read-only: what its box says instead */
-    const closed = toRef(() => session.value?.helper?.closed ?? (helper.value ? 'Read-only lookup — ask the main chat' : null));
+    /** an in-process lookup's chat is read-only: what its box says instead (a closed helper takes messages: a send re-opens it) */
+    const closed = toRef(() => (helper.value ? 'Read-only lookup — ask the main chat' : null));
     const key = () => (session.value && helper.value ? `${session.value.id}:${helper.value.id}` : session.value?.id ?? null);
     watch(key, draft.follow, { immediate: true });
 
@@ -85,6 +85,6 @@ export function useComposer() {
         entersLine: touch,
         label: toRef(() => (session.value ? `Message Claude in ${session.value.project}` : 'Message Claude')),
         /** the box's placeholder */
-        hint: toRef(() => closed.value ?? `Message ${session.value && (oldState.value, state.focus === session.value.id) ? session.value.title || sessionTopic(session.value) : 'main chat'}…`)
+        hint: toRef(() => closed.value ?? session.value?.helper?.closed ?? `Message ${session.value && (oldState.value, state.focus === session.value.id) ? session.value.title || sessionTopic(session.value) : 'main chat'}…`)
     };
 }

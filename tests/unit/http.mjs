@@ -87,10 +87,13 @@ console.log('ok refreshAll, cached');
         r.on('error', fail);
         r.end(body);
     });
-    async function start(env, config) {
+    async function start(env, config, files = {}) {
         const port = await freePort(), dir = mkdtempSync(join(tmpdir(), 'homebase-test-'));
         if (config) {
             writeFileSync(join(dir, 'config.json'), JSON.stringify(config));
+        }
+        for (const [name, data] of Object.entries(files)) {
+            writeFileSync(join(dir, name), typeof data === 'function' ? data(dir) : data);
         }
         const child = spawn(process.execPath, ['server.mjs'], { cwd: new URL('../../', import.meta.url).pathname, env: { ...process.env, HOME: dir, PORT: String(port), HOMEBASE_DIR: dir, HOMEBASE_CODE_DIR: codeDir(join(dir, 'code')), HOMEBASE_STATUSLINE_DIR: dir, HOMEBASE_TMUX_SOCKET: 'homebase-test-none', HOMEBASE_CLAUDE_BIN: join(import.meta.dirname, '../fixtures/fake-claude.sh'), ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
         let out = '';
@@ -229,6 +232,32 @@ console.log('ok refreshAll, cached');
         assert.deepEqual(JSON.parse(readFileSync(subsFile, 'utf8')), [], 'revoke drops the device\'s push subscriptions');
     } finally { rs.stop(); }
     console.log('ok remote access');
+
+    // Reads never start a process: opening a closed helper's or an idle-closed chat's transcript leaves both closed (ensureOpen
+    // re-opens them on a write), so no tmux new-session and no stream spawn happens during the GET.
+{
+    const closedAt = Date.now(), chat = '00000000-0000-4000-8000-000000000001', helper = '00000000-0000-4000-8000-000000000002', socket = `homebase-test-get-${process.pid}`;
+    const s = await start({ HOMEBASE_TMUX_SOCKET: socket, FAKE_LOG: join(tmpdir(), `homebase-get-${process.pid}.log`) }, null, {
+        'idle-closed.json': dir => JSON.stringify({ [chat]: { cwd: dir, at: 1 } }),
+        'helpers.json': dir => JSON.stringify([{ id: helper, parent: chat, title: 'T', model: 'sonnet', cwd: dir, at: closedAt, closedAt, closedReason: 'closed on request', kept: 'kept' }])
+    });
+    try {
+        const token = meta((await call(s.port)).body);
+        for (const id of [chat, helper]) {
+            await call(s.port, { path: `/api/transcript?dir=-tmp-x&id=${id}`, headers: { 'x-homebase-token': token } });
+        }
+        await new Promise(r => setTimeout(r, 300));
+        const sessions = await new Promise(r => spawn('tmux', ['-L', socket, 'ls']).on('exit', r));
+        assert.notEqual(sessions, 0, 'no tmux session was started');
+        assert.ok(JSON.parse(readFileSync(join(s.dir, 'idle-closed.json'), 'utf8'))[chat], 'the chat is still idle-closed');
+        assert.equal(JSON.parse(readFileSync(join(s.dir, 'helpers.json'), 'utf8'))[0].closedAt, closedAt, 'the helper is still closed');
+        assert.throws(() => readFileSync(join(tmpdir(), `homebase-get-${process.pid}.log`)), 'no claude was spawned');
+    } finally {
+        s.stop();
+        spawn('tmux', ['-L', socket, 'kill-server']).on('error', () => {});
+    }
+    console.log('ok transcript GET starts nothing');
+}
 
     // Reload: POST /api/server/reload replaces the server with a fresh process on the same port.
 {

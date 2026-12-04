@@ -7,7 +7,7 @@ import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepAside } from './account.mjs';
 import { tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
-import { wakeClock } from './helpers.mjs';
+import { wakeClock, autoReopen } from './helpers.mjs';
 import { viewed, quietSince } from './liveness.mjs';
 
 export const IDLE_CHAT_MS = 15 * 60_000;
@@ -175,3 +175,9 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
         return true;
     });
 }
+
+// Every write path (a send, Continue, step in) re-opens what Homebase closed: a closed helper (its worktree restored; the caller's
+// send or step in starts it) or a main chat closed as idle. Reads (GET /api/transcript) never do. -> whether it re-opened.
+export const ensureOpen = (dir, id) => (helpers.has(id)
+    ? autoReopen(dir, id, { start: false })
+    : reopenChat(dir, id).catch(e => { console.error(`chat resume: ${e.message}`); return false; }));

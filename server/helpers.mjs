@@ -253,7 +253,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
     });
 }
 
-// Use of a closed helper (its row or chat opened, a message to it) re-opens it by itself; a removed worktree is added back.
+// A write to a closed helper (idle.mjs ensureOpen: a send, step in) re-opens it by itself; a removed worktree is added back.
 // start: false for a send (control.mjs starts the session and waits for its prompt). -> whether it re-opened.
 export async function autoReopen(dir, id, opts = {}) {
 
@@ -261,7 +261,7 @@ export async function autoReopen(dir, id, opts = {}) {
     if (!h?.closedAt) {
         return false;
     }
-    await reopenHelper(dir, id, opts).catch(e => console.error(`helper ${id.slice(0, 8)} not re-opened: ${e.message}`));
+    await reopenHelper(dir, id, opts); // refused (limits, no worktree): the write fails with why
 
     return !h.closedAt;
 }
@@ -360,8 +360,8 @@ export async function reapHelpers(dir, list, f, now = Date.now(), close = (id, w
     return closed;
 }
 
-// What a closed helper's composer says, and a send to it answers.
-export const closedNote = h => `Closed — Re-open it from its row to continue${h.branch ? ` on branch ${h.branch}` : ''}`;
+// What a closed helper's composer says (a message re-opens it, idle.mjs ensureOpen), and a send that skipped the re-open answers.
+export const closedNote = h => `Closed — a message re-opens it${h.branch ? ` on branch ${h.branch}` : ''}`;
 
 // Board nesting: a registered helper's chat gets parentId (left out of the chat list; Back returns to the parent) and helper,
 // and its parent gets it as an agent, so the work-item code nests its row as it does a subagent's; the row carries helperSession.

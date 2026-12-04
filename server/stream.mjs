@@ -21,8 +21,6 @@ const FLAGS = '-p --input-format stream-json --output-format stream-json --verbo
 const FREE_FORM = /^type something\.?$/i;
 
 export const streamDriver = () => process.env.HOMEBASE_HELPER_DRIVER !== 'tmux';
-// Whether helper `h` is driven by a stream child now. live: the names of running tmux sessions (a helper stepped into runs in one).
-export const isStream = (h, live) => !!h && streamDriver() && !h.closedAt && !live.has(tmuxName(h.id));
 
 // What a line is. Hook output (system/hook_started, hook_response, hook_progress: kilobytes of SessionStart context) and the
 // rate-limit and thinking-token lines between events are dropped, as are lines that aren't JSON (a login shell's banner).
@@ -160,8 +158,11 @@ function ingest(id, c, chunk) {
             setOpen(id, true);
         }
         // c.keep: a shutdown's interrupt ends a turn that must still be resumed, also when its `result` is read after the exit
-        if (ev.type === 'result' && !c.st.turns && !c.keep) {
-            setOpen(id, false);
+        if (ev.type === 'result' && !c.st.turns) {
+            c.idleAt = Date.now();
+            if (!c.keep) {
+                setOpen(id, false);
+            }
         }
         if (ev.type === 'control_response') {
             c.waiters.get(ev.response?.request_id)?.(ev.response);
@@ -184,7 +185,7 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
     const { TMUX, TMUX_PANE, ...env } = process.env;
     const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let ended;
-    const c = { proc, st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }) };
+    const c = { proc, at: Date.now(), st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }) };
     children.set(h.id, c);
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', d => ingest(h.id, c, d));
@@ -228,16 +229,13 @@ const reply = (c, p, response) => {
     write(c, { type: 'control_response', response: { subtype: 'success', request_id: p.id, response } });
 };
 
-/** The state of helper `id`'s child: { state, question } or null without a live child. */
+/** The state of helper `id`'s child: { state, question, at: its start, idleAt: its last turn's end } or null without a live child (server/liveness.mjs reads it). */
 export function view(id) {
 
     const c = children.get(id);
 
-    return c ? { state: stateOf(c.st), question: questionOf(c.st.pending.values().next().value) } : null;
+    return c ? { state: stateOf(c.st), question: questionOf(c.st.pending.values().next().value), at: c.at, idleAt: c.idleAt ?? 0 } : null;
 }
-
-/** Whether helper `id` is driven by a stream child that is not running (it died, or a restart ended it unresumed): a send resumes it. */
-export const childless = (id, live) => isStream(helpers.get(id), live) && !children.has(id);
 
 /** The helper whose live stream child belongs to tmux name `name` (the card's address for a question), else null. */
 export const byTmux = name => [...helpers.values()].find(h => tmuxName(h.id) === name && children.has(h.id)) ?? null;

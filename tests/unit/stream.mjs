@@ -8,8 +8,11 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'no
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { parseLine, fresh, reduce, stateOf, questionOf, isStream, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget, childless } from '../../server/stream.mjs';
-import { attachStream } from '../../server/sessions.mjs';
+import { parseLine, fresh, reduce, stateOf, questionOf, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget } from '../../server/stream.mjs';
+import { attachState } from '../../server/sessions.mjs';
+import { facts, processOf, childless } from '../../server/liveness.mjs';
+// liveness facts with these tmux names, no open turn (the stream children are the real ones)
+const F = (names = []) => facts(names, null, { open: [] });
 import { helpers } from '../../server/tmux.mjs';
 import { startHelper, closeHelper, helperView } from '../../server/helpers.mjs';
 import { send as controlSend } from '../../server/control.mjs';
@@ -109,22 +112,21 @@ const noTmux = async () => { throw new Error('no such session'); };
     console.log('ok stream card');
 }
 
-// the switch: a helper uses the stream driver unless the flag says tmux, it is closed, or a tmux of its own runs (stepped in)
+// the switch: a helper's process is its stream child unless the flag says tmux, it is closed, or a tmux of its own runs (stepped in)
 {
     const h = { id: uuid(1) }, saved = process.env.HOMEBASE_HELPER_DRIVER;
     delete process.env.HOMEBASE_HELPER_DRIVER;
-    assert.equal(isStream(h, new Set()), true);
-    assert.equal(isStream(h, new Set(['cc-00000001'])), false, 'stepped in');
-    assert.equal(isStream({ ...h, closedAt: 1 }, new Set()), false);
-    assert.equal(isStream(null, new Set()), false);
+    assert.equal(processOf(h.id, F(), h).process, 'gone', 'no child');
+    assert.equal(processOf(h.id, facts([], null, { open: [], child: () => ({ state: 'idle', at: 5 }) }), h).process, 'running');
+    assert.equal(processOf(h.id, F(['cc-00000001']), h).process, 'stepped-in');
+    assert.equal(processOf(h.id, F(), { ...h, closedAt: 1 }).process, 'closed');
     process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
-    assert.equal(isStream(h, new Set()), false, 'the fallback flag');
+    assert.deepEqual([processOf(h.id, F(), h).process, processOf(h.id, F(['cc-00000001']), h).process], ['gone', 'running'], 'the fallback flag: its tmux');
     if (saved === undefined) {
         delete process.env.HOMEBASE_HELPER_DRIVER;
     } else {
         process.env.HOMEBASE_HELPER_DRIVER = saved;
     }
-    console.log('ok stream switch');
 }
 
 // a child that is a fake claude
@@ -208,11 +210,11 @@ const noTmux = async () => { throw new Error('no such session'); };
     await send(h, '/compact keep it short', opts);
     await sleepy(() => view(h.id).state === 'compacting');
     const overlay = [{ id: h.id, status: 'idle' }, { id: uuid(8), status: 'idle' }];
-    attachStream(overlay);
+    attachState(overlay, F());
     assert.deepEqual(overlay.map(s => [s.status, s.compacting]), [['working', true], ['idle', undefined]], 'the board shows it working; a chat without a child is left alone');
     await sleepy(() => view(h.id).state === 'idle');
     const after = [{ id: h.id, status: 'working' }, { id: uuid(8), status: 'working' }]; // the transcript still reads an open turn
-    attachStream(after);
+    attachState(after, F());
     assert.deepEqual(after.map(s => [s.status, s.compacting]), [['waiting', false], ['working', undefined]], 'result: no longer working, whatever the transcript says');
     await assert.rejects(send(h, '/model opus', opts), /needs the terminal/);
     await assert.rejects(send(h, '/clear', opts), /needs the terminal/);
@@ -277,14 +279,14 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.equal(tmuxCalls.length, 0, 'no tmux for a stream helper');
 
     // alive with no tmux; a plain exited helper (tmux driver) is not
-    const view1 = helperView(h, [], new Set(), 1000 + 60_000);
+    const view1 = helperView(h, [], F(), 1000 + 60_000);
     assert.equal(view1.status, 'starting', 'no transcript yet');
-    const idle = helperView(h, [{ id: h.id, status: 'idle' }], new Set(), 1000 + 60_000);
+    const idle = helperView(h, [{ id: h.id, status: 'idle' }], F(), 1000 + 60_000);
     assert.deepEqual([idle.status, idle.done], ['idle', true]);
     process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
-    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], new Set(), 1000 + 60_000).status, 'exited', 'the fallback flag: no tmux means exited');
+    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], F(), 1000 + 60_000).status, 'exited', 'the fallback flag: no tmux means exited');
     delete process.env.HOMEBASE_HELPER_DRIVER;
-    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], new Set(['cc-00000021']), 1000 + 60_000).status, 'idle', 'stepped in: tmux is up');
+    assert.equal(helperView(h, [{ id: h.id, status: 'idle' }], F(['cc-00000021']), 1000 + 60_000).status, 'idle', 'stepped in: tmux is up');
 
     // control.send: a refused slash command comes from the stream driver, not tmux
     await assert.rejects(controlSend(h.id, '/model opus', { id: h.id, cwd: d }, { tm: noTmux, reg: async () => null }), /needs the terminal/);
@@ -367,19 +369,23 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.equal(await Promise.race([stop(gone.id), nap(1000).then(() => 'hung')]), false);
 
     // a stream helper with no child can't be asking (a crash left the marker): idle, so it leaves Needs you; one stepped into tmux keeps it
-    const stale = () => [{ id: gone.id, status: 'asking', asking: true, question: 'Push?', asks: 'Push?' }];
+    const stale = () => [{ id: gone.id, status: 'waiting', asking: true, question: 'Push?', asks: 'Push?' }];
     const dead = stale();
-    attachStream(dead);
-    assert.deepEqual(dead, [{ id: gone.id, status: 'idle', asking: false, question: null, asks: null }]);
+    attachState(dead, F());
+    assert.deepEqual([dead[0].asking, dead[0].question, dead[0].asks, dead[0].waits, dead[0].state.status], [false, null, null, null, 'waiting']);
     const stepped = stale();
-    attachStream(stepped, view, new Set([`cc-${gone.id.slice(0, 8)}`]));
-    assert.equal(stepped[0].asking, true);
+    attachState(stepped, F([`cc-${gone.id.slice(0, 8)}`]));
+    assert.deepEqual([stepped[0].asking, stepped[0].waits?.question], [true, 'Push?']);
     // one whose child is gone mid-turn (a restart that did not resume it) is stopped, not working: a send resumes it
     const working = [{ id: gone.id, status: 'working' }];
-    attachStream(working);
+    attachState(working, F());
     assert.equal(working[0].status, 'stopped');
-    assert.equal(childless(gone.id, new Set()), true);
-    assert.equal(childless(gone.id, new Set([`cc-${gone.id.slice(0, 8)}`])), false, 'stepped into tmux');
+    // unless a restart recorded its turn open: resuming, so working (never stopped or done meanwhile)
+    const resuming = [{ id: gone.id, status: 'idle', lastReply: 'No response requested.' }];
+    attachState(resuming, facts([], null, { open: [gone.id] }));
+    assert.deepEqual([resuming[0].status, resuming[0].state.done], ['working', false]);
+    assert.equal(childless(gone.id, F()), true);
+    assert.equal(childless(gone.id, F([`cc-${gone.id.slice(0, 8)}`])), false, 'stepped into tmux');
 
     // the interrupt's `result` read after the child's exit (Node may deliver stdout after 'exit') still keeps the record
     const late = mk(34);

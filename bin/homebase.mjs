@@ -112,14 +112,11 @@ const readStdin = async () => {
     return s;
 };
 
-// Polls every `every` ms until a helper ends a turn without asking or waiting on the user, then prints the read output of each
-// one that did. Run as a background command, its exit is the main chat's notice. A turn counts as ended only once the helper
-// was seen at it (working, asking, needing you) or wrote a reply after the wait began, so an idle helper whose sent prompt
-// hasn't started a turn yet doesn't read as finished; a closed or exited helper returns at once. A Homebase restart during the wait
-// is retried quietly; only `patience` ms of unbroken failures end it.
+// Polls every `every` ms until a helper is done (the server's chatState: its turn really ended, or it closed or exited, and it
+// doesn't wait on the user), then prints the read output of each one that is. Run as a background command, its exit is the main
+// chat's notice. A Homebase restart during the wait is retried quietly; only `patience` ms of unbroken failures end it.
 export async function wait(ids, env = process.env, { every = 5000, patience = 120_000, get = id => api(`/api/helpers/${encodeURIComponent(id)}`, { env }), print = console.log, now = Date.now } = {}) {
 
-    const began = now(), seen = new Set();
     let downSince = null;
     for (;;) {
         let all;
@@ -133,8 +130,7 @@ export async function wait(ids, env = process.env, { every = 5000, patience = 12
             await new Promise(r => setTimeout(r, every));
             continue;
         }
-        all.filter(h => !h.done && h.status !== 'starting').forEach(h => seen.add(h.id));
-        const done = all.filter(h => h.done && (seen.has(h.id) || h.replyAt > began || ['closed', 'exited'].includes(h.status)));
+        const done = all.filter(h => h.done);
         if (done.length) {
             print(done.map(h => readOut(h)).join('\n\n'));
             return done;

@@ -47,6 +47,8 @@ interface Session {
     asks?: string | null;
     /** that reply's id, to mark it as handled (POST /api/handled); null unless needsYou */
     needsId?: string | null;
+    /** what it waits on you for, from the server's one owner of chat state (server/liveness.mjs chatState); null when nothing does (never a closed helper or a question no running process asked) */
+    waits?: { kind: 'question' | 'permission' | 'reply', question: string | null, options: string[] | null } | null;
     /** start of the running turn; null when idle or unknown */
     since: number | null;
     /** the human prompt the running turn works on; null when idle */

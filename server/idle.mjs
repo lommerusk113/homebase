@@ -8,14 +8,12 @@ import { join } from 'node:path';
 import { keepAside } from './account.mjs';
 import { tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
 import { wakeClock } from './helpers.mjs';
+import { viewed, quietSince } from './liveness.mjs';
 
 export const IDLE_CHAT_MS = 15 * 60_000;
 const ID = /^[0-9a-f-]{36}$/;
 
-const viewed = new Map(); // chat id -> when a page last read its transcript (the open chat polls it, so it never looks idle)
 const closed = new Map(); // chat id -> { at, cwd, tmux }
-export const markViewed = (id, now = Date.now()) => viewed.set(id, now);
-export const viewedAt = id => viewed.get(id) ?? 0;
 export const isIdleClosed = id => closed.has(id);
 
 // At server start: the chats Homebase closed and has not resumed yet (a broken file is set aside).
@@ -61,7 +59,7 @@ function keptOpen(t, { ids, chats }, reg) {
     return !OUR_TMUX.test(t.name) || !ids.length ? 'no Claude of Homebase runs in it'
         : all.some(id => helpers.has(id)) || chats.some(s => s.parentId) ? 'it is a helper'
             : ids.some(id => reg.busy?.has(id)) || chats.some(s => s.status === 'working') ? 'its turn is running'
-                : chats.some(s => s.asking || s.needsYou || s.report?.phase === 'needs-you') ? 'it waits on you'
+                : chats.some(s => s.waits || s.report?.phase === 'needs-you') ? 'it waits on you'
                     : chats.some(s => s.items?.some(i => i.pinned)) ? 'its row is pinned'
                         : t.attached ? 'it is open in a terminal'
                             : null;
@@ -82,7 +80,7 @@ export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0
         if (keptOpen(t, o, reg)) {
             continue;
         }
-        const last = Math.max(t.created ?? 0, awake, ...o.chats.map(s => s.lastActivity ?? s.updated ?? 0), ...[...o.ids, ...o.chats.map(s => s.id)].map(id => seen.get(id) ?? 0));
+        const last = quietSince([...o.ids, ...o.chats.map(s => s.id)], [t.created, awake, ...o.chats.map(s => s.lastActivity ?? s.updated)], seen);
         if (now - last > IDLE_CHAT_MS) {
             out.push({ id: o.ids[0], tmux: t.name, cwd: t.path, why: `idle for ${IDLE_CHAT_MS / 60_000} min` });
         }

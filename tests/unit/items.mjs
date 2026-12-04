@@ -414,7 +414,7 @@ console.log('ok same repo');
 {
     // a main chat (checked out on another issue's worktree) asks about !1856, whose row has a helper that does not ask: the row needs you
     const helper = agent('h', 1, { description: 'Rebase MR 1856', helperSession: 'h' });
-    const chat = (asks, extra) => ({ id: 'm', project: 'p', branch: '2263-dimension-links-only', status: 'waiting', asking: true, question: asks, asks, prs: [{ url: mr(1856), at: 1 }, { url: mr(1849), at: 1 }], agents: [helper], ...extra });
+    const chat = (asks, extra) => ({ id: 'm', project: 'p', branch: '2263-dimension-links-only', status: 'waiting', asking: true, question: asks, asks, waits: { kind: 'question', question: asks, options: null }, prs: [{ url: mr(1856), at: 1 }, { url: mr(1849), at: 1 }], agents: [helper], ...extra });
     const rows = (s, state = 'open') => workItems([s], () => open({ state, issue: '2283', branch: '2283-supplier-change' }), 0, new Map());
     const row = (s, n = 1856, state) => rows(s, state).find(x => x.pr === mr(n));
     const asked = row(chat('MR !1856 (#2283, …) passed the gate. Force-push 2283-supplier-change → origin (6 commits)?'));
@@ -425,10 +425,10 @@ console.log('ok same repo');
     const two = chat('Force-push !1856 the way !1849 was?');
     assert.deepEqual([row(two).askedBy, row(two, 1849).askedBy], ['m', null]);
     // an idle reply that needs you moves the row only by its question, never by MRs its TLDR lists
-    assert.equal(row(chat(null, { asking: false, question: null, needsYou: true, status: 'idle', needsText: 'Merged !1856; pick a name?' })).askedBy, null);
+    assert.equal(row(chat(null, { asking: false, question: null, needsYou: true, status: 'idle', needsText: 'Merged !1856; pick a name?', waits: { kind: 'reply', question: 'Merged !1856; pick a name?', options: null } })).askedBy, null);
     // a merged MR stays Done, and a chat that only works (not waiting) moves nothing
     assert.equal(row(chat('Delete !1856\'s branch?'), 1856, 'merged').column, 'done');
-    assert.equal(row(chat('!1856?', { asking: false, status: 'working' })).askedBy, null);
+    assert.equal(row(chat('!1856?', { asking: false, status: 'working', waits: null })).askedBy, null);
     console.log('ok asked rows');
 }
 
@@ -472,10 +472,9 @@ console.log('ok same repo');
     console.log('ok pinned rows');
 }
 
-// a closed helper's chat can't answer or be answered: its old question puts no row in Needs you
+// what waits on you is the server's s.waits (server/liveness.mjs; a closed helper never waits), not the raw asking/needsYou
 {
     const { waitsOnYou } = await import('../../web/src/lib/waiting.ts');
-    assert.equal(waitsOnYou({ needsYou: true, status: 'idle' }), true);
-    assert.equal(waitsOnYou({ needsYou: true, status: 'idle', helper: { closed: 'Closed — Re-open it', tmux: 'cc-1' } }), false);
-    assert.equal(waitsOnYou({ asking: true, helper: { closed: 'Closed — Re-open it', tmux: 'cc-1' } }), false);
+    assert.equal(waitsOnYou({ needsYou: true, status: 'idle', waits: { kind: 'reply', question: 'Ship?', options: null } }), true);
+    assert.equal(waitsOnYou({ needsYou: true, status: 'idle', waits: null }), false);
 }

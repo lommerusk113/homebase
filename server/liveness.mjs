@@ -1,0 +1,115 @@
+// The one owner of "is a Claude process running for this chat, and in which state?" (docs/plans/rules-to-code.md G1, G2).
+// The raw facts (the tmux list, Claude Code's registry, the stream children, idle-closed.json, the helper registry's closedAt,
+// open-turns.json) are read once per listing into `facts`; processOf says which process a chat has, chatState what the chat is
+// doing, and quietSince since when it has been quiet. sessions(), the reaper, the idle closer, the board and `homebase helper wait`
+// read only these, never the raw facts.
+import { helpers, tmuxName, tmuxFor, aliases, liveTmux } from './tmux.mjs';
+import { liveSessions } from './entries.mjs';
+import { isIdleClosed } from './idle.mjs'; // circular (idle.mjs imports quietSince): only called at run time
+import { streamDriver, view as streamView, openTurns } from './stream.mjs';
+
+// a tmux helper whose tmux isn't listed within START_MS of its start is the 2 s live-tmux cache not having it yet: starting, not exited
+export const START_MS = 15_000;
+const DONE = new Set(['closed', 'exited', 'idle', 'waiting', 'stopped']);
+
+// chat id -> when a page last read its transcript (the open chat polls it, so it never looks idle)
+export const viewed = new Map();
+export const markViewed = (id, now = Date.now()) => viewed.set(id, now);
+export const viewedAt = id => viewed.get(id) ?? 0;
+
+// Since when a chat has been quiet: its newest activity, the Mac's wake, a re-open, or a page viewing it (ids: the chat and any
+// id it also ran as). The reaper and the idle closer both count from here.
+export const quietSince = (ids, times, seen = viewed) => Math.max(0, ...times.map(t => t ?? 0), ...ids.map(id => seen.get(id) ?? 0));
+
+/**
+ * One snapshot of the raw facts. tmuxList: liveTmux() ({ name, created }) or plain names; reg: liveSessions() (null: unreadable);
+ * child: a stream child's view by helper id; open: the helpers recorded mid-turn (a restart resumes them).
+ */
+export function facts(tmuxList = [], reg = null, { child = streamView, open = openTurns(), idleClosed = isIdleClosed } = {}) {
+
+    const tmux = new Map(tmuxList.map(t => (typeof t === 'string' ? [t, { name: t, created: 0 }] : [t.name, t])));
+
+    return { tmux, reg, child, open: new Set(open), idleClosed };
+}
+export const liveFacts = async () => facts(await liveTmux(), await liveSessions());
+
+/**
+ * The process of chat `id`: { process: 'running' | 'stepped-in' | 'idle-closed' | 'closed' | 'gone', since: its start in ms or null }.
+ * A stream helper runs while its child does (stepped-in: in its own tmux); any other chat while its tmux or a registered process
+ * holds it. A main chat with no registry to ask counts as running: its process can't be judged gone.
+ */
+export function processOf(id, f, h = helpers.get(id)) {
+
+    if (h?.closedAt) {
+        return { process: 'closed', since: null };
+    }
+    if (h && streamDriver()) {
+        const t = f.tmux.get(tmuxName(id)), c = !t && f.child(id);
+
+        return t ? { process: 'stepped-in', since: t.created || null } : c ? { process: 'running', since: c.at ?? null } : { process: 'gone', since: null };
+    }
+    if (f.idleClosed(id)) {
+        return { process: 'idle-closed', since: null };
+    }
+    const t = f.tmux.get(h ? tmuxName(id) : tmuxFor(id, aliases, f.reg));
+    const since = f.reg?.started?.get(id) || t?.created || null;
+
+    return { process: t || f.reg?.has(id) || (!h && !f.reg) ? 'running' : 'gone', since };
+}
+
+/** Whether an ask marker counts: only while the chat's process runs, and only one written since that process started. */
+export const markerCounts = (marker, p) => !marker || ((p.process === 'running' || p.process === 'stepped-in') && !(p.since && Date.parse(marker.at) < p.since));
+
+/**
+ * What chat `s` is doing (s: its summarized row, null before it has a transcript), given its process p. Pure.
+ * h: its helper entry; child: its stream child's view; open: recorded mid-turn (a restart's resume is under way).
+ * -> { status, done, waits, why, process, driver }. status: 'closed' | 'exited' | 'starting' | 'asking' | 'needs you' | 'working'
+ * | 'waiting' | 'idle' | 'stopped'. done: its turn really ended (or it closed or exited) and it doesn't wait on the user, so a
+ * `homebase helper wait` returns. waits: null | { kind: 'question' | 'permission' | 'reply', question, options }.
+ */
+export function chatState(s, p, { h = null, child = null, open = false, now = Date.now() } = {}) {
+
+    const stream = !!h && streamDriver() && p.process !== 'stepped-in';
+    const alive = p.process === 'running' || p.process === 'stepped-in';
+    let status, why = null;
+    if (p.process === 'closed') {
+        status = 'closed';
+        why = h?.closedReason ?? null;
+    } else if (h && !stream && p.process === 'gone') {
+        status = now - h.at < START_MS ? 'starting' : 'exited';
+    } else if (!s) {
+        status = 'starting';
+    } else {
+        let base = s.status;
+        if (child) { // the child knows its turn better than the transcript (which `claude -p` writes no turn ends to)
+            // a turn that ended after this row was read: its reply isn't in the row yet, so it isn't done until the next listing
+            base = child.state === 'working' || child.state === 'compacting' || child.idleAt > (s.listedAt ?? Infinity) ? 'working' : base === 'working' ? 'waiting' : base;
+        } else if (stream && open) {
+            base = 'working';
+            why = 'resumed after a restart';
+        } else if (stream && base === 'working') {
+            base = 'stopped';
+            why = 'its process is gone mid-turn';
+        }
+        status = base !== 'working' && (child?.state === 'asking' || (alive && s.asking)) ? 'asking' : base !== 'working' && s.needsYou ? 'needs you' : base;
+    }
+    // a message sent to an idle helper that its transcript doesn't show yet: its turn is about to start, the last reply is old
+    if (h?.sentAt > (s?.lastActivity ?? 0) && now - h.sentAt < START_MS && ['idle', 'waiting', 'needs you'].includes(status)) {
+        status = 'starting';
+        why = 'a message is on its way';
+    }
+    const waits = s?.sidechain ? null
+        : status === 'asking' ? { kind: s.ask?.kind ?? 'question', question: s.question ?? child?.question?.question ?? null, options: s.ask?.options ?? child?.question?.options ?? null }
+            : status === 'needs you' ? { kind: 'reply', question: s.needsText ?? null, options: null } : null;
+
+    return { status, done: DONE.has(status), waits, why, process: p.process, driver: h ? (stream && !h.closedAt ? 'stream' : 'tmux') : null };
+}
+
+/** chatState of chat `id` from the facts. */
+export function liveState(id, s, f, { h = helpers.get(id), now = Date.now() } = {}) {
+
+    return chatState(s, processOf(id, f, h), { h, child: h ? f.child(id) : null, open: f.open.has(id), now });
+}
+
+/** A stream helper with no child and no resume under way: nothing works on it, a send resumes it. */
+export const childless = (id, f, h = helpers.get(id)) => !!h && streamDriver() && processOf(id, f, h).process === 'gone' && !f.open.has(id);

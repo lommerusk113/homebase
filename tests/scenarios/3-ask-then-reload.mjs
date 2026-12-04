@@ -1,7 +1,7 @@
 // Ask then reload: a helper asks an AskUserQuestion; its card has the options. The server then dies (a crash, so the ask marker
 // stays on disk) and the helper is resumed. Nothing may show a question whose buttons reach no process, and a send reaches the
-// fake. Phase 3: a marker older than its process's start is ignored (today the resumed turn shows the dead question until it
-// ends), and the server publishes the wait itself (s.waits with its options).
+// fake. A marker older than its process's start is ignored (server/liveness.mjs), and the server publishes the wait itself
+// (s.waits with its options).
 export default async t => {
 
     const parent = await t.mainChat(t.repo());
@@ -20,7 +20,6 @@ export default async t => {
     await t.send(h.id, 'Red');
     await t.until('a send reached the fake', () => t.got('Red'));
 
-    t.phase(3, 'a marker older than its process\'s start is ignored; chatState publishes s.waits');
     t.check(!after.some(x => /asking/.test(x)), `no question while resumed after the crash (${after.join(' → ')})`);
     const h2 = await t.startHelper(parent, { brief: 'question', title: 'Ask again', label: 'helper 2' });
     await t.until('the second helper asks', async () => (await t.helper(h2.id))?.status === 'asking');

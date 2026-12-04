@@ -226,7 +226,7 @@ export default {
         const question = parseQuestion(readFileSync(new URL('../fixtures/permission-bash.txt', import.meta.url), 'utf8'));
         await open({ chat: IDS.master }, { stopped: true });
         // the list names one running helper as the asker (the fixture has no ask marker to make the server say so)
-        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) if (s.id === '${IDS.master}') Object.assign(s, { asking: true, question: ${JSON.stringify(asking)}, helperAsking: true, askingAgent: 'agent-stopped' }); return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
+        await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith('/api/sessions')) return r; const j = await r.json(); for (const s of j) if (s.id === '${IDS.master}') Object.assign(s, { asking: true, question: ${JSON.stringify(asking)}, waits: { kind: 'permission', question: ${JSON.stringify(asking)}, options: null }, helperAsking: true, askingAgent: 'agent-stopped' }); return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
         page.route = q => (q.url.includes('/api/transcript') ? json({ items: [], working: false, asking, helperAsking: true })
             : q.url.includes('/api/agent-feed') ? json({ items: [], working: true, asking, questions: [] })
                 : q.url.includes('/api/question') && q.method !== 'POST' ? json({ question })

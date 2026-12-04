@@ -221,7 +221,7 @@ export default {
         await open({ chat: IDS.worker });
         await page.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).startsWith("/api/sessions")) return r; const j = await r.json();
             for (const s of j) {
-                if (s.id === "${IDS.master}") Object.assign(s, { status: 'idle', asking: false, needsYou: true, needsText: 'Persona test: owner, admin is blocked from the settings page, which one first?' });
+                if (s.id === "${IDS.master}") Object.assign(s, { status: 'idle', asking: false, needsYou: true, needsText: 'Persona test: owner, admin is blocked from the settings page, which one first?', waits: { kind: 'reply', question: null, options: null } });
                 if (s.id === "${IDS.other}") Object.assign(s, { parentId: "${IDS.master}", status: 'working', home: null, helper: { closed: false, tmux: 'cc-aaaaaaaa', driver: 'tmux' } });
             }
             return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);

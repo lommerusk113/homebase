@@ -12,8 +12,8 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
-import { isIdleClosed, viewedAt } from './idle.mjs'; // circular (idle.mjs imports wakeClock): only called at run time
-import { streamDriver, isStream, startChild, closeChild, view as streamView } from './stream.mjs';
+import { streamDriver, startChild, closeChild } from './stream.mjs';
+import { liveState, quietSince, START_MS } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
 
 const run = promisify(execFile);
 const gitRun = (args) => run('git', args, { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -266,28 +266,26 @@ export async function autoReopen(dir, id, opts = {}) {
     return !h.closedAt;
 }
 
-// What `homebase helper read/list/wait` show: the entry plus its chat's state. live: the names of running tmux sessions.
-// done: its turn ended (or it closed or exited) and it neither asks nor waits on the user, so a `wait` on it returns.
-// A stream helper has no tmux and is alive until closed (a missing child is resumed by the next send). A tmux missing within START_MS of the start is the 2 s live-tmux cache not having it yet: starting, not exited.
-export const START_MS = 15_000;
-export function helperView(h, list, live, now = Date.now()) {
+// What `homebase helper read/list/wait` show: the entry plus its chat's state (server/liveness.mjs chatState). f: liveness facts.
+// done: its turn really ended (or it closed or exited) and it neither asks nor waits on the user, so a `wait` on it returns.
+export { START_MS };
+export function helperView(h, list, f, now = Date.now()) {
 
     const s = list.find(x => x.id === h.id);
-    const status = h.closedAt ? 'closed' : !live.has(tmuxName(h.id)) && !isStream(h, live) ? (now - h.at < START_MS ? 'starting' : 'exited') : !s ? 'starting'
-        : s.asking ? 'asking' : s.needsYou ? 'needs you' : s.status;
+    const st = liveState(h.id, s ?? null, f, { h, now });
 
     return {
-        ...h, status, done: ['closed', 'exited', 'idle', 'waiting', 'stopped'].includes(status),
+        ...h, status: st.status, done: st.done, why: st.why, driver: st.driver,
         topic: s?.topic ?? null, now: s?.now ?? null, step: s?.step ?? null, question: s?.question ?? null,
         tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, lastActivity: s?.lastActivity ?? null
     };
 }
 
-// helperView for `homebase helper read/wait`: a finished turn's reply counts as delivered, so the reaper may close the helper.
-export function readHelper(h, list, live, now = Date.now()) {
+// helperView for `homebase helper read/wait`: a reply that ended a real turn counts as delivered, so the reaper may close the helper.
+export function readHelper(h, list, f, now = Date.now()) {
 
-    const v = helperView(h, list, live, now);
-    if (!h.closedAt && ['idle', 'waiting'].includes(v.status) && v.replyAt) {
+    const v = helperView(h, list, f, now);
+    if (!h.closedAt && v.done && ['idle', 'waiting'].includes(v.status) && v.replyAt) {
         h.reportRead = v.replyAt;
     }
 
@@ -295,29 +293,25 @@ export function readHelper(h, list, live, now = Date.now()) {
 }
 
 // The reaper's rules, so no dead tmux or worktree lingers: which open registered helpers to close, as [{ id, why }].
-// Only registered helpers are ever looked at, never other cc-* chats. live: the names of running tmux sessions.
+// Only registered helpers are ever looked at, never other cc-* chats. f: liveness facts. A helper closes only on its own state:
+// its parent can always be resumed from its transcript, so the parent's liveness never decides a helper's fate.
 // awake: since when Homebase has watched without a gap (the Mac's wake); quiet time counts from there at the earliest.
-export const PARENT_GONE_MS = 10 * 60_000, IDLE_MS = 30 * 60_000, WAITS_MS = 24 * 3600_000;
-export function reapDecisions(registry, list, live, now = Date.now(), awake = 0) {
+export const IDLE_MS = 30 * 60_000, WAITS_MS = 24 * 3600_000;
+export function reapDecisions(registry, list, f, now = Date.now(), awake = 0) {
 
     const out = [];
-    // Nothing loaded yet (just after a server start, or tmux/sessions failed to answer): every helper would look gone or idle.
-    if (!list.length || !live.size) {
+    if (!list.length) { // nothing loaded yet (just after a server start, or the listing failed): every helper would look idle
         return out;
     }
     for (const h of registry.values()) {
         if (h.closedAt) {
             continue;
         }
-        const v = helperView(h, list, live, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
-        const quiet = since == null ? 0 : now - Math.max(since, awake, h.reopenedAt ?? 0, viewedAt(h.id)); // re-opened or on screen: not idle
-        const parent = chatIn(list, parentTmux(h));
-        // a parent closed by Homebase (idle.mjs) is reopenable, not gone: its helpers stay whatever they do
-        const parentGone = !live.has(parentTmux(h)) && !isIdleClosed(h.parent) && !isIdleClosed(parent?.id);
-        const why = v.status === 'exited' ? 'its claude exited'
-            // a parent closed as idle (idle.mjs) looks gone too: a helper waiting on you stays answerable (24 h rule below)
-            : parentGone && now - (parent?.lastActivity ?? parent?.updated ?? 0) > PARENT_GONE_MS && !['working', 'starting', 'asking', 'needs you'].includes(v.status) ? 'its parent chat is gone'
-                : ['idle', 'waiting'].includes(v.status) && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
+        const v = helperView(h, list, f, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
+        const quiet = since == null ? 0 : now - quietSince([h.id], [since, awake, h.reopenedAt]); // re-opened or on screen: not idle
+        // ponytail: an empty tmux list can be tmux failing to answer, so a tmux helper counts as exited only while some tmux is listed
+        const why = v.status === 'exited' && f.tmux.size ? 'its claude exited'
+            : ['idle', 'waiting'].includes(v.status) && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
                 : ['idle', 'waiting'].includes(v.status) && quiet > IDLE_MS ? 'idle for 30 min'
                     : ['asking', 'needs you'].includes(v.status) && quiet > WAITS_MS ? 'waited on you for 24 h'
                         : null;
@@ -331,7 +325,6 @@ export function reapDecisions(registry, list, live, now = Date.now(), awake = 0)
 
 // Runs the reaper's decisions through closeHelper; a failed close is logged and tried again next time. Returns the closed ids.
 // A gap of SLEPT_MS between two runs is the Mac asleep (lid closed): nothing ran or was sent meanwhile, so idleness restarts at the wake.
-// state: a stream helper's live state, newer than the polled list, so a helper a send just woke is left alone.
 export const SLEPT_MS = 5 * 60_000;
 // A clock for a periodic run: called with each run's time, returns since when it ran without a gap of SLEPT_MS (0 until a gap).
 export function wakeClock() {
@@ -348,14 +341,11 @@ export function wakeClock() {
     };
 }
 const reapAwake = wakeClock();
-export async function reapHelpers(dir, list, live, now = Date.now(), close = (id, why) => closeHelper(dir, id, { reason: `reaper: ${why}` }, { now }), state = id => streamView(id)?.state) {
+export async function reapHelpers(dir, list, f, now = Date.now(), close = (id, why) => closeHelper(dir, id, { reason: `reaper: ${why}` }, { now })) {
 
     const awake = reapAwake(now);
     const closed = [];
-    for (const { id, why } of reapDecisions(helpers, list, live, now, awake)) {
-        if (['working', 'asking', 'compacting'].includes(state(id))) {
-            continue;
-        }
+    for (const { id, why } of reapDecisions(helpers, list, f, now, awake)) {
         try {
             await close(id, why);
             closed.push(id);
@@ -375,25 +365,25 @@ export const closedNote = h => `Closed — Re-open it from its row to continue${
 
 // Board nesting: a registered helper's chat gets parentId (left out of the chat list; Back returns to the parent) and helper,
 // and its parent gets it as an agent, so the work-item code nests its row as it does a subagent's; the row carries helperSession.
-// A closed helper whose transcript aged out has no row. live: the names of running tmux sessions.
-export function nestHelpers(list, live, now = Date.now(), registry = helpers) {
+// A closed helper whose transcript aged out has no row. f: liveness facts.
+export function nestHelpers(list, f, now = Date.now(), registry = helpers) {
 
     for (const h of registry.values()) {
-        const s = list.find(x => x.id === h.id), parent = chatIn(list, parentTmux(h));
+        const s = list.find(x => x.id === h.id), parent = chatIn(list, parentTmux(h)), v = helperView(h, list, f, now);
         if (s) {
             s.parentId = parent?.id ?? h.parent;
-            s.helper = { closed: h.closedAt ? closedNote(h) : null, tmux: tmuxName(h.id), driver: isStream(h, live) ? 'stream' : 'tmux' };
+            s.helper = { closed: h.closedAt ? closedNote(h) : null, tmux: tmuxName(h.id), driver: v.driver };
         }
         if (!parent || isHidden(h) || (!s && h.closedAt)) {
             continue;
         }
-        const v = helperView(h, list, live, now), running = !v.done;
-        // its last turn failed on the API, or its stream child is gone mid-turn (sessions.mjs attachStream): stopped, not finished
+        const running = !v.done;
+        // its last turn failed on the API, or its process is gone mid-turn (chatState 'stopped'): stopped, not finished
         const failed = running || h.closedAt ? null : s?.apiError ?? (v.status === 'stopped' ? { kind: 'interrupted' } : null);
         const { tldr, text: body } = splitTldr(s?.lastReply ?? '');
         const waits = v.status === 'asking' || v.status === 'needs you';
         (parent.agents ??= []).push({
-            id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: isStream(h, live) ? 'stream' : 'tmux', description: h.title,
+            id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: v.driver, description: h.title,
             status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (['rate-limit', 'interrupted'].includes(failed.kind) ? failed.kind : 'api-error') : null,
             outcome: running || failed ? null : (tldr || body).split('\n').find(l => l.trim())?.slice(0, 120) ?? null,
             stage: running ? 1 : 4, step: waits ? `Needs you: ${s?.question ?? s?.needsText ?? 'see its chat'}` : s?.step ?? null, stepAt: s?.stepAt ?? null,

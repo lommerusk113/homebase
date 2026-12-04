@@ -17,7 +17,7 @@ import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
 import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
 import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
-import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen, childless } from './server/stream.mjs';
+import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen } from './server/stream.mjs';
 import { startIssue, startReview, startFeature } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
 import { startupDialog, answerStartup, paneQuestion, answerQuestion, cancelQuestion, confirmModelSwitch } from './server/startup.mjs';
@@ -39,7 +39,8 @@ import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
-import { loadIdleClosed, closeIdleChats, closeChat, reopenChat, markViewed } from './server/idle.mjs';
+import { loadIdleClosed, closeIdleChats, closeChat, reopenChat } from './server/idle.mjs';
+import { markViewed, liveFacts, childless } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
@@ -265,7 +266,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             // Work helpers (server/helpers.mjs), driven by bin/homebase.mjs from inside a chat's tmux; parent= is that tmux's name
             if (url.pathname.startsWith('/api/helpers')) {
                 const q = url.searchParams, list = await polledSessions();
-                const live = new Set((await liveTmux()).map(t => t.name));
+                const live = await liveFacts();
                 if (isPost('/api/helpers/start')) {
                     if (remote) {
                         return deny(403, 'start helpers from the Mac');
@@ -782,7 +783,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     polledSessions.stale();
                 }
                 const t = await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max'));
-                if (childless(url.searchParams.get('id'), new Set((await liveTmux()).map(x => x.name)))) { // its stream child is gone: nothing works
+                if (childless(url.searchParams.get('id'), await liveFacts())) { // its stream child is gone: nothing works
                     Object.assign(t, { working: false, stuck: false });
                 }
                 return json({ ...t, held: heldOf(url.searchParams.get('id')) });
@@ -824,7 +825,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     // parent, idled or waited too long, then the main chats idle for 15 min (server/idle.mjs). The demo touches nothing.
     const reap = async () => {
         try {
-            if ((await reapHelpers(DATA_DIR, await polledSessions(), new Set((await liveTmux()).map(t => t.name)))).length) {
+            if ((await reapHelpers(DATA_DIR, await polledSessions(), await liveFacts())).length) {
                 polledSessions.stale();
             }
         } catch (e) {

@@ -29,7 +29,7 @@ import { rulesStale, readSeen } from './rules.mjs';
 import { checksStatus } from './checks.mjs';
 import { aliases, clears, helpers, CLEAR_WAIT_MS, tmuxFor, findClearedSuccessor, linkClears, liveTmux, mapNewProjects, startingProjects } from './tmux.mjs';
 import { nestHelpers } from './helpers.mjs';
-import { view as streamView, isStream } from './stream.mjs';
+import { facts, processOf, markerCounts, liveState } from './liveness.mjs';
 import { apiErrorOf, autoContinue } from './autoretry.mjs';
 
 const run = promisify(execFile);
@@ -694,7 +694,7 @@ export function diedSince(file = join(dirname(STORE_FILE), 'died-since.json'), n
 
 // One session from its cached tail, with its subagents; null when the transcript vanished before it was read.
 const sessionOf = tolerant(readSession);
-async function readSession({ dir, file, path, st }, now, live) {
+async function readSession({ dir, file, path, st }, now, live, f) {
 
     let entries;
     try {
@@ -703,9 +703,11 @@ async function readSession({ dir, file, path, st }, now, live) {
         return null; // deleted between stat and read
     }
 
-    const marker = await askMarker(file.replace('.jsonl', ''), { live });
+    const raw = await askMarker(file.replace('.jsonl', ''), { live });
+    const marker = markerCounts(raw, processOf(file.replace('.jsonl', ''), f)) ? raw : null; // a marker its process didn't write asks nothing
     await markIdle(entries, now - st.mtimeMs, live);
     const s = summarize(entries, now - st.mtimeMs, marker, live);
+    s.ask = s.asking && marker ? { kind: marker.permission ? 'permission' : 'question', options: marker.questions?.[0]?.options ?? null } : null;
     const id = s.id ?? file.replace('.jsonl', '');
     s.permissionAnsweredAt = await permissionAnsweredAt(id); // ends a needs-you report (attachReports)
 
@@ -861,22 +863,23 @@ async function attachTmux(out, now, live) {
     }));
 }
 
-// A helper with a live stream child (server/stream.mjs) knows its own state: an open turn is working, whatever the transcript's
-// markers say, and no open turn is not working (a finished turn reads as the short 'waiting', as after a reply). A compaction shows as `compacting`.
-// A pending question needs no overlay: the child writes the hook marker the transcript state already reads.
-// A stream helper with no child (it died, or a restart ended it unresumed) works on nothing: `stopped`, which the next send resumes.
-export function attachStream(out, view = streamView, tmuxLive = new Set()) {
+// Each chat's state from the one owner (server/liveness.mjs): s.state, s.waits, and the row's status and question to match.
+// A stream child's turn wins over the transcript's markers; a question its process didn't ask is no question.
+export function attachState(out, f, now = Date.now()) {
 
     for (const s of out) {
-        const v = view(s.id);
-        if (v) {
-            s.status = v.state === 'working' || v.state === 'compacting' ? 'working' : s.status === 'working' ? 'waiting' : s.status;
-            s.compacting = v.state === 'compacting';
-        } else if (s.asking && isStream(helpers.get(s.id), tmuxLive)) {
-            // a stream helper's question lives in its child: with none (a crash left the marker) nobody can answer it; a send resumes it
-            Object.assign(s, { asking: false, question: null, asks: null, status: 'idle' });
-        } else if (s.status === 'working' && isStream(helpers.get(s.id), tmuxLive)) {
-            s.status = 'stopped';
+        const st = liveState(s.id, s, f, { now });
+        s.state = st;
+        s.waits = st.waits;
+        if (['working', 'waiting', 'idle', 'stopped'].includes(st.status)) {
+            s.status = st.status;
+        }
+        if (s.asking && st.status !== 'asking') {
+            Object.assign(s, { asking: false, question: null, asks: null });
+        }
+        const c = f.child(s.id);
+        if (c && helpers.has(s.id)) {
+            s.compacting = c.state === 'compacting';
         }
     }
 }
@@ -914,10 +917,12 @@ export async function sessions() {
     const now = Date.now();
     forgetAged(now);
     const live = await liveSessions();
+    const f = facts(await liveTmux(), live);
     const out = [];
     for await (const transcript of recentTranscripts(now)) {
-        const s = await sessionOf(transcript, now, live);
+        const s = await sessionOf(transcript, now, live, f);
         if (s && (!transcript.old || keepOld(transcript, s))) {
+            s.listedAt = now; // when its transcript was read (server/liveness.mjs: a turn that ended later isn't in it)
             out.push(s);
         }
     }
@@ -933,9 +938,8 @@ export async function sessions() {
 
     await attachTmux(out, now, live); // first: it sets clearedFrom, which attachItems follows
     attachReports(out, live);
-    const tmuxLive = new Set((await liveTmux()).map(t => t.name));
-    attachStream(out, streamView, tmuxLive);
-    nestHelpers(out, tmuxLive, now); // before the items: a helper's row is an agent of its parent
+    attachState(out, f, now);
+    nestHelpers(out, f, now); // before the items: a helper's row is an agent of its parent
     autoContinue(out, live, now); // marks `retry` on what it continues, before the rows are built
     attachItems(out, await itemsOf(out), now);
     for (const s of out) {

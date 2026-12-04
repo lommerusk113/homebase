@@ -75,7 +75,7 @@ export default {
             const r = await f(u, o);
             if (!String(u).startsWith('/api/sessions')) return r;
             const j = await r.json();
-            Object.assign(j.find(s => s.id === '${IDS.other}'), { asking: true, question: 'Which option?' });
+            Object.assign(j.find(s => s.id === '${IDS.other}'), { asking: true, question: 'Which option?', waits: { kind: 'question', question: 'Which option?', options: null } });
             return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } });
         }; })()`);
         const ask = `document.querySelector('#masters tr[data-key="asking:${IDS.other}"]')`;

@@ -77,7 +77,7 @@ console.log('ok every MR kind has its group and button');
 
 // precedence (table "Precedence for an MR row"), each rule against a conflicting MR that would otherwise need you
 const conflict = open({ blocked: 'conflict', branch: '1-x' });
-const asks = chat({ status: 'waiting', needsYou: true, asks: '!1: keep both migrations?' });
+const asks = chat({ status: 'waiting', needsYou: true, asks: '!1: keep both migrations?', waits: { kind: 'reply', question: '!1: keep both migrations?', options: null } });
 const rules = [
     ['1 merged beats a running helper', { state: 'merged' }, [main({ agents: [helper()] })], 'done', null],
     ['2 closed beats a waiting chat', { state: 'closed' }, [main(), asks], 'closed', null],

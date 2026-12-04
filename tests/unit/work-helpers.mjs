@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { facts } from '../../server/liveness.mjs';
 import { autoReopen, loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { loadIdleClosed } from '../../server/idle.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
@@ -183,21 +184,24 @@ console.log('ok helper parent');
 }
 console.log('ok helper close');
 
+// liveness facts (server/liveness.mjs) with these tmux names, no stream child and no open turn
+const F = (names = [], o = {}) => facts([...names], null, { child: () => null, open: [], ...o });
+
 // what read/list/wait see
 {
     helpers.clear();
     const h = { id: uuid(1), parent: P, title: 'T', at: now, closedAt: null, branch: 'helper/t' };
-    const live = new Set(['cc-00000001']);
+    const live = F(['cc-00000001']);
     const sess = extra => [{ id: uuid(1), status: 'idle', asking: false, needsYou: false, lastReply: 'Done.\nTLDR: all green', ...extra }];
     assert.deepEqual([helperView(h, [], live).status, helperView(h, [], live).done], ['starting', false]);
     assert.deepEqual([helperView(h, sess({ status: 'working' }), live).status, helperView(h, sess({ status: 'working' }), live).done], ['working', false]);
     assert.equal(helperView(h, sess({ status: 'waiting', asking: true }), live).done, false, 'asking: keep waiting');
     assert.equal(helperView(h, sess({ needsYou: true }), live).done, false, 'waits on the user: keep waiting');
     assert.deepEqual([helperView(h, sess(), live).done, helperView(h, sess(), live).tldr], [true, 'all green']);
-    assert.equal(helperView(h, sess({ status: 'working' }), new Set()).status, 'exited');
+    assert.equal(helperView(h, sess({ status: 'working' }), F()).status, 'exited');
     // just started: the live-tmux cache may not have its tmux yet, which is not an exit
-    assert.deepEqual([helperView(h, [], new Set(), now + 2000).status, helperView(h, [], new Set(), now + 2000).done], ['starting', false]);
-    assert.equal(helperView(h, [], new Set(), now + START_MS).status, 'exited');
+    assert.deepEqual([helperView(h, [], F(), now + 2000).status, helperView(h, [], F(), now + 2000).done], ['starting', false]);
+    assert.equal(helperView(h, [], F(), now + START_MS).status, 'exited');
     assert.equal(helperView({ ...h, closedAt: now }, sess(), live).status, 'closed');
     const v = helperView(h, sess(), live);
     assert.equal(readOut(v), '00000001  T  [idle]  helper/t\nTLDR: all green');
@@ -226,21 +230,12 @@ console.log('ok helper view');
     assert.equal(polls, 3, 'kept polling while working');
     assert.deepEqual(printed, ['b0000000  b  [idle]\nTLDR: ok']);
 }
-// wait: an idle helper whose sent prompt hasn't started a turn yet is not finished; it is once seen working, or once a reply
-// newer than the wait shows up; a closed one returns at once
+// wait trusts the server's done (chatState): a sent prompt not started yet reads as starting there, so wait has no heuristics
 {
-    const run = async (seq, t0 = 1000) => {
-        let i = 0;
-        const done = await wait(['h'], {}, { every: 1, now: () => t0, print: () => {}, get: async () => {
-            const [status, replyAt = 500] = seq[Math.min(i++, seq.length - 1)];
-            return { id: 'h0000000', title: 'h', status, replyAt, done: ['idle', 'waiting', 'closed', 'exited'].includes(status) };
-        } });
-        return [done[0].status, i];
-    };
-    assert.deepEqual(await run([['idle'], ['idle'], ['starting'], ['working'], ['idle']]), ['idle', 5], 'old idle and starting polls are not the end');
-    assert.deepEqual(await run([['idle'], ['idle', 2000]]), ['idle', 2], 'a reply newer than the wait ends it');
-    assert.deepEqual(await run([['closed']]), ['closed', 1]);
-    assert.deepEqual(await run([['idle'], ['exited']]), ['exited', 2]);
+    let i = 0;
+    const seq = ['starting', 'working', 'idle'];
+    const done = await wait(['h'], {}, { every: 1, print: () => {}, get: async () => { const status = seq[Math.min(i++, 2)]; return { id: 'h0000000', title: 'h', status, done: status === 'idle' }; } });
+    assert.deepEqual([done[0].status, i], ['idle', 3]);
 }
 // wait: Homebase restarting mid-wait is retried; unbroken failures past patience end it
 {
@@ -291,7 +286,7 @@ console.log('ok helper send retry');
     helpers.set(h.id, h);
     helpers.set(plain.id, plain);
     const list = [{ id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] }, { id: uuid(1), project: 'alpha', prs: [] }, { id: uuid(2), project: 'alpha', prs: [] }];
-    nestHelpers(list, new Set(), now + 10);
+    nestHelpers(list, F(), now + 10);
     const [a, b] = list[0].agents;
     assert.ok(a.worktreePath.endsWith('2263-dimension-links-only'));
     assert.equal(b.worktreePath, null, 'a helper in the main checkout has none');
@@ -310,7 +305,7 @@ console.log('ok helper send retry');
         { id: uuid(2), project: 'alpha', status: 'idle', lastReply: 'Looked.\nTLDR: nothing wrong', prs: [] },
         { id: uuid(4), project: 'alpha', status: 'idle', prs: [] }
     ];
-    nestHelpers(list, new Set(['cc-00000001']), now + 10);
+    nestHelpers(list, F(['cc-00000001']), now + 10);
     assert.deepEqual([list[1].parentId, list[1].helper], [P, { closed: null, tmux: 'cc-00000001', driver: 'tmux' }]);
     assert.equal(list[2].helper.closed, 'Closed — Re-open it from its row to continue');
     assert.deepEqual(list[0].agents.map(a => [a.id, a.status, a.helperClosed]), [[uuid(1), 'running', false], [uuid(2), 'done', true]], 'an aged-out or merged closed helper has no row, a kept one does');
@@ -333,8 +328,8 @@ console.log('ok helper send retry');
     const h = { id: uuid(1), parent: P, title: 'Address review', at: now, closedAt: null, branch: null, cwd: '/x/alpha' };
     helpers.set(h.id, h);
     const list = [{ id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] }, { id: uuid(1), project: 'alpha', status: 'stopped', step: 'pushing', prs: [] }];
-    assert.equal(helperView(h, list, new Set(), now + 10).done, true, 'a wait on it returns');
-    nestHelpers(list, new Set(), now + 10);
+    assert.equal(helperView(h, list, F(), now + 10).done, true, 'a wait on it returns');
+    nestHelpers(list, F(), now + 10);
     assert.deepEqual([list[0].agents[0].status, list[0].agents[0].stopReason], ['stopped', 'interrupted']);
     process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
     helpers.clear();
@@ -345,7 +340,7 @@ console.log('ok helper nesting');
 {
     const M = 60_000, T = now + 48 * 3600_000;
     const h = (n, extra = {}) => [uuid(n), { id: uuid(n), parent: P, title: `h${n}`, at: now, closedAt: null, branch: null, cwd: '/x', ...extra }];
-    const live = new Set(['cc-00000090', ...[2, 3, 4, 5, 6, 7, 8, 9].map(n => `cc-0000000${n}`)]); // h1's claude exited
+    const live = F(['cc-00000090', ...[2, 3, 4, 5, 6, 7, 8, 9].map(n => `cc-0000000${n}`)]); // h1's claude exited
     const reg = new Map([h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8, { closedAt: now }), h(9, { parent: Q })]);
     const s = (n, extra) => ({ id: uuid(n), status: 'idle', asking: false, needsYou: false, lastActivity: T - M, ...extra });
     const list = [
@@ -363,35 +358,17 @@ console.log('ok helper nesting');
     assert.deepEqual(reapDecisions(reg, list, live, T), [
         { id: uuid(1), why: 'its claude exited' },
         { id: uuid(2), why: 'idle for 30 min' },
-        { id: uuid(4), why: 'waited on you for 24 h' },
-        { id: uuid(9), why: 'its parent chat is gone' }
+        { id: uuid(4), why: 'waited on you for 24 h' }
     ]);
-    // parent gone: only after 10 min, and never while the helper works
-    const parentList = (ago, status) => [{ id: P, tmux: 'cc-00000090', lastActivity: T - ago }, s(3, { status, lastActivity: T - M })];
-    const one = new Map([h(3)]), noParent = new Set(['cc-00000003']);
-    assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [{ id: uuid(3), why: 'its parent chat is gone' }]);
-    assert.deepEqual(reapDecisions(one, parentList(9 * M, 'idle'), noParent, T), [], 'gone for under 10 min');
-    assert.deepEqual(reapDecisions(one, parentList(11 * M, 'working'), noParent, T), [], 'still working');
-    // a parent closed as idle (idle.mjs) resumes on open: a helper waiting on you stays answerable
-    assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { needsYou: true, lastActivity: T - M })], noParent, T), [], 'needs you');
-    assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { asking: true, status: 'waiting', lastActivity: T - M })], noParent, T), [], 'asking');
-    assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), new Set(['cc-00000003', 'cc-00000090']), T), [], 'parent alive');
-    // an idle-closed parent is reopenable, not gone: its idle and finished helpers stay too
-    {
-        const dir = mkdtempSync(join(tmpdir(), 'hb-idlec-'));
-        writeFileSync(join(dir, 'idle-closed.json'), JSON.stringify({ [P]: { at: T, cwd: '/x', tmux: 'cc-00000090' } }));
-        loadIdleClosed(dir);
-        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [], 'parent idle-closed');
-        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'waiting'), noParent, T), [], 'parent idle-closed, helper finished');
-        loadIdleClosed(mkdtempSync(join(tmpdir(), 'hb-idlec-')));
-        assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [{ id: uuid(3), why: 'its parent chat is gone' }], 'really gone again');
-    }
+    // a helper is never closed because of its parent (idle-closed, gone, or a /clear): the parent resumes from its transcript
+    const one = new Map([h(3)]), alone = [{ id: P, tmux: 'cc-00000090', lastActivity: T - 5 * 3600_000 }, s(3, { lastActivity: T - M })];
+    assert.deepEqual(reapDecisions(one, alone, F(['cc-00000003']), T), [], 'parent long gone, helper idle a minute');
     // a just-started helper whose tmux the cache doesn't list yet is not exited
     assert.deepEqual(reapDecisions(new Map([h(1, { at: T - 2000 })]), list, live, T), []);
 
     // nothing loaded yet (empty sessions or tmux list after a restart) reaps nothing; an unknown activity is not idleness since the start
     assert.deepEqual(reapDecisions(reg, [], live, T), [], 'no sessions loaded');
-    assert.deepEqual(reapDecisions(reg, list, new Set(), T), [], 'no tmux list');
+    assert.deepEqual(reapDecisions(reg, list, F(), T), [], 'no tmux list (tmux failing to answer): a tmux helper reads as exited, which is not reaped then');
     const noActivity = new Map([h(2, { at: T - 5 * 3600_000 })]);
     assert.deepEqual(reapDecisions(noActivity, [{ id: P, tmux: 'cc-00000090', lastActivity: T }, s(2, { lastActivity: null })], live, T), [], 'activity unknown: not idle since h.at');
     assert.deepEqual(reapDecisions(noActivity, [{ id: P, tmux: 'cc-00000090', lastActivity: T }, s(2, { lastActivity: null, updated: T - 31 * M })], live, T), [{ id: uuid(2), why: 'idle for 30 min' }]);
@@ -408,14 +385,16 @@ console.log('ok helper nesting');
             throw new Error('git busy');
         }
     });
-    assert.deepEqual(tried, [uuid(1), uuid(2), uuid(4), uuid(9)]);
-    assert.deepEqual(closed, [uuid(1), uuid(4), uuid(9)]);
+    assert.deepEqual(tried, [uuid(1), uuid(2), uuid(4)]);
+    assert.deepEqual(closed, [uuid(1), uuid(4)]);
 
-    // a send that just started a turn (its live state, newer than the polled list) keeps the helper open
+    // a stream helper whose child works (a send just started a turn, newer than the polled list) stays open
     helpers.clear();
     helpers.set(...h(2));
     const busyList = [list[0], s(2, { lastActivity: T - 31 * M })];
-    assert.deepEqual(await reapHelpers('/nowhere', busyList, live, T + M, async () => {}, id => (id === uuid(2) ? 'working' : null)), [], 'a send just arrived');
+    delete process.env.HOMEBASE_HELPER_DRIVER;
+    assert.deepEqual(await reapHelpers('/nowhere', busyList, F([], { child: id => (id === uuid(2) ? { state: 'working' } : null) }), T + M, async () => {}), [], 'a send just arrived');
+    process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
 
     // a Mac asleep is not idle: the 30 min count from the wake (a gap between reaper ticks), not from the last activity before it
     assert.deepEqual(reapDecisions(helpers, busyList, live, T, T - M), [], 'woke a minute ago');
@@ -447,9 +426,9 @@ console.log('ok helper reaper');
     assert.equal(parentOf(list(), 'cc-00000090').id, C, 'the caller is the chat now in that tmux');
     assert.equal(parentTmux(h), parentOf(list(), 'cc-00000090').tmux, 'list and send still find the helper');
     const l = list();
-    nestHelpers(l, new Set(['cc-00000090', 'cc-00000001']), T);
+    nestHelpers(l, F(['cc-00000090', 'cc-00000001']), T);
     assert.deepEqual([l[2].parentId, l[0].agents.length, l[1].agents.map(a => a.id)], [C, 0, [h.id]], 'nested under the successor');
-    assert.deepEqual(reapDecisions(helpers, list(), new Set(['cc-00000090', 'cc-00000001']), T), [], 'the old id being quiet is not a gone parent');
+    assert.deepEqual(reapDecisions(helpers, list(), F(['cc-00000090', 'cc-00000001']), T), [], 'the old id being quiet is not a gone parent');
     // an entry saved before parentTmux falls back to the tmux named after its parent
     assert.equal(parentTmux({ parent: P }), 'cc-00000090');
     helpers.clear();
@@ -459,7 +438,7 @@ console.log('ok helper parent survives /clear');
 // a finished helper closes once its report was read (`wait`/`read`); a re-open resumes it in the same worktree
 {
     const M = 60_000, T = now + 3600_000;
-    const live = new Set(['cc-00000090', 'cc-00000001']);
+    const live = F(['cc-00000090', 'cc-00000001']);
     const sess = extra => [{ id: P, tmux: 'cc-00000090', lastActivity: T }, { id: uuid(1), status: 'idle', asking: false, needsYou: false, lastActivity: T - M, lastReply: 'Done.\nTLDR: ok', lastReplyAt: T - M, ...extra }];
     const reg = extra => new Map([[uuid(1), { id: uuid(1), parent: P, parentTmux: 'cc-00000090', title: 'h', at: now, closedAt: null, branch: null, cwd: '/x', ...extra }]]);
     assert.deepEqual(reapDecisions(reg(), sess(), live, T), [], 'not read yet: stays');

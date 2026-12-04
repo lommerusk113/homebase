@@ -20,7 +20,8 @@ assert.deepEqual(ev([it('a', 'review')], [it('a', 'review', 'failing')]), [['fai
 assert.deepEqual(ev([it('a', 'review', 'failing')], [it('a', 'review', 'failing')]), []);
 assert.deepEqual(ev([], [it('n', 'needs-you'), it('m', 'review')]), [['needs-you', 'n']]);
 // sessions that start waiting on the user: asking, or idle with a needs-you reply; working or a sidechain doesn't count
-const ss = (id, o = {}) => ({ id, status: 'idle', asking: false, needsYou: false, sidechain: false, ...o });
+// waits as the server's chatState sets it (server/liveness.mjs)
+const ss = (id, o = {}) => { const s = { id, status: 'idle', asking: false, needsYou: false, sidechain: false, ...o }; return { ...s, waits: !s.sidechain && (s.asking || (s.needsYou && s.status !== 'working')) ? { kind: 'question', question: null, options: null } : null }; };
 const aev = (prev, next) => askingEvents(prev, next).map(e => [e.kind, e.session.id]);
 assert.deepEqual(aev(undefined, [ss('a', { asking: true })]), []); // first load
 assert.deepEqual(aev([ss('a'), ss('b')], [ss('a', { asking: true }), ss('b', { needsYou: true })]), [['asking', 'a'], ['asking', 'b']]);
@@ -41,10 +42,10 @@ console.log('ok attention');
 {
     const items = cols => cols.map((column, i) => ({ key: `${column}${i}`, column }));
     const sessions = [
-        { id: 'a', project: 'alpha', status: 'idle', needsYou: true, asking: false, items: items(['doing', 'review', 'needs-you', 'done', 'finished']) },
+        { id: 'a', project: 'alpha', status: 'idle', needsYou: true, asking: false, waits: { kind: 'reply', question: null, options: null }, items: items(['doing', 'review', 'needs-you', 'done', 'finished']) },
         { id: 'b', project: 'beta', status: 'working', needsYou: true, asking: false, items: items(['ready']) },
         { id: 'c', project: 'beta', status: 'idle', asking: true, sidechain: true },
-        { id: 'd', project: 'other', status: 'idle', asking: true }
+        { id: 'd', project: 'other', status: 'idle', asking: true, waits: { kind: 'question', question: null, options: null } }
     ];
     assert.deepEqual(projectCounts(sessions, ['beta', 'alpha', 'gamma']), [
         { project: 'alpha', waiting: 2 } // beta is working and its sidechain's question isn't the user's; gamma has nothing: both left out

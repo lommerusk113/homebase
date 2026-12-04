@@ -7,8 +7,8 @@ import { reasonOf, stuckHint, elapsed, itemDot, openHelpers } from '../../web/sr
     assert.equal(reasonOf(item('needs-you', 'failed')), 'failed', 'a failed pipeline beats a plain needs-you');
     assert.equal(reasonOf(item('needs-you')), 'asks');
     assert.equal(reasonOf(item('doing')), null);
-    assert.equal(reasonOf({ asking: true, status: 'working' }), 'asks');
-    assert.equal(reasonOf({ needsYou: true, status: 'idle' }), 'asks');
+    assert.equal(reasonOf({ asking: true, status: 'working', waits: { kind: 'question', question: null, options: null } }), 'asks');
+    assert.equal(reasonOf({ needsYou: true, status: 'idle', waits: { kind: 'reply', question: null, options: null } }), 'asks');
     assert.equal(reasonOf({ died: true, status: 'idle' }), 'died');
     assert.equal(reasonOf({ status: 'idle' }), null);
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { idleDecisions, closeIdleChats, closeChat, reopenChat, takeResumed, loadIdleClosed, markViewed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
+import { idleDecisions, closeIdleChats, closeChat, reopenChat, takeResumed, loadIdleClosed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
+import { markViewed } from '../../server/liveness.mjs';
 import { helpers } from '../../server/tmux.mjs';
 import { now as T } from './helpers.mjs';
 
@@ -25,8 +26,8 @@ assert.deepEqual(ids(idleDecisions([s(1, { died: true, diedId: 'x', status: 'idl
 // never closed
 const never = (why, list, tmuxList = [t(1)], r = reg(1), opts = {}) => assert.deepEqual(ids(idleDecisions(list, tmuxList, r, { now: T, ...opts })), [], why);
 never('working', [s(1, { status: 'working' })]);
-never('asking', [s(1, { asking: true })]);
-never('needs you', [s(1, { needsYou: true })]);
+never('asking', [s(1, { asking: true, waits: { kind: 'question', question: null, options: null } })]);
+never('needs you', [s(1, { needsYou: true, waits: { kind: 'reply', question: null, options: null } })]);
 never('needs-you report', [s(1, { report: { phase: 'needs-you' } })]);
 never('pinned row', [s(1, { items: [{ pinned: true }] })]);
 never('registry busy', [s(1)], [t(1)], Object.assign(reg(1), { busy: new Set([uuid(1)]) }));
@@ -104,7 +105,7 @@ assert.deepEqual(calls, [['kill-session', '-t', '=cc-00000006']]);
 assert.ok(isIdleClosed(uuid(6)), 'resumes on open like an idle-closed one');
 const refused = async (msg, list, opts = {}, r = reg(6), tl = [t(6)]) => assert.rejects(closeChat(dir, uuid(6), list, tl, r, { now: T, tm, log: () => {}, viewed: new Map(), ...opts }), e => e.status === 409 && e.message.includes(msg), msg);
 await refused('its turn is running', [s(6, { status: 'working' })]);
-await refused('it waits on you', [s(6, { needsYou: true })]);
+await refused('it waits on you', [s(6, { needsYou: true, waits: { kind: 'reply', question: null, options: null } })]);
 await refused('its row is pinned', [s(6, { items: [{ pinned: true }] })]);
 await refused('open on screen', [s(6)], { viewed: new Map([[uuid(6), T - 2000]]) });
 await refused('not running', [s(6)], {}, reg(6), []);

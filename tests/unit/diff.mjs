@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { parseNumstat, parseNameStatus, parseStatus, changes, fileBody, diffFolder, diff, MAX_DIFF_BYTES } from '../../server.mjs';
-import { parseDiff, addedRows, diffTotals } from '../../web/src/lib/diff.ts';
+import { parseDiff, addedRows, diffTotals, atMost } from '../../web/src/lib/diff.ts';
 
 {
     // git's -z output: paths are raw, whatever they contain
@@ -133,5 +133,20 @@ import { parseDiff, addedRows, diffTotals } from '../../web/src/lib/diff.ts';
     assert.deepEqual(addedRows(''), []);
     assert.deepEqual(diffTotals({ repo: 'r', uncommitted: [{ path: 'a', status: 'M', add: 2, del: 1, binary: false }, { path: 'n', status: '?', add: null, del: null, binary: false }], committed: [{ path: 'a', status: 'M', add: 5, del: 0, binary: false }] }),
         { files: 2, add: 7, del: 1 });
+    // the row counts of dozens of work rows run a few at a time, so the open chat's own requests are not queued behind them
+    {
+        let running = 0, peak = 0;
+        const gate = atMost(2);
+        const job = () => gate(async () => {
+            peak = Math.max(peak, ++running);
+            await new Promise(r => setTimeout(r, 5));
+            running--;
+            return 'x';
+        });
+        assert.deepEqual(await Promise.all(Array.from({ length: 8 }, job)), Array(8).fill('x'));
+        assert.equal(peak, 2);
+        await assert.rejects(gate(async () => { throw new Error('boom'); }), /boom/);
+        assert.equal(await gate(async () => 'after'), 'after', 'a failed job frees its slot');
+    }
     console.log('ok diff');
 }

@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A chat opened from a Needs you row no longer shows empty for seconds: the board read every work row's changed files at once and the chat's own transcript queued behind them; the rows now read two at a time.
 * A subagent that went silent or stopped no longer lands in Needs you with a Continue button it can't use: it gets no row (helpers keep theirs).
 * A GitHub PR that already has a requested reviewer shows Waiting for review by them, not Needs a reviewer, and a click on Request review ends its hold once the reviewer is set: the requested reviewers now come from REST, as the GraphQL field needs read:org.
 * The issue tab finds the PRs of GitHub issues again on repos with many or long PRs: the PR list call hit a 1 MB output limit, failed silently, and every issue read "no PR".

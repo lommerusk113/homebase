@@ -4,9 +4,10 @@ import { reactive, toRef, watchEffect } from 'vue';
 import { api } from 'old/core.js';
 import { chatHead, openDiff } from 'old/diff.js';
 import { oldState } from '@/old';
-import { diffTotals } from '@/lib/diff';
+import { atMost, diffTotals } from '@/lib/diff';
 
 const COUNT_MS = 15_000;
+const rowReads = atMost(2); // the rows' counts never queue the open chat's requests
 
 /** GET /api/diff: a folder's changed files, or with group and file one file's diff. */
 export async function getDiff<T = DiffView>(sid: string, item: string | null, more: Record<string, string> = {}): Promise<T> {
@@ -39,7 +40,7 @@ export function useRowDiffCount(item: () => WorkItem) {
             return;
         }
         rowAt.set(x.key, Date.now()); // one fetch at a time per row
-        getDiff(x.sessionId, x.key).then(v => rows.set(x.key, filesIn(v)), () => {});
+        rowReads(() => getDiff(x.sessionId, x.key)).then(v => rows.set(x.key, filesIn(v)), () => {});
     });
 
     return { n: toRef(() => (own() ? rows.get(item().key) ?? 0 : 0)), open: () => openDiff(item().sessionId, item().key) };

@@ -54,3 +54,26 @@ export function diffTotals(v: DiffView) {
 
     return { files: new Set(all.map(f => f.path)).size, add: all.reduce((n, f) => n + (f.add ?? 0), 0), del: all.reduce((n, f) => n + (f.del ?? 0), 0) };
 }
+
+/**
+ * Runs the jobs it is given at most `n` at a time, the rest wait in order. The board reads one diff per work row: dozens
+ * at once fill the browser's connections and the server, and the open chat's transcript waits behind them (an empty chat).
+ */
+export function atMost(n: number) {
+
+    let running = 0;
+    const waiting: (() => void)[] = [];
+
+    return async <T>(job: () => Promise<T>): Promise<T> => {
+        if (running >= n) {
+            await new Promise<void>(r => waiting.push(r));
+        }
+        running++;
+        try {
+            return await job();
+        } finally {
+            running--;
+            waiting.shift()?.();
+        }
+    };
+}

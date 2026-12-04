@@ -530,6 +530,9 @@ function turnStep(turns, since) {
     return { step: stepOf(e.message.content.findLast(b => b.type === 'tool_use')), at: Date.parse(e.timestamp) || null };
 }
 
+// Claude's own text, not a <synthetic> one Claude Code writes itself ("No response requested." for a turn a restart cut off); an API error still counts
+const isReply = e => e.type === 'assistant' && !e.isSidechain && !!textOf(e) && (e.message?.model !== '<synthetic>' || !!e.isApiErrorMessage);
+
 export function summarize(entries, ageMs, marker = null, live = null) {
 
     const last = type => entries.findLast(e => e.type === type);
@@ -575,8 +578,8 @@ export function summarize(entries, ageMs, marker = null, live = null) {
         lastPrompt: textOf(entries.findLast(isHumanPrompt)),
         lastPromptAt: Date.parse(entries.findLast(isPrompt)?.timestamp) || null, // ends a doing report (attachReports)
         lastInputAt: lastInputAt(entries), // ends a needs-you report
-        lastReply: textOf(entries.findLast(e => e.type === 'assistant' && textOf(e) && !e.isSidechain)),
-        lastReplyAt: Date.parse(entries.findLast(e => e.type === 'assistant' && textOf(e) && !e.isSidechain)?.timestamp) || null, // for `homebase helper wait`: a reply newer than the wait
+        lastReply: textOf(entries.findLast(isReply)),
+        lastReplyAt: Date.parse(entries.findLast(isReply)?.timestamp) || null, // for `homebase helper wait`: a reply newer than the wait
         sidechain: !!entries.find(e => e.type === 'user' || e.type === 'assistant')?.isSidechain, // a transcript a subagent wrote
         lastActivity: lastActivity(entries),
         files: filesTouched(entries, meta.cwd),

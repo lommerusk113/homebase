@@ -84,6 +84,13 @@ const noTmux = async () => { throw new Error('no such session'); };
     feed({ type: 'system', subtype: 'status', status: 'compacting' });
     assert.equal(feed({ type: 'system', subtype: 'compact_boundary' }), 'working');
     assert.equal(feed({ type: 'result' }), 'idle');
+    // after a restart the CLI may run a turn of its own first (a task notification) whose `result` lands while ours runs on:
+    // output after it is a turn again, not idle (helper ff957963 was reaped mid-turn this way)
+    const r = fresh();
+    r.turns = 1; // the resume note sent
+    assert.equal(stateOf(reduce(r, { type: 'result' })), 'idle');
+    assert.equal(stateOf(reduce(r, { type: 'assistant', message: { content: [] } })), 'working');
+    assert.equal(stateOf(reduce(r, { type: 'result' })), 'idle');
     console.log('ok stream state mapping');
 }
 

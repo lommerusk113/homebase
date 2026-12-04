@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: a helper resumed after a reload could be closed mid-work as "finished: its report was read" (Claude Code's own "No response requested." counted as its report, and a background-task notification made its running turn look ended); `wait` now returns only at a real turn end.
 * Only a click, key or link changes the open chat: a poll, a reload, a project starting, a missing helper feed and row buttons (Continue, Fix) no longer switch it or save a different binding; a chat missing from one poll stays on screen.
 * Headless helpers mid-turn are resumed after every Homebase reload, also several in a row (a late interrupt result or a reload during the resume used to drop them); one whose process is gone shows as Stopped (Continue resumes it), not working or "stuck?".
 * An issue card says "in progress" only when a live row works on it; a chat that merely mentioned the issue leaves the card as it was (Check on it still opens that chat).

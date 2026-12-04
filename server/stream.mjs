@@ -52,6 +52,9 @@ export function reduce(st, ev) {
         st.compacting = ev.status === 'compacting';
     } else if (ev.type === 'system' && ev.subtype === 'compact_boundary') {
         st.compacting = false;
+    } else if (ev.type === 'assistant' && !st.turns) {
+        // a turn the CLI began itself (a task notification) can end with its own `result` while ours runs on: output after that is a turn
+        st.turns = 1;
     } else if (ev.type === 'result') {
         st.turns = Math.min(1, Math.max(0, st.turns - 1)); // what queued meanwhile runs as one turn
         st.compacting = false;
@@ -151,8 +154,11 @@ function ingest(id, c, chunk) {
         if (!ev) {
             continue;
         }
-        const before = c.st.pending.size;
+        const before = c.st.pending.size, idle = !c.st.turns;
         reduce(c.st, ev);
+        if (idle && c.st.turns) {
+            setOpen(id, true);
+        }
         // c.keep: a shutdown's interrupt ends a turn that must still be resumed, also when its `result` is read after the exit
         if (ev.type === 'result' && !c.st.turns && !c.keep) {
             setOpen(id, false);

@@ -587,3 +587,15 @@ const DAY = 24 * 3600_000;
     assert.deepEqual(await pruneHelpers(dir, now), []);
 }
 console.log('ok helper prune');
+
+// a <synthetic> reply Claude Code writes itself ("No response requested." for a turn a restart cut off) is no report
+{
+    const { summarize } = await import('../../server/sessions.mjs');
+    const at = '2026-12-04T13:45:00.000Z', later = '2026-12-04T13:45:02.000Z';
+    const s = summarize([
+        { type: 'assistant', sessionId: uuid(1), timestamp: at, message: { model: 'claude', content: [{ type: 'text', text: 'Halfway.' }] } },
+        { type: 'assistant', sessionId: uuid(1), timestamp: later, message: { model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }] } }
+    ], 60_000);
+    assert.deepEqual([s.lastReply, s.lastReplyAt], ['Halfway.', Date.parse(at)]);
+}
+console.log('ok synthetic reply is no report');

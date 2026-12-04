@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { api, wait } from '../../bin/homebase.mjs';
+import { buildFixture } from '../browser/fixture.mjs';
+import { launchChrome, connect } from '../browser/cdp.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const FAKE = join(REPO, 'tests/fixtures/fake-claude-tui.mjs');
@@ -21,10 +23,15 @@ const freePort = () => new Promise(r => { const s = createServer().listen(0, '12
 // A step that fails; `expected` marks one after t.phase(n) (the runner reports it as pending, not as a failure).
 export class StepFailed extends Error {}
 
-export async function world(name) {
+// fixture: the browser suite's HOME instead of an empty one (tests/browser/fixture.mjs: projects alpha/beta/gamma with transcripts,
+// their issues and MRs from stub glab/gh first on PATH)
+export async function world(name, { fixture = false } = {}) {
 
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'homebase-scenario-')));
     const home = join(dir, 'home'), hb = join(dir, 'homebase'), code = join(dir, 'code'), clock = join(dir, 'clock');
+    if (fixture) {
+        buildFixture(dir); // writes home/, bin/ (glab, gh) and homebase/ (config, items) under dir
+    }
     for (const f of ['server.mjs', 'server/rules.mjs', 'public/styles.css']) { // HOMEBASE_CODE_DIR: the reload watcher's stand-ins (tests/unit/helpers.mjs codeDir)
         mkdirSync(join(code, f, '..'), { recursive: true });
         writeFileSync(join(code, f), '');
@@ -33,7 +40,7 @@ export async function world(name) {
     mkdirSync(hb, { recursive: true });
     writeFileSync(clock, '0');
     // a `claude` first on PATH that only knows --version: the server asks the installed version at start, never the real one here
-    mkdirSync(join(dir, 'bin'));
+    mkdirSync(join(dir, 'bin'), { recursive: true });
     writeFileSync(join(dir, 'bin', 'claude'), '#!/bin/sh\necho "1.0.0 (Claude Code)"\n', { mode: 0o755 });
     // SHELL: Homebase runs `$SHELL -lic <line>`; a login shell's /etc/profile would put the real claude's folder back first on PATH
     writeFileSync(join(dir, 'bin', 'shell'), '#!/bin/sh\n# -lic <line>: run the line with PATH as given\nexec /bin/sh -c "$2"\n', { mode: 0o755 });
@@ -61,7 +68,7 @@ export async function world(name) {
         }
     };
     const labels = new Map(); // session id -> label
-    let watching = true, phase = null;
+    let watching = true, phase = null, browserProc = null;
 
     const t = {
         dir, home, env, port, socket, timeline,
@@ -189,8 +196,28 @@ export async function world(name) {
                 await sleep(every);
             }
         },
+        // headless Chrome on this server's page (tests/browser/cdp.mjs); needs a built web/ (the islands)
+        async browser() {
+            const chrome = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => { try { return realpathSync(p); } catch { return false; } });
+            if (!chrome) {
+                throw new Error('no Chrome found; set CHROME=/path/to/chrome');
+            }
+            try {
+                realpathSync(join(REPO, 'web/dist'));
+            } catch {
+                throw new Error('build web first: (cd web && npm ci && npm run build)');
+            }
+            const debug = await freePort();
+            browserProc = launchChrome(chrome, debug, join(dir, 'profile'));
+            const page = await connect(debug);
+
+            return page;
+        },
         async close() {
             watching = false;
+            if (browserProc) {
+                try { process.kill(-browserProc.pid, 'SIGKILL'); } catch {}
+            }
             await t.stop().catch(() => {});
             try { tmuxRun(['kill-server']); } catch {}
             rmSync(dir, { recursive: true, force: true });

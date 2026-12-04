@@ -16,8 +16,8 @@ const files = readdirSync(HERE).filter(f => /^\d+-.+\.mjs$/.test(f)).sort((a, b)
 let failed = 0;
 for (const file of files) {
     const name = file.replace(/\.mjs$/, '');
-    const { default: run } = await import(new URL(file, import.meta.url));
-    const t = await world(name);
+    const { default: run, fixture = false } = await import(new URL(file, import.meta.url));
+    const t = await world(name, { fixture });
     let error = null;
     const began = Date.now();
     try {

@@ -253,6 +253,19 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
     });
 }
 
+// Use of a closed helper (its row or chat opened, a message to it) re-opens it by itself, unless its worktree is gone (the note stays; the row's Re-open adds it back).
+// start: false for a send (control.mjs starts the session and waits for its prompt). -> whether it re-opened.
+export async function autoReopen(dir, id, { exists = existsSync, ...opts } = {}) {
+
+    const h = helpers.get(id);
+    if (!h?.closedAt || !exists(h.cwd)) {
+        return false;
+    }
+    await reopenHelper(dir, id, { exists, ...opts }).catch(e => console.error(`helper ${id.slice(0, 8)} not re-opened: ${e.message}`));
+
+    return !h.closedAt;
+}
+
 // What `homebase helper read/list/wait` show: the entry plus its chat's state. live: the names of running tmux sessions.
 // done: its turn ended (or it closed or exited) and it neither asks nor waits on the user, so a `wait` on it returns.
 // A stream helper has no tmux and is alive until closed (a missing child is resumed by the next send). A tmux missing within START_MS of the start is the 2 s live-tmux cache not having it yet: starting, not exited.

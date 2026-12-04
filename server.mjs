@@ -42,7 +42,7 @@ import { loadIdleClosed, closeIdleChats, closeChat, reopenChat, markViewed } fro
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
-import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
+import { loadHelpers, autoReopen, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
 
 import { version, replaceSelf, listenRetry } from './server/reload.mjs';
 import { vapidKeys, validSub, addSub, removeSub, removeDeviceSubs, readSubs, watchSessions, watchedAt, pageFocused } from './server/push.mjs';
@@ -564,6 +564,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     const text = toManual ? `${MANUAL_SWITCH}\n\n${body}` : body;
                     let held = false;
                     try {
+                        await autoReopen(DATA_DIR, chatId, { start: false }); // a closed helper re-opens, then send() starts it
                         await send(chatId, text, null, {
                             answered: () => { said = 'answered'; }, // typed into the open question's text box
                             typed,
@@ -772,6 +773,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
             if (url.pathname === '/api/transcript') {
                 const id = url.searchParams.get('id');
+                if (await autoReopen(DATA_DIR, id)) { // a closed helper's chat opened: it resumes
+                    polledSessions.stale();
+                }
                 markViewed(id); // the open chat: never closed as idle (server/idle.mjs); one closed as idle resumes
                 if (await reopenChat(DATA_DIR, id).catch(e => console.error(`chat resume: ${e.message}`))) {
                     polledSessions.stale();

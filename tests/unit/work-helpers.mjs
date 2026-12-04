@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
+import { autoReopen, loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { loadIdleClosed } from '../../server/idle.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
 import { callerTmux, parseArgs, readOut, wait, sendTo, api } from '../../bin/homebase.mjs';
@@ -503,6 +503,13 @@ console.log('ok close already gone');
     assert.equal(helpers.get(h.id).reportRead, null);
     assert.deepEqual(tmuxCalls, [['new-session', '-d', ...tmuxSession(h.id, h.cwd)]]);
     assert.deepEqual(gitCalls, []);
+    // use re-opens a closed helper by itself, but not one whose worktree is gone
+    await closeHelper(dir, h.id, {}, opts);
+    assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => false }), false);
+    assert.ok(helpers.get(h.id).closedAt, 'worktree gone: stays closed');
+    assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => true, start: false }), true);
+    assert.equal(helpers.get(h.id).closedAt, null);
+    assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => true }), false, 'an open helper is left alone');
     // a removed worktree is added back on its branch, or on a new one when the branch went too
     await closeHelper(dir, h.id, {}, opts);
     gitCalls.length = 0;

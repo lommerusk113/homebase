@@ -4,6 +4,8 @@
 import { computed, ref, watch } from 'vue';
 import { AskKey, SendKey, useInjected } from '@/keys';
 import { announce } from '@/lib/page';
+import { splitQuestion } from '@/lib/chat';
+import RichText from '@/components/RichText.vue';
 import CardOptions from './CardOptions.vue';
 import TerminalCommand from './TerminalCommand.vue';
 
@@ -13,6 +15,7 @@ const { showError } = useInjected(SendKey);
 const all = ref(false), terminal = ref(false);
 const lines = computed(() => (card.value?.detail ? card.value.detail.split('\n') : []));
 const rest = computed(() => lines.value.length - DETAIL_LINES);
+const asked = computed(() => splitQuestion(card.value?.question ?? ''));
 const discuss = () => card.value?.discuss?.().catch((e: Error) => showError(e.message));
 
 watch(card, c => {
@@ -27,9 +30,11 @@ watch(card, c => {
     <div class="c-note c-ask" :class="{ risky: card?.risky }" id="ask" :hidden="!shown">
         <div class="c-ask-head">
             <span class="c-ask-label">{{ card?.helper ? 'A background helper is asking' : 'Claude is asking' }}</span>
+            <span v-if="card?.work" class="c-ask-work" :title="card.work">{{ card.work }}</span>
             <span v-if="card?.topic" class="c-ask-topic" title="Topic">{{ card.topic }}</span>
         </div>
-        <div class="c-ask-q" id="ask-q" role="heading" aria-level="3">{{ card?.question }}</div>
+        <RichText class="c-ask-q" id="ask-q" role="heading" aria-level="3" :text="asked.q" inline />
+        <RichText v-if="asked.why" class="c-ask-why" id="ask-why" :text="asked.why" inline />
         <pre class="c-ask-detail mono" id="ask-detail" :hidden="!lines.length">{{ (all ? lines : lines.slice(0, DETAIL_LINES)).join('\n') }}</pre>
         <wa-button size="s" appearance="plain" class="c-ask-more" id="ask-more" :hidden="all || rest <= 0" @click="all = true">+{{ rest }} more line{{ rest === 1 ? '' : 's' }}</wa-button>
         <CardOptions id="ask-opts" :card="card" />

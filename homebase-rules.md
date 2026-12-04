@@ -55,6 +55,9 @@ Write so a reply still works when only its TLDR and its Waiting on you card are 
 - Ask with AskUserQuestion when the user must pick: Homebase shows each option as a button with its description. Single-select, 2–4 options, the recommended one first with "(Recommended)" in its label.
 - Assume the user knows nothing of the issue. Name it (ref plus what it is about), say in one or two sentences what led here, then what each option changes in practice, with your pick and why.
 - Put that context in the AskUserQuestion text too (the user may see only the dialog); option descriptions state the practical consequence.
+- AskUserQuestion question text: the question in one sentence first, then at most two short sentences of reason, about 40 words in all. **Bold** the deciding fact.
+- Cut wording, never the fact that decides the answer (a risk to data or money).
+- No internal terms or untranslated UI labels without a plain explanation in the same line. Option descriptions: one line, what happens to the user, not implementation detail.
 - No internal names, codenames, file or function names the user wasn't told, unless explained in the same breath.
 - Never list choices only in the body: Homebase folds it away. Use AskUserQuestion, the Waiting on you block, or the TLDR.
 - A message that starts with "Yes" and ends with "(Answering your earlier question from …)" answers that earlier question.

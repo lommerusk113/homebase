@@ -30,7 +30,10 @@ provide(SendKey, useSend());
 #ask.c-ask.risky { border-color: var(--c-danger); }
 #ask .c-ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 #ask .c-ask-topic { padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); }
-#ask .c-ask-q { margin: 0; font-size: 18px; font-weight: 500; line-height: 1.4; }
+#ask .c-ask-work { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ask .c-ask-q { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.4; }
+#ask .c-ask-why { margin: -6px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+#ask .c-ask-why :is(b, strong) { color: var(--th-ink); }
 #ask .c-ask-detail { max-height: 8lh; margin: 0; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--th-bg); }
 #ask .c-term { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-size: 12px; color: var(--muted); }
 #ask .c-term wa-button::part(base) { color: var(--c-needs); font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; }

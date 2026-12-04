@@ -60,3 +60,17 @@ export const modelName = (id?: string | null): string | null => {
 
     return m ? m[0].toUpperCase() + m.slice(1) : null;
 };
+
+/** A question card's text: its last sentence ending in "?" is the question, the rest is the why. No "?": all of it stays the question. */
+export function splitQuestion(text: string): { q: string; why: string } {
+    const t = text.trim();
+    const ends = [...t.matchAll(/\?[*_`"»)]*(?=\s|$)/g)].at(-1);
+    if (!ends) {
+        return { q: t, why: '' };
+    }
+    const end = ends.index + ends[0].length;
+    const starts = [...t.slice(0, ends.index).matchAll(/[.!?:][*_`"»)]*\s+|\n\s*/g)].at(-1);
+    const start = starts ? starts.index + starts[0].length : 0;
+
+    return { q: t.slice(start, end), why: `${t.slice(0, start)} ${t.slice(end)}`.replace(/\s+/g, ' ').trim() };
+}

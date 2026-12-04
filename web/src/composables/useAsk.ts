@@ -1,6 +1,7 @@
 import { nextTick, ref, shallowRef } from 'vue';
 import { api, composer, setFormatWarn } from 'old/core.js';
 import { seenHash } from '@/lib/text';
+import { prLabel } from '@/lib/forge';
 import { answered } from 'old/chat.js';
 import { useChat } from './useChat';
 import { useComposerFocus } from './useComposerFocus';
@@ -26,6 +27,8 @@ export interface Card {
     helper?: boolean;
     /** the chat's current topic, shown as a tag in the card's header */
     topic?: string | null;
+    /** the chat's issue or MR with its title ("#200 · Supplier payment date"), when its row has one */
+    work?: string | null;
 }
 interface PaneQuestion { question: string; options: string[]; descriptions: string[]; selected: number; detail?: string; risky?: boolean }
 
@@ -40,6 +43,13 @@ export async function postAnswer(url: string) {
 const TEXT_BOX = /^type something\.?$/i; // Claude's own text-box entry under a question: the chat input below covers it
 const CHAT = /^chat about this$/i; // declines the question as "the user wants to clarify"; Claude then asks what about
 const GRANT = /^yes, .*(?:don't ask again|auto mode|accept edits)/i; // a permission option that also approves what comes later
+/** The row's MR/PR (else issue) as "#200 · Title". */
+function workLabel(s: Session): string | null {
+    const x = s.items?.find(i => i.pr) ?? s.items?.find(i => i.issueUrl);
+    const ref = x?.pr ? prLabel(x.pr) : x?.issueUrl?.match(/(\d+)\/?$/)?.[1].replace(/^/, '#');
+
+    return x && ref ? `${ref} · ${x.title}` : null;
+}
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
 
 const { dialogOn, refresh } = useChat();
@@ -115,7 +125,7 @@ async function check(s: Session, data: Transcript) {
         // click, typed as a message naming the question (the server declines the dialog first); several stay read-only
         const one = questions.length === 1 && questions[0].options.length ? questions[0] : null;
         card.value = {
-            tmux, stream: s.helper?.driver === 'stream', helper: data.helperAsking, topic: s.topic,
+            tmux, stream: s.helper?.driver === 'stream', helper: data.helperAsking, topic: s.topic, work: workLabel(s),
             question: questions.map(q => q.question).join(' · '),
             options: questions.flatMap(q => q.options.map((label, i) => ({ label, desc: q.descriptions?.[i] }))),
             answer: one && (async n => {
@@ -149,7 +159,7 @@ async function check(s: Session, data: Transcript) {
         }
     };
     card.value = {
-        tmux, stream: s.helper?.driver === 'stream', options, question: known?.question ?? pane.question, detail: pane.detail, risky: pane.risky, helper: data.helperAsking, topic: s.topic,
+        tmux, stream: s.helper?.driver === 'stream', options, question: known?.question ?? pane.question, detail: pane.detail, risky: pane.risky, helper: data.helperAsking, topic: s.topic, work: workLabel(s),
         answer: n => pick(options[n]),
         discuss: chat && (() => pick(chat))
     };

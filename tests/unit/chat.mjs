@@ -210,3 +210,10 @@ console.log('ok pasted + dedupe');
     assert.equal(summarize([{ type: 'user', message: { content: 'go' } }, ask, taskNote('completed', 'Agent "Explain" finished'), { type: 'user', message: { content: 'yes' } }], 60_000).needsYou, false, 'a user message ends it');
     console.log('ok notice keeps needs you');
 }
+
+{
+    const { splitQuestion } = await import('../../web/src/lib/chat.ts');
+    assert.deepEqual(splitQuestion('It passed. Booking is **wrong** now. Fix this first?'), { q: 'Fix this first?', why: 'It passed. Booking is **wrong** now.' });
+    assert.deepEqual(splitQuestion('Fix first? Both are safe.'), { q: 'Fix first?', why: 'Both are safe.' });
+    assert.deepEqual(splitQuestion('Pick one'), { q: 'Pick one', why: '' });
+}

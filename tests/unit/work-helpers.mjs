@@ -358,6 +358,9 @@ console.log('ok helper nesting');
     assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), noParent, T), [{ id: uuid(3), why: 'its parent chat is gone' }]);
     assert.deepEqual(reapDecisions(one, parentList(9 * M, 'idle'), noParent, T), [], 'gone for under 10 min');
     assert.deepEqual(reapDecisions(one, parentList(11 * M, 'working'), noParent, T), [], 'still working');
+    // a parent closed as idle (idle.mjs) resumes on open: a helper waiting on you stays answerable
+    assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { needsYou: true, lastActivity: T - M })], noParent, T), [], 'needs you');
+    assert.deepEqual(reapDecisions(one, [parentList(11 * M)[0], s(3, { asking: true, status: 'waiting', lastActivity: T - M })], noParent, T), [], 'asking');
     assert.deepEqual(reapDecisions(one, parentList(11 * M, 'idle'), new Set(['cc-00000003', 'cc-00000090']), T), [], 'parent alive');
     // a just-started helper whose tmux the cache doesn't list yet is not exited
     assert.deepEqual(reapDecisions(new Map([h(1, { at: T - 2000 })]), list, live, T), []);

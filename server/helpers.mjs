@@ -300,7 +300,8 @@ export function reapDecisions(registry, list, live, now = Date.now(), awake = 0)
         const parent = chatIn(list, parentTmux(h));
         const parentGone = !live.has(parentTmux(h));
         const why = v.status === 'exited' ? 'its claude exited'
-            : parentGone && now - (parent?.lastActivity ?? parent?.updated ?? 0) > PARENT_GONE_MS && !['working', 'starting'].includes(v.status) ? 'its parent chat is gone'
+            // a parent closed as idle (idle.mjs) looks gone too: a helper waiting on you stays answerable (24 h rule below)
+            : parentGone && now - (parent?.lastActivity ?? parent?.updated ?? 0) > PARENT_GONE_MS && !['working', 'starting', 'asking', 'needs you'].includes(v.status) ? 'its parent chat is gone'
                 : ['idle', 'waiting'].includes(v.status) && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
                 : ['idle', 'waiting'].includes(v.status) && quiet > IDLE_MS ? 'idle for 30 min'
                     : ['asking', 'needs you'].includes(v.status) && quiet > WAITS_MS ? 'waited on you for 24 h'

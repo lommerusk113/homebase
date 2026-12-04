@@ -1,4 +1,4 @@
-import { focusChat } from 'old/chat.js';
+import { selectChat } from 'old/chat.js';
 import { oldState } from '@/old';
 import { waitsOnYou } from '@/lib/waiting';
 
@@ -19,8 +19,8 @@ export function useStepIn() {
     return {
         canStepIn: (x: WorkItem) => !!x.sessionId,
         asking,
-        stepIn: (x: WorkItem) => (x.askedBy ? focusChat(x.askedBy) : x.helperSession
-            ? focusChat(x.helperSession)
-            : focusChat(x.sessionId, x.agentId ? { id: x.agentId, description: x.agentDescription ?? x.title } : null))
+        stepIn: (x: WorkItem) => (x.askedBy ? selectChat(x.askedBy, { by: 'click', focus: true }) : x.helperSession
+            ? selectChat(x.helperSession, { by: 'click', focus: true })
+            : selectChat(x.sessionId, { by: 'click', focus: true, helper: x.agentId ? { id: x.agentId, description: x.agentDescription ?? x.title } : null }))
     };
 }

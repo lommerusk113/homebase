@@ -2,7 +2,7 @@
 // answer, and the newer-session note. public/chat.js fills `head` in showHead and bumps; the actions stay there.
 import { reactive, toRef } from 'vue';
 import { api, state, vue } from 'old/core.js';
-import { activeHelper, bindChat, focusChat, head, mainSession, toMain, unfocusChat } from 'old/chat.js';
+import { activeHelper, selectChat, head, mainSession, toMain, unfocusChat } from 'old/chat.js';
 import { oldState } from '@/old';
 import { sessionTopic } from '@/lib/board';
 import { openHelpers, reasonOf } from '@/lib/rows';
@@ -125,7 +125,7 @@ export function useChatHead() {
         vue.bump();
     }
 
-    const pick = (t: ChatTab) => (t.current ? undefined : t.kind === 'main' ? toMain() : focusChat(t.id));
+    const pick = (t: ChatTab) => (t.current ? undefined : t.kind === 'main' ? toMain() : selectChat(t.id, { by: 'click', focus: true }));
 
     return {
         tabs, title, back, next, newer, helpers, subagents, session, branch, branchWarn, unpushed, canPush, pushErr,
@@ -133,7 +133,7 @@ export function useChatHead() {
         pushNow,
         pick,
         goBack: unfocusChat,
-        goNext: () => head.next && focusChat(head.next.id),
-        switchNewer: () => head.newer && bindChat(head.newer.id),
+        goNext: () => head.next && selectChat(head.next.id, { by: 'click', focus: true }),
+        switchNewer: () => head.newer && selectChat(head.newer.id, { by: 'click' }),
     };
 }

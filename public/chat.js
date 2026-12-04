@@ -45,7 +45,19 @@ const bindKey = () => `chat:${state.project}`;
 export const chatSession = () => (state.focus && visibleSessions().find(s => s.id === state.focus)) || mainSession();
 // The project's main chat, whatever is focused: the chat head's first tab.
 /** @returns {Session | null} */
-export const mainSession = () => pickChat(visibleSessions(), store.get(bindKey()), state.chat);
+export const mainSession = () => {
+    const visible = visibleSessions(), bound = store.get(bindKey());
+    const s = pickChat(visible, bound, state.chat);
+    if (!bound || visible.some(x => x.id === bound)) {
+        held = s;
+    } else if (held?.id === bound) {
+        return held; // the bound chat is missing from this list (a short poll, an aged-out session): the pane stays on it
+    }
+
+    return s;
+};
+let held = null; // the main chat last shown, kept while the poll doesn't list it
+
 // The tmux session of the selected project's chat while it is still starting (no transcript yet), else null.
 export const startingTarget = () => (state.startingTmux === `cc-new-${state.project}` ? state.startingTmux : null);
 let chatKey = null;
@@ -78,8 +90,19 @@ export function clearState(raw) {
     return v && typeof v === 'object' ? { at: Number(v.at) || 0, fresh: v.mode === 'new' } : { at: Number(v) || 0, fresh: false };
 }
 
+// The one way to change the open chat, and only from a user gesture: by names which (click, key, link, or a project the user just
+// created). Polls, server answers and row buttons never call it (tests/unit/select-allowlist.mjs). focus: show it over the main chat
+// (Back or Esc returns) instead of binding it as the main chat; helper: step in on one of its helpers.
+/** @param {string} id @param {{ by: 'click' | 'key' | 'link' | 'created', focus?: boolean, helper?: { id: string, description: string } | null }} how */
+export function selectChat(id, { by, focus = false, helper = null }) {
+    if (!['click', 'key', 'link', 'created'].includes(by)) {
+        throw new Error('selectChat needs a user gesture');
+    }
+
+    return focus || helper ? focusChat(id, helper) : bindChat(id);
+}
 /** @param {string} id */
-export function bindChat(id) {
+function bindChat(id) {
     state.focus = null;
     state.chat = id;
     store.set('chat', id);
@@ -91,7 +114,7 @@ export function bindChat(id) {
 // Shows another chat's question in the pane (the "Needs you" rows, n, a chip) without rebinding the main chat;
 // "← Main chat" (or Esc) goes back. The main chat itself just shows.
 /** @param {string} id @param {{ id: string, description: string } | null} [helper] a helper of that chat to step in on */
-export function focusChat(id, helper = null) {
+function focusChat(id, helper = null) {
     clearTimeout(returnTimer);
     const shown = !activeHelper() && chatSession()?.id;
     state.helper = helper && { sid: id, ...helper };
@@ -311,8 +334,12 @@ export async function refreshChat() {
     followFocus();
     const s = chatSession();
     vue.bump(); // the composer follows the chat
-    // persist the binding, or a successor it moved to
-    if (s && !state.focus && store.get(bindKey()) !== s.id) {
+    // persist a /clear successor of the bound chat; never a fallback (pickChat's guess when nothing, or nothing listed, is bound)
+    const bound = store.get(bindKey());
+    if (s && !state.focus) {
+        state.chat = s.id; // in memory only: a shown fallback stays shown, but nothing is saved until the user picks
+    }
+    if (s && !state.focus && s.clearedFrom && store.get(bindKey()) !== s.id && visibleSessions().some(x => x.id === bound)) {
         store.set(bindKey(), s.id);
         renderBoard();
     }
@@ -343,11 +370,12 @@ export async function refreshChat() {
         }
         data = await r.json();
     } catch (e) {
-        if (helper && e.status === 404 && activeHelper() === helper) {
-            return focusChat(helper.sid); // the helper's feed is gone (server/transcripts.mjs agentFeed): back to its chat, not offline
+        if (!(helper && e.status === 404 && activeHelper() === helper)) {
+            setOffline(true, e.status);
+            return composer.turn({ error: true });
         }
-        setOffline(true, e.status);
-        return composer.turn({ error: true });
+        // the helper's feed is gone (server/transcripts.mjs agentFeed): said in place, the pane stays; not offline
+        data = { items: [{ role: 'error', text: 'This helper’s conversation is gone' }], asking: null, questions: null, working: false };
     }
     if (chatSession()?.id !== s.id || seq !== refreshSeq) {
         return; // switched while loading, or a newer refresh took over

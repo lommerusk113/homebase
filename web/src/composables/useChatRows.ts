@@ -2,7 +2,7 @@ import { computed, reactive } from 'vue';
 import { inView, markHandled, state } from 'old/core.js';
 import { ago } from '@/lib/time';
 import { askedIds, waitsOnYou } from '@/lib/waiting';
-import { isMaster, bindChat, focusChat } from 'old/chat.js';
+import { isMaster, selectChat } from 'old/chat.js';
 import { issueChat, startingIssues, sessionTopic, workingTitle, workingLine } from '@/lib/board';
 import { oldState } from '@/old';
 import { useNotice } from '@/composables/useNotice';
@@ -57,7 +57,7 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
     };
     const openDied = (s: Session) => {
         dismissDied(s);
-        focusChat(s.id);
+        selectChat(s.id, { by: 'click', focus: true });
     };
 
     /** the chat open in the pane (not the main chat): its row is marked */
@@ -68,6 +68,6 @@ export function useChatRows(work: ReturnType<typeof useWorkItems>) {
 
     return {
         byId, asking, died, starting, working, replyOf, markDone, openDied, dismissDied, viewing, title, quietFor, workingTitle, workingLine,
-        focus: (id: string) => focusChat(id), bind: (id: string) => bindChat(id)
+        focus: (id: string) => selectChat(id, { by: 'click', focus: true })
     };
 }

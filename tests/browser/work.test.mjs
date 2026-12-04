@@ -32,7 +32,7 @@ export default {
             }
         }
         assert.ok(key, 'the fixture has a row of another session');
-        await page.ev(`import('/chat.js').then(m => m.bindChat(${JSON.stringify(mine)}))`); // back to my chat, the row still open
+        await page.ev(`import('/chat.js').then(m => m.selectChat(${JSON.stringify(mine)}, { by: 'click' }))`); // back to my chat, the row still open
         await page.ev(`${row(key)}.click()`);
         await page.waitFor(`import('/core.js').then(m => m.state.selected === null)`, { what: 'the detail to close' });
         assert.equal(await page.ev(chat), mine);
@@ -90,6 +90,19 @@ export default {
         assert.equal(await page.ev(`${row(MR(102))}.querySelector('.act-btn').textContent`), 'Merge');
         await page.waitFor(`!${row(MR(101))}.querySelector('.ms-tag')`, { what: 'no milestone tag while the pill has Sprint 12 picked' });
         assert.equal(await page.ev(`${row(MR(101))}.querySelector('a.chip').textContent`), '!101', 'an open MR shows no "open"');
+    },
+
+    'a row button (Fix & reply) updates its row and leaves the open chat and the saved binding alone': async ({ page, open, IDS }) => {
+        await open({ 'chat:alpha': IDS.master });
+        const btn = `${row(MR(104))}.querySelector('.act-btn')`; // Fix & reply
+        await page.waitFor(`${btn}`, { what: 'the Fix & reply button' });
+        const sid = await page.ev(`import('/chat.js').then(m => m.chatSession()?.id)`);
+        await page.ev(`${btn}.click()`);
+        await page.waitFor(`!${btn}`, { what: 'the row to turn into a sent one' });
+        await new Promise(r => setTimeout(r, 1500));
+        assert.equal(await page.ev(`import('/chat.js').then(m => m.chatSession()?.id)`), sid, 'the pane stays');
+        assert.equal(await page.ev(`import('/core.js').then(m => !m.state.focus)`), true, 'nothing focused');
+        assert.equal(await page.ev(`localStorage.getItem('chat:alpha')`), IDS.master, 'the binding stays');
     },
 
     'a row action already sent from elsewhere (a second device) is refused quietly: Already sent, one send': async ({ page, open }) => {
@@ -215,7 +228,7 @@ export default {
             return new Response(JSON.stringify(j), { headers: { 'content-type': 'application/json' } }); }; })()`);
         const mrow = row(`asking:${IDS.master}`);
         await page.waitFor(`${mrow}?.querySelector('.row-menu')`, { what: "the main chat's Needs you row with Open chat" });
-        await page.ev(`import('/chat.js').then(m => m.focusChat('${IDS.other}'))`); // the pane on another chat: the helper's own
+        await page.ev(`import('/chat.js').then(m => m.selectChat('${IDS.other}', { by: 'click', focus: true }))`); // the pane on another chat: the helper's own
         await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.other}')`, { what: 'the helper in the pane' });
         await page.openChat(mrow);
         await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === '${IDS.master}')`, { what: 'that chat in the pane' });

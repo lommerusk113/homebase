@@ -3,13 +3,13 @@
 // keys.js's a key finds it by .act-btn and clicks it from script.
 import { useId } from 'vue';
 import { ItemKey, SentMarksKey, useInjected } from '@/keys';
-import { bindChat } from 'old/chat.js';
+import { selectChat } from 'old/chat.js';
 import { alreadySent } from '@/composables/useSend';
 
 const item = useInjected(ItemKey);
 const { press } = useInjected(SentMarksKey);
 const id = useId();
-const openReviewer = (reviewerId: string) => bindChat(reviewerId);
+const openReviewer = (reviewerId: string) => selectChat(reviewerId, { by: 'click' });
 </script>
 
 <template>

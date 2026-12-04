@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { createServer as netServer } from 'node:net';
 import { codeDir } from './helpers.mjs';
@@ -34,4 +34,29 @@ import { codeDir } from './helpers.mjs';
         rmSync(dir, { recursive: true, force: true });
     }
     console.log('ok web islands served');
+}
+
+// Only a user gesture changes the open chat: selectChat( is called only from these click, key and link handlers, and
+// bindChat( / focusChat( only inside public/chat.js. A new auto-switch fails here instead of reaching the user.
+{
+    const root = join(import.meta.dirname, '../..');
+    const files = execFileSync('git', ['ls-files', 'public/*.js', 'web/src'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => /\.(js|ts|vue)$/.test(f));
+    const allowed = {
+        'public/app.js': 'link, created project, notification click',
+        'public/list.js': 'row click',
+        'web/src/composables/useChatHead.ts': 'chat tabs, Back, Next, Switch',
+        'web/src/composables/useChatList.ts': 'chat list rows',
+        'web/src/composables/useChatRows.ts': 'row and menu clicks',
+        'web/src/composables/useStepIn.ts': 'Step in',
+        'web/src/composables/useIssues.ts': 'Check on it',
+        'web/src/islands/Board/ActionButton.vue': 'Open reviewer',
+    };
+    const calls = f => readFileSync(join(root, f), 'utf8').split('\n').flatMap((l, i) => /\b(selectChat|bindChat|focusChat)\(/.test(l) && !/^\s*(\/\/|\*)/.test(l) ? [`${f}:${i + 1}`] : []);
+    const bad = files.filter(f => f !== 'public/chat.js' && !(f in allowed)).flatMap(calls);
+    assert.deepEqual(bad, [], 'a chat switch outside the click/key/link allowlist');
+    for (const f of Object.keys(allowed)) {
+        assert.ok(calls(f).length, `${f} no longer switches chats: drop it from the allowlist`);
+        assert.ok(!readFileSync(join(root, f), 'utf8').match(/\b(bindChat|focusChat)\(/), `${f} calls bindChat/focusChat: go through selectChat`);
+    }
+    console.log('ok chat switches only from the allowlist');
 }

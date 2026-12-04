@@ -55,7 +55,7 @@ export default {
         await asPhone(page, async () => {
             await open({ project: 'all', chat: IDS.worker });
             await page.waitFor(`document.querySelector('#feed .bubble')`, { what: 'the chat' });
-            await page.ev(`import('/chat.js').then(m => { m.focusChat(${JSON.stringify(IDS.asker)}); })`);
+            await page.ev(`import('/chat.js').then(m => { m.selectChat(${JSON.stringify(IDS.asker)}, { by: 'click', focus: true }); })`);
             await page.waitFor(`!document.getElementById('c-back').hidden`, { what: 'focus' });
             await page.ev(`(() => { const n = document.getElementById('c-next'); n.hidden = false; n.textContent = 'Next: Refactor the session store and update docs →'; })()`);
             const r = await page.ev(`(() => { const b = document.getElementById('c-back').getBoundingClientRect(); return { left: Math.round(b.left), right: Math.round(b.right), w: innerWidth }; })()`);

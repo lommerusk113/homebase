@@ -66,7 +66,7 @@ export default {
         await open({ project: 'all', chat: IDS.worker });
         page.route = q => (q.url.includes('/api/agent-feed') ? { body: JSON.stringify({ items: [], working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         await page.waitFor(`document.querySelector('${row(IDS.asker)}')`, { what: 'the row' });
-        await page.ev(`import('/chat.js').then(m => m.focusChat(${JSON.stringify(IDS.asker)}, { id: 'agent-x', description: 'Port the header' }))`);
+        await page.ev(`import('/chat.js').then(m => m.selectChat(${JSON.stringify(IDS.asker)}, { by: 'click', focus: true, helper: { id: 'agent-x', description: 'Port the header' } }))`);
         await page.waitFor(`document.getElementById('c-name').textContent === 'Helper · Port the header'`, { what: 'the helper in the header' });
         assert.match(await page.ev(`${back}.textContent`), /^← Back to /);
         await page.ev(`import('/app.js').catch(() => {}); import('/core.js').then(m => m.hooks.setProject('alpha'))`);
@@ -74,15 +74,34 @@ export default {
         assert.equal(await page.ev(`import('/core.js').then(m => m.state.helper)`), null);
     },
 
-    'a helper whose feed is gone goes back to its chat, and the page does not read as offline': async ({ page, open, IDS }) => {
+    'a helper whose feed is gone says so in place: the pane stays, the page does not read as offline': async ({ page, open, IDS }) => {
         await open({ project: 'all', chat: IDS.worker });
         await page.waitFor(`document.querySelector('${row(IDS.asker)}')`, { what: 'the row' });
-        await page.ev(`import('/chat.js').then(m => m.focusChat(${JSON.stringify(IDS.asker)}, { id: 'agent-gone', description: 'Gone helper' }))`); // no such helper: 404
-        await page.waitFor(`import('/core.js').then(m => m.state.helper === null && m.state.focus === ${JSON.stringify(IDS.asker)})`, { what: 'back on the chat that started it' });
+        await page.ev(`import('/chat.js').then(m => m.selectChat(${JSON.stringify(IDS.asker)}, { by: 'click', focus: true, helper: { id: 'agent-gone', description: 'Gone helper' } }))`); // no such helper: 404
+        await page.waitFor(`document.getElementById('feed').textContent.includes('This helper’s conversation is gone')`, { what: 'the notice in the feed' });
+        assert.equal(await page.ev(`import('/core.js').then(m => m.state.helper?.id === 'agent-gone' && m.state.focus === ${JSON.stringify(IDS.asker)})`), true, 'still on the helper');
         for (let i = 0; i < 4; i++) {
             assert.equal(await page.ev(`document.body.classList.contains('disconnected')`), false, 'not offline');
             await new Promise(r => setTimeout(r, 400));
         }
+    },
+
+    'a poll that does not list the bound chat leaves the pane on it, and saves nothing': async ({ page, open, IDS, answerPosts }) => {
+        await open({ 'chat:alpha': IDS.master });
+        await page.waitFor(`document.getElementById('feed').textContent.includes('tag the release')`, { what: 'the bound chat' });
+        const short = JSON.stringify((await page.ev(`import('/core.js').then(m => m.api('/api/sessions')).then(r => r.json())`)).filter(s => s.id !== IDS.master));
+        page.route = q => (q.url.includes('/api/sessions') ? { body: short, headers: { 'content-type': 'application/json' } } : answerPosts(q));
+        await page.waitFor(`import('/core.js').then(m => !m.state.sessions.some(s => s.id === ${JSON.stringify(IDS.master)}))`, { what: 'a poll without the bound chat' });
+        await new Promise(r => setTimeout(r, 3500)); // a chat refresh has run since
+        assert.match(await page.ev(`document.getElementById('feed').textContent`), /tag the release/, 'the pane stays on the bound chat');
+        assert.equal(await page.ev(`localStorage.getItem('chat:alpha')`), IDS.master, 'the binding is not rewritten');
+    },
+
+    'a reload without a saved binding shows a chat but saves none': async ({ page, open }) => {
+        await open({ 'chat:alpha': null });
+        await page.waitFor(`document.getElementById('feed').textContent.length > 0 && document.getElementById('c-name').textContent.startsWith('Main chat')`, { what: 'a chat shown' });
+        await new Promise(r => setTimeout(r, 3500));
+        assert.equal(await page.ev(`localStorage.getItem('chat:alpha')`), null, 'a shown fallback is not saved');
     },
 
     'a chat with a pending question shows Needs you on its row, and the row opens the question in that chat': async ({ page, open, IDS }) => {
@@ -146,7 +165,7 @@ export default {
             await open({ project: 'all', chat: IDS.asker });
             const from = `import('/core.js').then(m => m.state.sessions.find(s => s.id === ${JSON.stringify(IDS.other)})?.clearedFrom)`;
             await page.waitFor(from, { what: 'the clear link' });
-            await page.ev(`${from}.then(id => import('/chat.js').then(m => m.focusChat(id)))`);
+            await page.ev(`${from}.then(id => import('/chat.js').then(m => m.selectChat(id, { by: 'click', focus: true })))`);
             await page.waitFor(`import('/chat.js').then(m => m.chatSession()?.id === ${JSON.stringify(IDS.other)})`, { what: 'the successor in the pane' });
             assert.equal(await page.ev(`${back}.hidden`), false, 'still a focused chat, with the way back');
         } finally {

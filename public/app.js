@@ -1,7 +1,7 @@
 // Entry point: header (refresh), polling, notifications, and mounting the Vue islands.
 import { api, $, el, state, store, syncClock, saveTracked, checkProject, notifyOn, isTracked, updateTitle, prLabel, waButton, ago, hooks, page, setOffline, setFormatWarn, seenAt, authorSummary, vue, push } from './core.js';
 import { renderBoard, select, attentionEvents, askingEvents, sessionTopic } from './list.js';
-import { refreshChat, initChat, bindChat, focusChat, isMaster, chatSession } from './chat.js';
+import { refreshChat, initChat, selectChat, isMaster, chatSession } from './chat.js';
 import { initKeys } from './keys.js';
 import { showTab, narrow } from './issues.js';
 import { refreshLog } from './log.js';
@@ -66,10 +66,10 @@ hooks.projectCreated = ({ name, dir, sessionId, tmux }) => {
     store.set('project', name);
     renderBoard();
     if (sessionId) {
-        bindChat(sessionId);
+        selectChat(sessionId, { by: 'created' });
     } else {
         state.startingTmux = tmux;
-        state.starting = dir; // poll() binds the chat once a session in that folder shows up
+        state.starting = dir; // the pane shows it starting; once a session in that folder shows up, it is the project's most active master (shown, not bound)
         refreshChat();
     }
     refreshLog();
@@ -111,9 +111,9 @@ function openLinkedChat() {
     store.set('project', state.project);
     const agent = s.agents?.find(a => a.id === linkedHelper.get('agent'));
     if (agent && linkedHelper.get('chat') === s.id) {
-        return focusChat(s.id, { id: agent.id, description: agent.description });
+        return selectChat(s.id, { by: 'link', helper: { id: agent.id, description: agent.description } });
     }
-    bindChat(s.id);
+    selectChat(s.id, { by: 'link' });
 }
 
 // Push notifications on this device (the ⋯ menu): sw.js shows them even with the page closed. iOS only allows it for a
@@ -203,7 +203,7 @@ function notify(e) {
         window.focus();
         n.close();
         if (s) {
-            return focusChat(s.id);
+            return selectChat(s.id, { by: 'click', focus: true });
         }
         const it = state.sessions.flatMap(s => s.items || []).find(i => i.key === x.key);
         if (it && state.selected !== it.key) {
@@ -361,7 +361,6 @@ function showSessions(text) {
         if (started) {
             state.starting = null;
             state.startingTmux = null;
-            bindChat(started.id);
         }
         checkProject();
         renderBoard();

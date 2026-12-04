@@ -2,7 +2,7 @@
 // then the other chats; each with its state dot, kind, line and how to open it.
 import { computed } from 'vue';
 import { visibleSessions } from 'old/core.js';
-import { focusChat, mainSession, toMain } from 'old/chat.js';
+import { selectChat, mainSession, toMain } from 'old/chat.js';
 import { oldState } from '@/old';
 import { sessionTopic } from '@/lib/board';
 import { reasonOf, type DotState } from '@/lib/rows';
@@ -39,14 +39,14 @@ export function useChatList() {
 
         return {
             id: s.id, name: s.title || sessionTopic(s), kind, state, depth, line: `${WORD[state]} · ${what}`, at: s.stepAt ?? s.lastActivity ?? s.updated,
-            open: go(() => (s.id === main?.id ? toMain() : focusChat(s.id))),
+            open: go(() => (s.id === main?.id ? toMain() : selectChat(s.id, { by: 'click', focus: true }))),
         };
     }
 
     // a chat's subagents with a transcript of their own: read only, opened in its chat
     const subagents = (s: Session): ChatListRow[] => (s.agents ?? []).filter(a => a.status === 'running').map(a => ({
         id: `${s.id}:${a.id}`, name: a.description, kind: 'subagent', state: 'readonly', depth: 1, line: 'Read only · looks things up for its chat', at: null,
-        open: go(() => focusChat(s.id, { id: a.id, description: a.description })),
+        open: go(() => selectChat(s.id, { by: 'click', helper: { id: a.id, description: a.description } })),
     }));
 
     const rows = computed((): ChatListRow[] => {

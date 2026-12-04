@@ -1,7 +1,7 @@
 // Left column: selecting a row and redrawing the board. The board itself is the Board island (web/src/islands/Board.vue);
 // what its rows are made of is web/src/lib/board.ts.
 import { $, state, seenAt, markSeen, updateTitle, moved, vue } from './core.js';
-import { chatSession, bindChat, focusChat } from './chat.js';
+import { chatSession, selectChat } from './chat.js';
 
 // Click toggles an inline detail (TLDR with Show more, other agents on the item, edited files) and binds the chat to the item's session.
 /** @param {WorkItem} x */
@@ -14,7 +14,7 @@ export function select(x) {
         updateTitle();
     }
     if (state.selected && x.sessionId && x.sessionId !== chatSession()?.id) { // opening only: closing a detail leaves the chat alone
-        (x.column === 'needs-you' ? focusChat : bindChat)(x.sessionId);
+        selectChat(x.sessionId, { by: 'click', focus: x.column === 'needs-you' });
     } else {
         renderBoard();
     }

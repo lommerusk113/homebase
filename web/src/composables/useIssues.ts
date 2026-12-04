@@ -4,7 +4,7 @@ import { firstName } from '@/lib/comments';
 import { forgeWords } from '@/lib/forge';
 import { buildLanes, chatMessage, issueCards, type Card } from '@/lib/issues';
 import { issueWork } from '@/lib/board';
-import { bindChat, chatSession, sendText } from 'old/chat.js';
+import { selectChat, chatSession, sendText } from 'old/chat.js';
 import { oldState } from '@/old';
 import { useNotice } from '@/composables/useNotice';
 import { useMilestoneFilter } from '@/composables/useMilestoneFilter';
@@ -78,7 +78,7 @@ export function useIssues() {
 
         state.selected = work.key ?? state.selected;
         if (work.sessionId) {
-            bindChat(work.sessionId);
+            selectChat(work.sessionId, { by: 'click' });
         }
     }
 

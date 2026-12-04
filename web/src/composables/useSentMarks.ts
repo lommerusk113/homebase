@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import { chatSession, bindChat, sendText } from 'old/chat.js';
+import { sendText } from 'old/chat.js';
 import { renderBoard } from 'old/list.js';
 import { confirmAction } from 'old/keys.js';
 import { touch, api, hooks } from 'old/core.js';
@@ -80,7 +80,7 @@ async function rebase(x: WorkItem) {
 
 const starting = reactive(new Set<string>()); // rows whose helper start (POST /api/action) is in flight: shown as sent to a helper at once
 
-/** Rebase / Fix pipeline / Fix & reply: Homebase starts a fresh helper on the MR's branch (POST /api/action); a second click opens the running one. */
+/** Rebase / Fix pipeline / Fix & reply: Homebase starts a fresh helper on the MR's branch (POST /api/action); a second click finds the running one and starts no other. */
 async function startHelper(x: WorkItem) {
 
     if (starting.has(x.key)) {
@@ -91,11 +91,6 @@ async function startHelper(x: WorkItem) {
         const r = await api(`/api/action?key=${encodeURIComponent(x.key)}`, { method: 'POST' }).catch(() => null);
         if (!r?.ok) {
             useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to start the helper');
-        } else {
-            const out = await r.json();
-            if (out.existing) {
-                bindChat(out.id);
-            }
         }
         await hooks.refresh();
     } finally {
@@ -171,11 +166,7 @@ async function send(x: WorkItem) {
     }
     unanswered.delete(x.key);
 
-    if (x.sessionId !== chatSession()?.id) {
-        bindChat(x.sessionId);
-    } else {
-        renderBoard();
-    }
+    renderBoard(); // the row moves to Doing; the pane stays where it is
     setTimeout(renderBoard, SENT_MS + 500);
 
     // a failed send drops the sent mark; sendText shows the error

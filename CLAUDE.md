@@ -26,6 +26,7 @@ node test.mjs                                  # all unit tests (needs tmux)
 node tests/unit/<name>.mjs                     # one area, e.g. chat; names in the UNITS list in test.mjs
 (cd web && npm ci && npm run build)            # Vue build + vue-tsc; needed before browser tests
 node tests/browser/run.mjs [-v] <filter>...    # substring of "<file>: <test>", e.g. islands or "chat: send"; needs Chrome
+node tests/scenarios/run.mjs [filter]...       # scenario stories against the real server (private tmux, fake claudes, test clock); not in test.mjs
 ./check-types.sh                               # type check of public/*.js (npx, needs network)
 (cd web && npm run check)                      # type check of web/src alone
 ```

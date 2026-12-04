@@ -1,5 +1,6 @@
 // Dashboard over Claude Code transcripts in ~/.claude/projects. Only types into its own tmux sessions.
 // Entry point: config, startup and the router. Everything else lives in server/ (see server/README.md); what the unit tests (tests/unit/) use is re-exported here.
+import './server/clock.mjs'; // first: a test clock (HOMEBASE_CLOCK_OFFSET_FILE) must be in place before any module reads the time
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -852,7 +853,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             process.once(sig, () => stopStreams().catch(() => {}).finally(() => process.exit(0)));
         }
         reap();
-        setInterval(reap, 60_000);
+        setInterval(reap, Number(process.env.HOMEBASE_REAP_MS) || 60_000); // HOMEBASE_REAP_MS: tests/scenarios only
         tidy();
         setInterval(tidy, 5 * 60_000);
     }

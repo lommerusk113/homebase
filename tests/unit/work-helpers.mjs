@@ -503,10 +503,12 @@ console.log('ok close already gone');
     assert.equal(helpers.get(h.id).reportRead, null);
     assert.deepEqual(tmuxCalls, [['new-session', '-d', ...tmuxSession(h.id, h.cwd)]]);
     assert.deepEqual(gitCalls, []);
-    // use re-opens a closed helper by itself, but not one whose worktree is gone
+    // use re-opens a closed helper by itself, its removed worktree added back
     await closeHelper(dir, h.id, {}, opts);
-    assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => false }), false);
-    assert.ok(helpers.get(h.id).closedAt, 'worktree gone: stays closed');
+    gitCalls.length = 0;
+    assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => false, start: false }), true);
+    assert.ok(gitCalls.some(a => a.includes('worktree') && a.includes('add')), 'worktree gone: added back');
+    await closeHelper(dir, h.id, {}, opts);
     assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => true, start: false }), true);
     assert.equal(helpers.get(h.id).closedAt, null);
     assert.equal(await autoReopen(dir, h.id, { ...opts, exists: () => true }), false, 'an open helper is left alone');
@@ -525,7 +527,7 @@ console.log('ok close already gone');
         return { stdout: '' };
     };
     await reopenHelper(dir, h.id, { ...opts, git: noBranch, exists: () => false });
-    assert.deepEqual(gitCalls.at(-1), ['-C', '/x/alpha', 'worktree', 'add', '-b', h.branch, h.cwd]);
+    assert.deepEqual(gitCalls.at(-1), ['-C', '/x/alpha', 'worktree', 'add', '-b', h.branch, h.cwd, h.base], 'a deleted branch starts again from its base');
     // a worktree folder deleted by hand is still registered: pruned first, or `worktree add` refuses the path
     await closeHelper(dir, h.id, {}, opts);
     let pruned = false;

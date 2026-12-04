@@ -240,7 +240,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
         if (h.branch && !exists(h.cwd)) {
             await git(['-C', h.top, 'worktree', 'prune']).catch(() => {}); // a folder deleted by hand stays registered, and add refuses its path
             await git(['-C', h.top, 'worktree', 'add', h.cwd, h.branch])
-                .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd]))
+                .catch(() => git(['-C', h.top, 'worktree', 'add', '-b', h.branch, h.cwd, ...(h.base ? [h.base] : [])])) // a deleted branch starts again from its base
                 .catch(addFailed);
         }
         Object.assign(h, { closedAt: null, closedReason: null, kept: null, reportRead: null });
@@ -253,15 +253,15 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
     });
 }
 
-// Use of a closed helper (its row or chat opened, a message to it) re-opens it by itself, unless its worktree is gone (the note stays; the row's Re-open adds it back).
+// Use of a closed helper (its row or chat opened, a message to it) re-opens it by itself; a removed worktree is added back.
 // start: false for a send (control.mjs starts the session and waits for its prompt). -> whether it re-opened.
-export async function autoReopen(dir, id, { exists = existsSync, ...opts } = {}) {
+export async function autoReopen(dir, id, opts = {}) {
 
     const h = helpers.get(id);
-    if (!h?.closedAt || !exists(h.cwd)) {
+    if (!h?.closedAt) {
         return false;
     }
-    await reopenHelper(dir, id, { exists, ...opts }).catch(e => console.error(`helper ${id.slice(0, 8)} not re-opened: ${e.message}`));
+    await reopenHelper(dir, id, opts).catch(e => console.error(`helper ${id.slice(0, 8)} not re-opened: ${e.message}`));
 
     return !h.closedAt;
 }

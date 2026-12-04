@@ -120,7 +120,7 @@ export function useIssues() {
         return who.length && !who.some(p => p.username === data.value?.me?.username) ? `Assigned to ${who.map(p => firstName(p.name)).join(', ')}, only they can start it` : undefined;
     }
 
-    /** Start: the server makes the issue's branch and worktree and a chat there with the prompt sent; this opens that chat. */
+    /** Start: the server makes the issue's branch and worktree and a chat there with the prompt sent; the view stays where it is. */
     async function start(c: Card) {
 
         if (startsOn.has(c.iid) || workOn(c) || takenBy(c) || !data.value?.project) {
@@ -133,13 +133,9 @@ export function useIssues() {
             if (!r.ok) {
                 throw new Error(await r.text());
             }
-            const { sessionId, tmux, dir } = await r.json();
-            if (sessionId) {
-                bindChat(sessionId);
-            } else {
-                state.startingTmux = tmux;
-                state.starting = dir; // poll() binds the chat once a session in that folder shows up
-            }
+            // the view stays where it is: the card says Starting… until the new chat's row (Check on it) shows up
+            sentAt.set(c.iid, Date.now());
+            setTimeout(() => clock.value++, SENT_SHOWN_MS);
         } catch (e) {
             showError((e as Error).message);
         } finally {

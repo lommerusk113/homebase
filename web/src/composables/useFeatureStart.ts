@@ -1,7 +1,7 @@
 // Start feature: a new chat in the main chat's folder that grills, plans, then builds (homebase-rules-feature.md); the server sends the title as its first message.
 import { ref } from 'vue';
 import { api } from 'old/core.js';
-import { focusChat, mainSession } from 'old/chat.js';
+import { mainSession } from 'old/chat.js';
 import { usePanel } from './usePanel';
 
 const title = ref('');
@@ -32,12 +32,8 @@ export function useFeatureStart() {
             if (!r.ok) {
                 throw new Error((await r.text()) || `Start failed (${r.status})`);
             }
-            const { sessionId } = await r.json();
-            title.value = '';
+            title.value = ''; // the open chat stays; the feature chat shows up as a row
             panel.close();
-            if (sessionId) {
-                focusChat(sessionId); // ponytail: no id yet (a slow start) means its tab shows up on a later poll
-            }
         } catch (e) {
             err.value = e instanceof Error ? e.message : 'Start failed';
         }

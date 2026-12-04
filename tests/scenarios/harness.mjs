@@ -73,7 +73,8 @@ export async function world(name, { fixture = false } = {}) {
     const t = {
         dir, home, env, port, socket, timeline,
         get pending() { return phase; }, // the t.phase() marker, for the runner
-        api: (path, opts = {}) => api(path, { ...opts, env }),
+        // once closed, an error (not "unreachable"): a background `wait` ends instead of finding no token, which exits the process
+        api: (path, opts = {}) => (watching ? api(path, { ...opts, env }) : Promise.reject(new Error('the scenario ended'))),
         async start() {
             const from = serverLog.length;
             server = spawn(process.execPath, ['server.mjs'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -163,7 +164,7 @@ export async function world(name, { fixture = false } = {}) {
         // helperView, without readHelper's "report read" (which a GET /api/helpers/<id> records, as `homebase helper read` does)
         helper: async id => (await t.api('/api/helpers?all=1')).find(h => h.id === id) ?? null,
         // `homebase helper wait`, as the parent chat runs it; resolves with the helpers it printed
-        wait: (ids, opts = {}) => wait(ids, env, { every: 250, print: () => {}, ...opts }),
+        wait: (ids, opts = {}) => wait(ids, env, { every: 250, print: () => {}, get: id => t.api(`/api/helpers/${encodeURIComponent(id)}`), ...opts }),
         fakeLog: () => { try { return readFileSync(env.FAKE_LOG, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } },
         serverLog: () => serverLog,
         note,

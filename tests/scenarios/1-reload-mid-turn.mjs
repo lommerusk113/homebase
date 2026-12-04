@@ -20,7 +20,7 @@ export default async t => {
         return v.status === 'working';
     }, { timeout: 5000, every: 100 });
     t.check(!states.includes('stopped'), `never stopped after the restart (saw ${states.join(', ')})`);
-    t.check(t.fakeLog().some(l => l.type === 'user' && /Homebase restarted during your turn/.test(l.message?.content)), 'the fake got RESUMED');
+    await t.until('the fake got RESUMED', () => t.got('Homebase restarted during your turn'), { timeout: 5000 });
 
     await t.until('the resumed turn ends: done', async () => (await t.helper(h.id))?.done, { timeout: 10_000 });
     await t.until('the parent\'s wait returned', () => waited, { timeout: 5000 });

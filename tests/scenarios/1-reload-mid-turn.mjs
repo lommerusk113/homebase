@@ -1,6 +1,6 @@
 // Reload mid-turn: a stream helper is in a long turn when the server restarts (ship, reload). It must be resumed and seen working
 // again within 5 s, never "stopped" meanwhile; when it finishes it is done once, and the parent's `homebase helper wait` returns
-// once, with the reply of the turn that really ended. Phase 5: the server tells the parent itself, once.
+// once, with the reply of the turn that really ended. The server tells the parent itself, once.
 import { sleep } from './harness.mjs';
 
 export default async t => {
@@ -30,6 +30,5 @@ export default async t => {
     const after = t.history('helper').slice(seen);
     t.check(after.filter((x, i) => /\(done\)/.test(x) && !/\(done\)/.test(after[i - 1] ?? '')).length === 1, `done once after the restart (${after.join(' → ')})`);
 
-    t.phase(5, 'the server sends the parent a "Helper finished" note');
     await t.until('the parent got one "Helper … finished" note', () => t.typed(parent.id).filter(x => /^Helper ".*" finished/.test(x)).length === 1, { timeout: 3000 });
 };

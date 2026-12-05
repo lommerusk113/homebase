@@ -161,7 +161,10 @@ console.log('ok helper parent');
     const { tmuxCalls, gitCalls, opts } = fakes();
     const h = await startHelper(dir, parent, { brief: 'x', title: 'Fix it' }, opts);
     tmuxCalls.length = gitCalls.length = 0;
-    assert.deepEqual(await closeHelper(dir, h.id, {}, { ...opts, now: now + 5 }), { id: h.id, worktree: 'removed', branch: 'deleted' });
+    let seen = 'not stopped';
+    const stop = async id => { seen = helpers.get(id).closedAt; }; // closed before its process goes: never seen "stopped mid-turn"
+    assert.deepEqual(await closeHelper(dir, h.id, {}, { ...opts, now: now + 5, stop }), { id: h.id, worktree: 'removed', branch: 'deleted' });
+    assert.equal(seen, now + 5);
     assert.equal(findHelper(h.id).closedReason, 'closed on request');
     assert.deepEqual(tmuxCalls, [['kill-session', '-t', '=cc-00000001']]);
     assert.deepEqual(gitCalls, [['-C', '/x/alpha', 'rev-list', '--count', 'abc123..helper/fix-it-beef'], ['-C', '/x/alpha', 'worktree', 'remove', h.cwd], ['-C', '/x/alpha', 'branch', '-D', 'helper/fix-it-beef']]);

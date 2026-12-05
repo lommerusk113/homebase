@@ -1,0 +1,46 @@
+// Helper notices (server/notices.mjs): one note per reply to a running parent, held while the parent is closed, none for a stop.
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { facts } from '../../server/liveness.mjs';
+import { loadNotices, noticeHelpers, noticeOf } from '../../server/notices.mjs';
+import { helpers } from '../../server/tmux.mjs';
+import { now } from './helpers.mjs';
+
+process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
+const uuid = n => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`;
+const P = uuid(90), M = 60_000;
+const F = (o = {}) => facts(['cc-00000090', 'cc-00000001'], null, { child: () => null, open: [], idleClosed: () => false, ...o });
+const h = { id: uuid(1), parent: P, title: 'Fix login', at: now - 60 * M, closedAt: null, branch: null, cwd: '/x' };
+const list = (extra = {}) => [{ id: P, tmux: 'cc-00000090', lastActivity: now }, { id: uuid(1), status: 'idle', asking: false, needsYou: false, lastActivity: now - M, lastReply: 'Done.\n**TLDR:** all **green**', lastReplyAt: now - M, ...extra }];
+
+{
+    assert.equal(noticeOf(h, { status: 'working', replyAt: 1 }), null);
+    assert.equal(noticeOf(h, { status: 'idle', replyAt: 5, tldr: 'all green' }).text, 'Helper "Fix login" finished: all green (homebase helper read 00000001)');
+    assert.equal(noticeOf(h, { status: 'needs you', replyAt: 5 }).text, 'Helper "Fix login" needs you (homebase helper read 00000001)');
+    assert.equal(noticeOf({ ...h, closedReason: 'closed on request' }, { status: 'closed', replyAt: 5 }), null, 'stopped by the main chat: no note');
+    assert.ok(noticeOf({ ...h, closedReason: 'reaper: idle for 30 min' }, { status: 'closed', replyAt: 5 }), 'reaped before its note went: still told');
+}
+
+{
+    const dir = mkdtempSync(join(tmpdir(), 'hb-notices-')), sent = [];
+    const send = async (id, text) => { sent.push([id, text]); };
+    helpers.clear();
+    helpers.set(h.id, h);
+    loadNotices(dir);
+    assert.deepEqual(await noticeHelpers(list(), F(), { send, now }), [], 'first run: what is finished already counts as told');
+    assert.deepEqual(await noticeHelpers(list({ lastReplyAt: now }), F({ idleClosed: id => id === P }), { send, now }), [], 'parent idle-closed: held');
+    assert.deepEqual(await noticeHelpers(list({ lastReplyAt: now }), F(), { send, now }), [h.id], 'parent running again: sent');
+    assert.deepEqual(await noticeHelpers(list({ lastReplyAt: now }), F(), { send, now }), [], 'once per reply');
+    assert.deepEqual(sent, [[P, 'Helper "Fix login" finished: all green (homebase helper read 00000001)']]);
+    await new Promise(r => setTimeout(r, 50));
+    loadNotices(dir); // a reload: still told
+    assert.deepEqual(await noticeHelpers(list({ lastReplyAt: now }), F(), { send, now }), [], 'once across a reload');
+    const failing = async () => { throw new Error('Claude is asking a question'); };
+    assert.deepEqual(await noticeHelpers(list({ needsYou: true, lastReplyAt: now + 1 }), F(), { send: failing, now }), [], 'a refused send');
+    assert.deepEqual(await noticeHelpers(list({ needsYou: true, lastReplyAt: now + 1 }), F(), { send, now }), [h.id], 'is tried again');
+    assert.match(sent.at(-1)[1], /needs you/);
+    helpers.clear();
+}
+console.log('notices ok');

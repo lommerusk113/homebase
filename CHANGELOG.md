@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* A helper tells its parent chat itself: when its turn ends Homebase types `Helper "<title>" finished: <TLDR>` or `needs you` into that chat, once (held for a chat closed as idle until you write to it), so chats no longer re-arm `homebase helper wait`. A helper you stop no longer shows as "stopped — Continue" or tells anyone to check why.
 * Opening a chat no longer starts anything: a closed helper or a chat closed as idle stays closed until you write to it (a message, Continue, step in), which re-opens it. A closed helper's box takes messages instead of asking you to Re-open first.
 * One place now decides whether a chat or helper is alive, asking, done or idle, so the board, Needs you, the reaper, idle closing and `homebase helper wait` agree. A helper is never closed because of its parent; a question left over from a process that is gone (a crash, a reload) no longer shows as waiting on you.
 * Fixed: a helper resumed after a reload could be closed mid-work as "finished: its report was read" (Claude Code's own "No response requested." counted as its report, and a background-task notification made its running turn look ended); `wait` now returns only at a real turn end.

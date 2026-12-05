@@ -1,0 +1,109 @@
+// Helper notices: when a helper's turn ends (finished, or it waits on you), the server types one note into its parent chat,
+// `Helper "<title>" finished: <TLDR>` or `Helper "<title>" needs you`, through autosend.mjs, so it is logged as Homebase's own
+// note. One per reply: helper id -> the key of the last one told, in notices.json in the Homebase dir, so a reload never repeats
+// it. A parent that isn't running (closed as idle, its tmux gone) is not started for it: the note waits until a write starts it.
+// A helper closed on request tells nobody. Run on the reaper tick (server.mjs).
+import { readFileSync } from 'node:fs';
+import { writeFile, rename, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { helpers } from './tmux.mjs';
+import { helperView, chatIn, parentTmux } from './helpers.mjs';
+import { processOf } from './liveness.mjs';
+import { autoSend } from './autosend.mjs';
+
+const noticed = new Map();
+const busy = new Set();
+let savedIn = null, seeded = true, saving = Promise.resolve();
+
+export function loadNotices(dir) {
+
+    savedIn = dir;
+    noticed.clear();
+    try {
+        for (const [id, key] of Object.entries(JSON.parse(readFileSync(join(dir, 'notices.json'), 'utf8')))) {
+            noticed.set(id, key);
+        }
+        seeded = true;
+    } catch {
+        seeded = false; // first run (or a broken file): what is already finished counts as told, so an upgrade sends no backlog
+    }
+}
+
+const oneLine = text => text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+/** What the parent should hear about helper h in view v (helperView): { key, text } or null. Pure. */
+export function noticeOf(h, v) {
+
+    const read = `(homebase helper read ${h.id.slice(0, 8)})`;
+    if (['asking', 'needs you'].includes(v.status)) {
+        return { key: `needs@${v.replyAt}@${v.question ?? ''}`, text: `Helper "${h.title}" needs you ${read}` };
+    }
+    const finished = ['idle', 'waiting'].includes(v.status) || (v.status === 'closed' && h.closedReason?.startsWith('reaper:'));
+    if (!finished || !v.replyAt) {
+        return null;
+    }
+    const said = oneLine(v.tldr || v.reply?.split('\n').find(l => l.trim()) || 'no reply text');
+
+    return { key: `done@${v.replyAt}`, text: `Helper "${h.title}" finished: ${said} ${read}` };
+}
+
+/** One pass: sends each due note to its running parent. f: liveness facts. -> the helper ids told. */
+export async function noticeHelpers(list, f, { send = autoSend, now = Date.now(), registry = helpers } = {}) {
+
+    if (!list.length) { // nothing loaded yet: every helper would look gone
+        return [];
+    }
+    const told = [];
+    let changed = !seeded;
+    for (const h of registry.values()) {
+        const n = list.some(x => x.id === h.id) ? noticeOf(h, helperView(h, list, f, now)) : null;
+        if (!n || noticed.get(h.id) === n.key || busy.has(h.id)) {
+            continue;
+        }
+        if (!seeded) {
+            noticed.set(h.id, n.key);
+            continue;
+        }
+        const parent = chatIn(list, parentTmux(h))?.id ?? h.parent;
+        if (processOf(parent, f).process !== 'running') {
+            continue; // held until a write starts the parent again (idle.mjs ensureOpen)
+        }
+        busy.add(h.id);
+        try {
+            await send(parent, n.text);
+            noticed.set(h.id, n.key);
+            told.push(h.id);
+            changed = true;
+        } catch (e) {
+            console.error(`helper ${h.id.slice(0, 8)}: note to its parent not sent yet, tried again next time: ${e.message}`);
+        } finally {
+            busy.delete(h.id);
+        }
+    }
+    seeded = true;
+    if (changed) {
+        save().catch(e => console.error(`notices: ${e.message}`));
+    }
+
+    return told;
+}
+
+function save() {
+
+    if (!savedIn) {
+        return Promise.resolve();
+    }
+    for (const id of noticed.keys()) {
+        if (!helpers.has(id)) {
+            noticed.delete(id); // forgotten helpers (helpers.mjs pruneHelpers)
+        }
+    }
+    saving = saving.catch(() => {}).then(async () => {
+        const file = join(savedIn, 'notices.json'), tmp = `${file}.${process.pid}.tmp`;
+        await mkdir(savedIn, { recursive: true });
+        await writeFile(tmp, JSON.stringify(Object.fromEntries(noticed)), { mode: 0o600 });
+        await rename(tmp, file);
+    });
+
+    return saving;
+}

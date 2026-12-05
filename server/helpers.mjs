@@ -186,6 +186,10 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
 
     const h = findHelper(ref);
     const out = { id: h.id, worktree: null, branch: null };
+    // closed before its process goes: a poll in between would see a helper stopped mid-turn (a "stopped — Continue" row, an
+    // auto-continue, a `wait` returning "stopped") instead of one stopped on purpose
+    h.closedAt ??= now;
+    h.closedReason ??= reason ?? 'closed on request';
     await stop(h.id).catch(() => {}); // its stream child, if it has one
     await tm(['kill-session', '-t', `=${tmuxName(h.id)}`]).catch(() => {}); // already gone: claude exited
 
@@ -216,8 +220,6 @@ export async function closeHelper(dir, ref, { keepWorktree = false, reason = nul
         out.branch = 'kept';
     }
 
-    h.closedAt ??= now;
-    h.closedReason ??= reason ?? 'closed on request';
     h.kept = out.worktree?.startsWith('kept') ? out.worktree : null;
     await save(dir);
 

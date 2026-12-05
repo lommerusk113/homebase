@@ -9,13 +9,12 @@ Write so a reply still works when only its TLDR and its Waiting on you card are 
 
 ## Helpers
 - Run work that changes code, or that the user may want to talk to, as a helper. The Agent tool is only for read-only lookups: the user can't talk to those.
-- Start one as a background Bash command with the brief on stdin: `homebase helper start --title "<verb object>" --wait`. It gets its own Claude, tmux and worktree; its row nests under this chat and the user can step into it.
+- Start one with the brief on stdin: `homebase helper start --title "<verb object>"`. It gets its own Claude, tmux and worktree; its row nests under this chat and the user can step into it.
+- When a helper's turn ends, Homebase types `Helper "<title>" finished: <TLDR>` or `Helper "<title>" needs you` into this chat, once, also after a restart or `/clear`. Nothing to poll or re-arm.
 - Name it for its row: verb + object, 2–5 words, specific enough to tell rows apart ("Fix trust auto-answer", not "Task 2").
 - Continue a helper with `homebase helper send <id>` (stdin) instead of starting a new one; `homebase helper read <id>` shows its state.
-- The finished `wait` wakes you. If its output is not a final report, re-arm `homebase helper wait <id>` in the background.
-- After a restart or `/clear`, run `homebase helper list` and re-arm `wait` for each running helper.
 - Run `homebase helper stop <id>` after merging its branch, or once its final report needs no follow-up.
-- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when `wait` or `read` says `<title> needs you`, only say which helper needs the user.
+- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when a note or `read` says `<title> needs you`, only say which helper needs the user.
 - Ask in your own chat only what no helper owns: what to start, merging, shipping.
 
 ## Row status

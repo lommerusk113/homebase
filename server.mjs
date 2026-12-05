@@ -37,6 +37,7 @@ import { loadPins, pin } from './server/pins.mjs';
 import { loadReports, report } from './server/reports.mjs';
 import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
+import { loadNotices, noticeHelpers } from './server/notices.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
 import { loadIdleClosed, closeIdleChats, closeChat, ensureOpen } from './server/idle.mjs';
@@ -146,6 +147,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     loadReviewers(DATA_DIR);
     loadReviewsSent(DATA_DIR);
     loadHelpers(DATA_DIR);
+    loadNotices(DATA_DIR);
     loadIdleClosed(DATA_DIR);
     writeToken(DATA_DIR, TOKEN); // for bin/homebase.mjs, owner-only
     warmMilestones();
@@ -813,6 +815,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     // The helper reaper (server/helpers.mjs): at start and every 60 s, closes the registered helpers that exited, lost their
     // parent, idled or waited too long, then the main chats idle for 15 min (server/idle.mjs). The demo touches nothing.
+    // A helper whose turn ended tells its parent (server/notices.mjs), every 5 s; one pass at a time.
+    let noticing = null;
+    const notice = () => {
+        noticing ??= (async () => noticeHelpers(await polledSessions(), await liveFacts()))()
+            .catch(e => console.error(`helper notices: ${e.message}`))
+            .finally(() => { noticing = null; });
+    };
     const reap = async () => {
         try {
             if ((await reapHelpers(DATA_DIR, await polledSessions(), await liveFacts())).length) {
@@ -845,6 +854,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         }
         reap();
         setInterval(reap, Number(process.env.HOMEBASE_REAP_MS) || 60_000); // HOMEBASE_REAP_MS: tests/scenarios only
+        setInterval(notice, Math.min(Number(process.env.HOMEBASE_REAP_MS) || 5000, 5000));
         tidy();
         setInterval(tidy, 5 * 60_000);
     }

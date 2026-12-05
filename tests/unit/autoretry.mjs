@@ -1,6 +1,6 @@
 // Auto-retry and auto-nudge (server/autoretry.mjs): the schedule, the reset, rate limits, silent agents, the marks on rows. Fake sender only.
 import assert from 'node:assert/strict';
-import { retryStep, autoContinue, apiErrorOf, limitReset, RETRY_DELAYS } from '../../server/autoretry.mjs';
+import { retryStep, autoContinue, retryNote, apiErrorOf, limitReset, RETRY_DELAYS } from '../../server/autoretry.mjs';
 import { summarize, summarizeAgent } from '../../server/sessions.mjs';
 import { workItems } from '../../server/items.mjs';
 import { isHousekeeping } from '../../server/sendlog.mjs';
@@ -82,7 +82,10 @@ assert.equal(apiErrorOf(err("You've hit your limit", { error: 'rate_limit' })).k
     autoContinue(l, live, 1000 + 30 * S, deps);
     await new Promise(r => setTimeout(r, 1));
     assert.deepEqual(sent.map(s => s[0]).sort(), ['chat1', 'helper1'], 'only live, idle chats with a retryable error; one send each');
-    assert.equal(sent[0][1], "The subagent 'Fix login' stopped — check why and continue it.");
+    const said = new Map(sent);
+    assert.equal(said.get('chat1'), "The subagent 'Fix login' stopped — check why and continue it.", 'a subagent: the canned Continue, in its parent');
+    assert.equal(said.get('helper1'), 'Homebase: your last turn ended with a temporary error (API error); carry on where you were.', "a chat's own turn: Homebase's note, no subagent wording");
+    assert.equal(retryNote('rate-limit'), 'Homebase: your last turn ended with a temporary error (rate limit); carry on where you were.');
     autoContinue(list(), live, 1000 + 60 * S, deps);
     assert.equal(sent.length, 2, 'not again for the same failure');
     assert.ok(saved.length > 0);

@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* An automatic retry after a temporary API error (e.g. the Mac asleep) now tells a chat "Homebase: your last turn ended with a temporary error (…); carry on where you were." instead of "The subagent '<old topic>' stopped — check why and continue it." The Continue button is unchanged.
 * A helper tells its parent chat itself: when its turn ends Homebase types `Helper "<title>" finished: <TLDR>` or `needs you` into that chat, once (held for a chat closed as idle until you write to it), so chats no longer re-arm `homebase helper wait`. A helper you stop no longer shows as "stopped — Continue" or tells anyone to check why.
 * Opening a chat no longer starts anything: a closed helper or a chat closed as idle stays closed until you write to it (a message, Continue, step in), which re-opens it. A closed helper's box takes messages instead of asking you to Re-open first.
 * One place now decides whether a chat or helper is alive, asking, done or idle, so the board, Needs you, the reaper, idle closing and `homebase helper wait` agree. A helper is never closed because of its parent; a question left over from a process that is gone (a crash, a reload) no longer shows as waiting on you.

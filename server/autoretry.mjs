@@ -1,5 +1,5 @@
 // Auto-retry and auto-nudge, from Contado: a chat, helper or subagent that stopped on a transient API error (overloaded, server error,
-// "computer went to sleep") gets the canned Continue after 30 s, 2 min, 5 min; the count resets after 10 min without a failure, and
+// "computer went to sleep") gets Homebase's own note (retryNote; a subagent: the canned Continue) after 30 s, 2 min, 5 min; the count resets after 10 min without a failure, and
 // after the third try the row stays Needs you. A rate-limit stop is retried only when its reset time is in the error text, once, just
 // after it. A silent subagent gets the Continue nudge at most 3 times, 60 s apart. Run on every poll from sessions.mjs; state in
 // retries.json in the Homebase dir so a restart does not start the count again. Every send goes through autosend.mjs (logged as Homebase's).
@@ -77,6 +77,9 @@ export function retryStep(st, c, now) {
     return { do: now >= c.failedAt + RETRY_DELAYS[n] ? 'send' : 'wait', n: n + 1, retry: { text: `Retrying (${n + 1}/${RETRY_DELAYS.length})…` } };
 }
 
+/** What a chat (main or helper) gets for its own failed turn: Homebase's note, not the subagent wording of the Continue button. */
+export const retryNote = kind => `Homebase: your last turn ended with a temporary error (${kind === 'rate-limit' ? 'rate limit' : 'API error'}); carry on where you were.`;
+
 // What may be continued on its own: a chat (a main chat or a helper's own) whose last turn is a retryable API error, and a subagent
 // that stopped on one or went silent. Only in a chat with a live Claude (the registry knows it): never one that would be started anew.
 function candidates(list, live) {
@@ -89,12 +92,12 @@ function candidates(list, live) {
         const e = s.apiError;
         if (e && (e.kind === 'transient' || (e.kind === 'rate-limit' && e.resetAt))) {
             const helperRow = list.flatMap(p => p.agents ?? []).find(a => a.helperSession === s.id);
-            out.push({ key: s.id, kind: e.kind, failedAt: e.at, resetAt: e.resetAt, sessionId: s.id, title: s.title ?? s.topic ?? 'this chat', marks: [s, helperRow].filter(Boolean) });
+            out.push({ key: s.id, kind: e.kind, failedAt: e.at, resetAt: e.resetAt, sessionId: s.id, title: s.title ?? s.topic ?? 'this chat', message: retryNote(e.kind), marks: [s, helperRow].filter(Boolean) });
         }
         for (const a of s.agents ?? []) {
             const silent = a.stopReason === 'silent', transient = a.stopReason === 'api-error' && a.errorKind === 'transient';
             if (!a.helperSession && a.status === 'stopped' && (silent || transient)) {
-                out.push({ key: `${s.id}/${a.id}`, kind: silent ? 'silent' : 'transient', failedAt: a.updated, sessionId: s.id, title: a.description ?? 'agent', marks: [a] });
+                out.push({ key: `${s.id}/${a.id}`, kind: silent ? 'silent' : 'transient', failedAt: a.updated, sessionId: s.id, title: a.description ?? 'agent', message: canned('continue', a.description ?? 'agent').message, marks: [a] });
             }
         }
     }
@@ -123,7 +126,7 @@ export function autoContinue(list, live, now = Date.now(), { send = autoSend, re
         }
         map.set(c.key, { kind: c.kind, n: step.n, failedAt: c.failedAt, sentFor: c.failedAt, at: now });
         changed = true;
-        send(c.sessionId, canned('continue', c.title).message).then(
+        send(c.sessionId, c.message).then(
             () => console.log(`auto-continue ${step.n}: ${c.kind} on ${c.key.slice(0, 8)} (${c.title})`),
             e => console.error(`auto-continue ${c.key.slice(0, 8)}: ${e.message}`)
         ).catch(() => {});

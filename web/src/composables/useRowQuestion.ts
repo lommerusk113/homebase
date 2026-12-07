@@ -43,8 +43,9 @@ export function useRowQuestion(sid: Readonly<Ref<string | null | undefined>>) {
             return;
         }
         picked.value = n;
+        // canned: a click never counts as typed; once: a second click or device sends it no more (server.mjs claim)
         const r = w
-            ? await api(`/api/send?id=${encodeURIComponent(w.id)}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: q.options[n] }).catch(() => null)
+            ? await api(`/api/send?id=${encodeURIComponent(w.id)}&canned=1&once=${encodeURIComponent(`${w.id}:${w.waits?.question ?? q.options.join('|')}`)}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: q.options[n] }).catch(() => null)
             : await api(`${url.value}&option=${n}&label=${encodeURIComponent(q.options[n])}`, { method: 'POST' }).catch(() => null);
         if (!r?.ok) {
             useNotice().showError(r ? await r.text() : 'Couldn’t reach Homebase to answer');

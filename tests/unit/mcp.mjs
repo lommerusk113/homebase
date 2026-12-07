@@ -11,7 +11,8 @@ import { noticeOf } from '../../server/notices.mjs';
 import { report, reports, mcpChats, markMcp, isMcp, loadReports } from '../../server/reports.mjs';
 import { attachReports } from '../../server/sessions.mjs';
 import { callerChat } from '../../server/helpers.mjs';
-import { chatState } from '../../server/liveness.mjs';
+import { chatState, facts } from '../../server/liveness.mjs';
+import { helpers } from '../../server/tmux.mjs';
 
 {
     // the protocol: initialize, tools/list, tools/call (a tool's error is a result with isError), notifications, unknown methods
@@ -142,4 +143,25 @@ import { chatState } from '../../server/liveness.mjs';
     mcpChats.clear();
     rmSync(dir, { recursive: true });
     console.log('ok mcp waiting');
+}
+
+{
+    // a report ends when its chat's process is closed as processOf judges it (server/liveness.mjs), not before: a headless
+    // helper's `claude -p` that has not registered yet keeps its set_waiting
+    const dir = mkdtempSync(join(tmpdir(), 'hb-mcpc-'));
+    loadReports(dir);
+    const now = Date.now(), hid = '00000009-2222-4333-8444-555555555555';
+    helpers.set(hid, { id: hid, parent: 'p', cwd: '/x', model: 'sonnet', at: now - 120_000 });
+    await report(dir, hid, { phase: 'needs-you', text: 'Merge?' }, now - 30_000);
+    await report(dir, 'main1', { phase: 'needs-you', text: 'Ship?' }, now - 30_000);
+    const f = facts([], new Map(), { open: [], child: () => null, now });
+    const row = (id, entrypoint) => ({ id, status: 'idle', asking: false, needsYou: false, lastInputAt: 0, entrypoint, updated: now - 60_000 });
+    const helper = row(hid, 'sdk-cli'), main = row('main1', 'cli');
+    attachReports([helper, main], f);
+    assert.equal(helper.needsText, 'Merge?', 'a headless helper not in the registry yet is not closed');
+    assert.equal(main.needsYou, false, 'a CLI chat the registry no longer holds is closed: its report ends');
+    assert.equal(reports.has('main1'), false);
+    helpers.delete(hid);
+    rmSync(dir, { recursive: true });
+    console.log('ok report ends on a closed process');
 }

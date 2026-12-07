@@ -6,7 +6,7 @@ import { join, basename, dirname } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ROOT, projectDirs, cache, liveSessions, readTail, tailOf, textOf, isHumanPrompt, EDIT_TOOLS, PR_URL, filesTouched, INTERRUPTED } from './entries.mjs';
-import { WORKING_MS, closedSession, turnState, pendingAsk, hasTurnMarkers, turnPrompts, helperAsk, askingHelper, openToolUse, pendingQuestion, askMarker, markIdle, permissionAnsweredAt, spawnPrompts } from './turns.mjs';
+import { WORKING_MS, turnState, pendingAsk, hasTurnMarkers, turnPrompts, helperAsk, askingHelper, openToolUse, pendingQuestion, askMarker, markIdle, permissionAnsweredAt, spawnPrompts } from './turns.mjs';
 import { splitTldr, gateRuns, latestTopic, queuedPrompts } from './summaries.mjs';
 import { readUsage, usageCache } from './usage.mjs';
 import { chatItems, handled } from './feed.mjs';
@@ -472,18 +472,18 @@ export function lastActivity(entries) {
 // What each chat reported (homebase status), and when a report ends for good (deleted, so a restart or a tail that no longer
 // holds the end can't bring it back): a doing report at the next turn a human prompt starts; a needs-you report at any human
 // input (a prompt, a note typed while it works, an answered question or permission prompt); any report when its chat closes
-// or a /clear replaces it (closed as closedSession judges it: a headless helper's `claude -p` may not be in the registry yet).
+// or a /clear replaces it (closed as liveness.mjs processOf judges it: a headless helper's `claude -p` may not be in the registry yet).
 // s.report is set while it counts: doing while the chat works, needs-you while it doesn't.
-// live: liveSessions(), null when the registry can't be read (then no chat counts as closed).
+// f: liveness facts, null when there are none (then no chat counts as closed).
 // A counting needs-you report (MCP set_waiting) is what the chat waits on you about, with its options. A chat whose MCP runs
 // (reports.mjs isMcp) waits on you only so: its reply text (`needs you`, Waiting on you) is the fallback of chats without one.
-export function attachReports(list, live, all = reports) {
+export function attachReports(list, f, all = reports) {
 
     const cleared = new Set(list.map(s => s.clearedFrom).filter(Boolean));
     for (const s of list) {
         const r = all.get(s.id);
         const ended = r && ((r.phase === 'doing' ? s.lastPromptAt ?? 0 : Math.max(s.lastInputAt ?? 0, s.permissionAnsweredAt ?? 0)) > r.at
-            || (live && s.processClosed) || cleared.has(s.id));
+            || (f && processOf(s.id, f, helpers.get(s.id), s).closed) || cleared.has(s.id));
         if (ended) {
             forgetReport(s.id);
         }
@@ -541,27 +541,32 @@ function turnStep(turns, since) {
 }
 
 // Claude's own text, not a <synthetic> one Claude Code writes itself ("No response requested." for a turn a restart cut off); an API error still counts
+// How Claude Code was started in it: 'cli' (an interactive chat) or 'sdk-cli' (`claude -p`, a helper's stream child), else undefined.
+const entrypointOf = entries => entries.findLast(e => e.sessionId && e.entrypoint)?.entrypoint;
+
 const isReply = e => e.type === 'assistant' && !e.isSidechain && !!textOf(e) && (e.message?.model !== '<synthetic>' || !!e.isApiErrorMessage);
 
-export function summarize(entries, ageMs, marker = null, live = null) {
+// p: the chat's process (liveness.mjs processOf), null when unknown.
+export function summarize(entries, ageMs, marker = null, p = null) {
 
     const last = type => entries.findLast(e => e.type === type);
     const turns = entries.filter(e => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain);
     const meta = entries.findLast(e => e.cwd) ?? {};
     const lastTurn = turns.at(-1);
-    const turn = turnState(entries, ageMs, marker, live);
-    const openPrompts = turnPrompts(entries, ageMs, marker, live);
+    const turn = turnState(entries, ageMs, marker, p);
+    const openPrompts = turnPrompts(entries, ageMs, marker, p);
     const lastItem = chatItems(entries, 1).findLast(i => !i.notice && !i.housekeeping); // the chat's newest bubble past agent notices and Homebase's own notes, so the Work tab and the chat agree on "needs you"
 
     const step = turn.state === 'working' ? turnStep(turns, turn.since) : null;
     // ponytail: silent past AGENT_TOOL_MS counts as a lost notice (a restart killed it), like agentStatus does
     const needsYou = turn.state === 'idle' && lastItem?.role === 'assistant' && !!lastItem.needsYou && !lastItem.answer && !lastItem.error;
     // a pending question to the user wins over background work: the chat waits on them, whatever still runs
-    const background = !needsYou && ageMs < AGENT_TOOL_MS && !closedSession(entries, ageMs, live) ? backgroundTasks(entries) : new Map();
+    const background = !needsYou && ageMs < AGENT_TOOL_MS && !p?.closed ? backgroundTasks(entries) : new Map();
     const question = turn.state === 'asking' ? pendingQuestion(entries, marker) : null;
 
     return {
         id: meta.sessionId,
+        entrypoint: entrypointOf(entries), // liveness.mjs processOf judges its process closed by it
         cwd: meta.cwd,
         branch: meta.gitBranch,
         title: last('custom-title')?.customTitle ?? last('ai-title')?.aiTitle ?? null,
@@ -718,15 +723,14 @@ async function readSession({ dir, file, path, st }, now, live, f) {
     }
 
     const raw = await askMarker(file.replace('.jsonl', ''), { live });
-    const marker = markerCounts(raw, processOf(file.replace('.jsonl', ''), f)) ? raw : null; // a marker its process didn't write asks nothing
     await markIdle(entries, now - st.mtimeMs, live);
-    const s = summarize(entries, now - st.mtimeMs, marker, live);
+    const p = processOf(file.replace('.jsonl', ''), f, undefined, { entrypoint: entrypointOf(entries), updated: st.mtimeMs });
+    const marker = markerCounts(raw, p) ? raw : null; // a marker its process didn't write asks nothing
+    const s = summarize(entries, now - st.mtimeMs, marker, p);
     s.ask = s.asking && marker ? { kind: marker.permission ? 'permission' : 'question', options: marker.questions?.[0]?.options ?? null } : null;
     const id = s.id ?? file.replace('.jsonl', '');
     s.permissionAnsweredAt = await permissionAnsweredAt(id); // ends a needs-you report (attachReports)
 
-    // subagents run inside their session's process, so they end with it
-    const closed = closedSession(entries, now - st.mtimeMs, live);
     const spawns = spawnPrompts(entries);
     const renamed = sentSummaries(entries);
     const subagents = (await agents(join(ROOT, dir, id, 'subagents'), now))
@@ -734,7 +738,7 @@ async function readSession({ dir, file, path, st }, now, live, f) {
             ...a,
             ...(renamed.get(a.id) && renamed.get(a.id) !== a.description && { description: renamed.get(a.id), firstDescription: a.description }),
             spawnedFor: spawns.get(a.toolUseId) ?? null,
-            ...(closed && a.status === 'running' && { status: 'stopped', stopReason: 'closed' })
+            ...(p.closed && a.status === 'running' && { status: 'stopped', stopReason: 'closed' }) // subagents run inside their session's process, so they end with it
         }));
 
     // a permission prompt no tool of the chat's own waits on is a helper's: the row of the one helper that waits on a tool is the one asking
@@ -749,7 +753,7 @@ async function readSession({ dir, file, path, st }, now, live, f) {
     s.died &&= (s.lastActivity ?? st.mtimeMs) > diedFrom; // only turns that died since the feature first ran here
     Object.assign(s, diedTurn(s.died, entries));
 
-    return { ...s, id, dir, updated: st.mtimeMs, created: st.birthtimeMs, context: ctx?.percent ?? null, contextSize: ctx?.size ?? null, contextAt: ctx?.at ?? null, checks: checksStatus(id), agents: subagents, processClosed: closed };
+    return { ...s, id, dir, updated: st.mtimeMs, created: st.birthtimeMs, context: ctx?.percent ?? null, contextSize: ctx?.size ?? null, contextAt: ctx?.at ?? null, checks: checksStatus(id), agents: subagents };
 }
 
 // A died turn as the board shows it: its last entry's id (diedId), which opening its row marks handled (POST /api/handled),
@@ -931,7 +935,7 @@ export async function sessions() {
     const now = Date.now();
     forgetAged(now);
     const live = await liveSessions();
-    const f = facts(await liveTmux(), live);
+    const f = facts(await liveTmux(), live, { now });
     const out = [];
     for await (const transcript of recentTranscripts(now)) {
         const s = await sessionOf(transcript, now, live, f);
@@ -953,7 +957,7 @@ export async function sessions() {
     }));
 
     await attachTmux(out, now, live); // first: it sets clearedFrom, which attachItems follows
-    attachReports(out, live);
+    attachReports(out, f);
     attachState(out, f, now);
     nestHelpers(out, f, now); // before the items: a helper's row is an agent of its parent
     autoContinue(out, live, now); // marks `retry` on what it continues, before the rows are built

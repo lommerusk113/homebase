@@ -106,7 +106,7 @@ import { summarize } from '../../server.mjs';
         { type: 'assistant', sessionId: 's', entrypoint: 'cli', uuid: 'a', timestamp: at('55:30'), message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'npm test' } }], stop_reason: 'tool_use' } }
     ];
     const ended = [...open, { type: 'system', subtype: 'turn_duration', timestamp: at('56:00') }];
-    const min = 60_000, running = new Set(['s']), gone = new Set(['other']);
+    const min = 60_000, running = { closed: false }, gone = { closed: true }; // liveness.mjs processOf's say
     assert.equal(!!turnState(open, 20 * min).died, false, 'still within the limit: working');
     for (const age of [31 * min, 61 * min, 9 * 60 * min]) {
         assert.equal(turnState(open, age).died, true);
@@ -117,7 +117,7 @@ import { summarize } from '../../server.mjs';
         assert.equal(!!turnState(ended, age, null, gone).died, false, 'closed after its turn ended');
         assert.equal(!!summarize(ended, age).died, false);
     }
-    assert.equal(!!turnState(open, 31 * min, null, Object.assign(new Set(['s']), { busy: new Set(['s']) })).died, false, 'a long tool call of a busy process');
+    assert.equal(!!turnState(open, 31 * min, null, { closed: false, busy: true }).died, false, 'a long tool call of a busy process');
     console.log('ok died turn');
 }
 

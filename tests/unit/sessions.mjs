@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { summarize, turnState, parseDialog, selectSteps, trustFolder, trustNewProject, answerStartup } from '../../server.mjs';
-import { liveSessions, closedSession, transcript } from '../../server/transcripts.mjs';
+import { liveSessions, transcript } from '../../server/transcripts.mjs';
+import { facts, processOf } from '../../server/liveness.mjs';
+import { tmuxName } from '../../server/tmux.mjs';
 import { diedTurn } from '../../server/sessions.mjs';
 
 {
@@ -40,22 +42,33 @@ import { diedTurn } from '../../server/sessions.mjs';
         { type: 'assistant', sessionId: 's', entrypoint: 'cli', uuid: 'a', timestamp: at('55:30'), message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }], stop_reason: 'tool_use' } }
     ];
     assert.equal(turnState(turn, 60_000).state, 'working');
-    assert.equal(turnState(turn, 60_000, null, new Set(['s'])).state, 'working');
-    assert.equal(turnState(turn, 60_000, null, new Set(['other'])).state, 'idle');
-    assert.equal(turnState(turn, 5_000, null, new Set()).state, 'working', 'a fresh write still counts');
+    // its process as liveness.mjs processOf judges it from the registry (reg) and the transcript (entrypoint, quiet for age)
+    const now = Date.parse(at('59:00'));
+    const asMap = reg => (reg instanceof Set ? Object.assign(new Map([...reg].map(id => [id, null])), { busy: reg.busy ?? new Set() }) : reg); // liveSessions() is a Map
+    const F = (reg, tmux = []) => facts(tmux, asMap(reg), { open: [], child: () => null, idleClosed: () => false, now });
+    const P = (entrypoint, age, reg, h = null, tmux = []) => processOf('s', F(reg, tmux), h, { entrypoint, updated: now - age });
+    assert.equal(turnState(turn, 60_000, null, P('cli', 60_000, new Set(['s']))).state, 'working');
+    assert.equal(turnState(turn, 60_000, null, P('cli', 60_000, new Set(['other']))).state, 'idle');
+    assert.equal(turnState(turn, 5_000, null, P('cli', 5_000, new Set())).state, 'working', 'a fresh write still counts');
+    assert.equal(P('cli', 60_000, null).closed, false, 'no registry to ask: nothing is closed');
+    assert.deepEqual([P('cli', 60_000, new Map(), null, [tmuxName('s')]).process, P('cli', 60_000, new Map([['s', null]]), null, [tmuxName('s')]).process], ['closed', 'running'],
+        'the registry judges a main chat closed even while a tmux of its name runs (a /clear successor runs in it)');
+    assert.equal(P('sdk-cli', 60_000, new Set()).closed, false, 'a claude -p/SDK run silent under 30 min may just not have registered yet');
+    assert.equal(P('sdk-cli', 31 * 60_000, new Set()).closed, true, 'one silent 30 min that holds no live process is gone (the registry lists sdk-cli runs too)');
+    assert.equal(P('sdk-cli', 31 * 60_000, new Set(['s'])).closed, false, 'still running');
+    const h = { id: 's', at: now - 120_000 };
+    assert.deepEqual([P('sdk-cli', 60_000, new Set(), h).process, P('sdk-cli', 60_000, new Set(), h).closed], ['gone', false], 'a headless helper before its registry entry: not closed');
+    assert.equal(P('sdk-cli', 31 * 60_000, new Set(), h).closed, true, 'and once the registry judges its gone run');
     const sdk = turn.map(e => ({ ...e, entrypoint: 'sdk-cli' }));
-    assert.equal(closedSession(sdk, 60_000, new Set()), false, 'a claude -p/SDK run silent under 30 min may just not have registered yet');
-    assert.equal(closedSession(sdk, 31 * 60_000, new Set()), true, 'one silent 30 min that holds no live process is gone (the registry lists sdk-cli runs too)');
-    assert.equal(closedSession(sdk, 31 * 60_000, new Set(['s'])), false, 'still running');
-    assert.equal(turnState(sdk, 24 * 3600_000, null, new Set()).died, undefined, 'a dead SDK run is not stuck mid-turn (no Needs you row)');
+    assert.equal(turnState(sdk, 24 * 3600_000, null, P('sdk-cli', 24 * 3600_000, new Set())).died, undefined, 'a dead SDK run is not stuck mid-turn (no Needs you row)');
     console.log('ok closed session');
 
     // a live process the registry calls busy is working past the stale limit, not stuck; idle or unknown is still stuck
     const old = 31 * 60_000;
     const busy = Object.assign(new Set(['s']), { busy: new Set(['s']) });
-    assert.equal(turnState(turn, old, null, new Set(['s'])).state, 'stuck');
-    assert.equal(turnState(turn, old, null, busy).state, 'working');
-    assert.equal(turnState(turn, old, null, Object.assign(new Set(['s']), { busy: new Set() })).state, 'stuck');
+    assert.equal(turnState(turn, old, null, P('cli', old, new Set(['s']))).state, 'stuck');
+    assert.equal(turnState(turn, old, null, P('cli', old, busy)).state, 'working');
+    assert.equal(turnState(turn, old, null, P('cli', old, Object.assign(new Set(['s']), { busy: new Set() }))).state, 'stuck');
     const reg = mkdtempSync(join(tmpdir(), 'hb-reg-'));
     writeFileSync(join(reg, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 's', status: 'busy' }));
     assert.deepEqual([...(await liveSessions(reg)).busy], ['s']);
@@ -73,15 +86,16 @@ import { diedTurn } from '../../server/sessions.mjs';
         { type: 'assistant', sessionId: 's', entrypoint: 'cli', timestamp: at('55:32'), message: { content: [{ type: 'text', text: 'Waiting for the tests.' }] } },
         { type: 'system', subtype: 'turn_duration', sessionId: 's', timestamp: at('55:33') }];
     const notice = { type: 'attachment', sessionId: 's', timestamp: at('59:00'), attachment: { type: 'queued_command', prompt: '<task-notification>\n<task-id>bx1</task-id>\n<status>completed</status>\n</task-notification>' } };
-    assert.equal(summarize(launched, 5 * 60_000, null, new Set(['s'])).status, 'working');
-    assert.equal(summarize([...launched, notice, launched[3], launched[4]], 5 * 60_000, null, new Set(['s'])).status, 'waiting', 'its notice ends it');
-    assert.equal(summarize(launched, 5 * 60_000, null, new Set()).status, 'waiting', 'a closed chat runs nothing');
-    assert.equal(summarize(launched, 31 * 60_000, null, new Set(['s'])).status, 'idle', 'silent past the limit: a lost notice');
+    const running = P('cli', 5 * 60_000, new Set(['s']));
+    assert.equal(summarize(launched, 5 * 60_000, null, running).status, 'working');
+    assert.equal(summarize([...launched, notice, launched[3], launched[4]], 5 * 60_000, null, running).status, 'waiting', 'its notice ends it');
+    assert.equal(summarize(launched, 5 * 60_000, null, P('cli', 5 * 60_000, new Set())).status, 'waiting', 'a closed chat runs nothing');
+    assert.equal(summarize(launched, 31 * 60_000, null, running).status, 'idle', 'silent past the limit: a lost notice');
     // its step names the pending background run: a test run as "running tests", else its description
     const bgCall = (description, command) => [...turn.slice(0, 1),
         { ...turn[1], message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command, description, run_in_background: true } }], stop_reason: 'tool_use' } }, ...launched.slice(2)];
-    assert.equal(summarize(bgCall('Run browser suite', 'node tests/browser/run.mjs'), 5 * 60_000, null, new Set(['s'])).step, 'running tests');
-    assert.equal(summarize(bgCall('Ship to main', 'npm run ship'), 5 * 60_000, null, new Set(['s'])).step, 'ship to main');
+    assert.equal(summarize(bgCall('Run browser suite', 'node tests/browser/run.mjs'), 5 * 60_000, null, running).step, 'running tests');
+    assert.equal(summarize(bgCall('Ship to main', 'npm run ship'), 5 * 60_000, null, running).step, 'ship to main');
     assert.equal(summarize(launched, 5 * 60_000).lastPromptAt, Date.parse(at('55:20')), 'when the last human prompt came, which ends a report');
     console.log('ok background command keeps a chat working');
 }

@@ -8,7 +8,7 @@ import { capture, promptBack, paneIdle } from './startup.mjs';
 import { textOf, isHumanPrompt, unwrapPasted, INTERRUPTED } from './entries.mjs';
 
 export const WORKING_MS = 10_000;
-const TURN_STALE_MS = 30 * 60_000; // an open turn with no transcript write this long is treated as dead
+export const TURN_STALE_MS = 30 * 60_000; // an open turn with no transcript write this long is treated as dead
 
 // The questions of an AskUserQuestion that has no tool_result yet, as [{ question, options: [label], descriptions }], else those of
 // the hook's marker (see askMarker), else null.
@@ -58,7 +58,7 @@ export async function askMarker(id, { live = null, tm = tmux } = {}) {
     return fresh && promptBack(await capture(tmuxFor(id, aliases, live), tm)) ? null : marker;
 }
 
-// A process the registry calls busy whose pane shows an idle prompt (paneIdle): its id goes into live.idle, which turnState reads.
+// A process the registry calls busy whose pane shows an idle prompt (paneIdle): its id goes into live.idle, which processOf reports as p.idle.
 // Only past WORKING_MS of silence, and only for busy ones, so a healthy turn costs no capture.
 export async function markIdle(entries, ageMs, live, { tm = tmux } = {}) {
 
@@ -168,25 +168,13 @@ export function askingHelper(agents) {
 // attachments only land mid-turn) and ends at `turn_duration`, an API error, or an Esc interrupt. An interrupt
 // parented on the newest start is the marker of a prompt that interrupted the previous turn, so that turn goes on.
 // Assistant output after an end (a turn retried after /login) reopens it.
-// Whether the Claude Code process of a CLI session is gone (closed or killed), by the session ids live processes hold
-// (liveSessions). Never for a transcript written in the last WORKING_MS, or without a registry to ask.
-// A `claude -p`/SDK run (entrypoint "sdk-cli", helpers' stream children too) registers as well, but only once silent for
-// TURN_STALE_MS, so a run that did not register yet is never ended early; a dead one then shows no stuck row in Needs you.
-export function closedSession(entries, ageMs, live) {
-
-    const e = live && ageMs > WORKING_MS ? entries.findLast(e => e.sessionId && e.entrypoint) : null;
-    const judged = e?.entrypoint === 'cli' || (e?.entrypoint === 'sdk-cli' && ageMs > TURN_STALE_MS);
-
-    return judged && !live.has(e.sessionId);
-}
-
-// live: see closedSession; a closed session's open turn is over.
+// p: the chat's process (liveness.mjs processOf; null: unknown, nothing is closed or busy); a closed process's open turn is over.
 // Returns { state: 'working' | 'asking' | 'stuck' | 'idle', since: turn start ms | null, died?: true }.
 // died: with 'stuck', a turn that never ended and has been silent for TURN_STALE_MS. Never for a closed session: a
 // process the user ended on purpose can't be told from one that vanished.
-export function turnState(entries, ageMs, marker = null, live = null) {
+export function turnState(entries, ageMs, marker = null, p = null) {
 
-    if (closedSession(entries, ageMs, live)) {
+    if (p?.closed) {
         return { state: 'idle', since: null };
     }
     if (pendingAsk(entries, marker)) {
@@ -225,11 +213,10 @@ export function turnState(entries, ageMs, marker = null, live = null) {
 
     // ponytail: a tail with no turn markers at all (older Claude Code, or one turn longer than the tail) falls back to the mtime
     // a long tool call writes nothing, so a live process the registry calls busy is working however old the transcript
-    const sid = entries.findLast(e => e.sessionId)?.sessionId;
-    if (known && open && ageMs >= WORKING_MS && live?.idle?.has(sid)) {
+    if (known && open && ageMs >= WORKING_MS && p?.idle) {
         return { state: 'idle', since: null }; // the registry says busy (a background agent was waited on), the pane shows Claude's prompt
     }
-    const busy = !!live?.busy?.has(sid);
+    const busy = !!p?.busy;
     if (known && open && ageMs >= TURN_STALE_MS && !busy) {
         return { state: 'stuck', since: null, died: true }; // idle for everything but the chat status, which says Claude may be stuck
     }
@@ -243,9 +230,9 @@ export const hasTurnMarkers = entries => !entries.some(e => !e.isSidechain && e.
     || entries.some(e => (e.type === 'system' && e.subtype === 'turn_duration') || (e.type === 'user' && e.turnPosition));
 
 // The human prompts of the open turn (the one that started it, typed or queued, and any queued into it), as [{ at, text }].
-export function turnPrompts(entries, ageMs, marker = null, live = null) {
+export function turnPrompts(entries, ageMs, marker = null, p = null) {
 
-    if (turnState(entries, ageMs, marker, live).state !== 'working') {
+    if (turnState(entries, ageMs, marker, p).state !== 'working') {
         return [];
     }
 

@@ -7,6 +7,7 @@ import { helpers, tmuxName, tmuxFor, aliases, liveTmux } from './tmux.mjs';
 import { liveSessions } from './entries.mjs';
 import { isIdleClosed } from './idle.mjs'; // circular (idle.mjs imports quietSince): only called at run time
 import { streamDriver, view as streamView, openTurns } from './stream.mjs';
+import { WORKING_MS, TURN_STALE_MS } from './turns.mjs';
 
 // a tmux helper whose tmux isn't listed within START_MS of its start is the 2 s live-tmux cache not having it yet: starting, not exited
 export const START_MS = 15_000;
@@ -29,22 +30,45 @@ export const quietSince = (ids, times, seen = viewed, wrote = sent) => Math.max(
 
 /**
  * One snapshot of the raw facts. tmuxList: liveTmux() ({ name, created }) or plain names; reg: liveSessions() (null: unreadable);
- * child: a stream child's view by helper id; open: the helpers recorded mid-turn (a restart resumes them).
+ * child: a stream child's view by helper id; open: the helpers recorded mid-turn (a restart resumes them); now: when it was taken.
  */
-export function facts(tmuxList = [], reg = null, { child = streamView, open = openTurns(), idleClosed = isIdleClosed } = {}) {
+export function facts(tmuxList = [], reg = null, { child = streamView, open = openTurns(), idleClosed = isIdleClosed, now = Date.now() } = {}) {
 
     const tmux = new Map(tmuxList.map(t => (typeof t === 'string' ? [t, { name: t, created: 0 }] : [t.name, t])));
 
-    return { tmux, reg, child, open: new Set(open), idleClosed };
+    return { tmux, reg, child, open: new Set(open), idleClosed, now };
 }
 export const liveFacts = async () => facts(await liveTmux(), await liveSessions());
 
 /**
- * The process of chat `id`: { process: 'running' | 'stepped-in' | 'idle-closed' | 'closed' | 'gone', since: its start in ms or null }.
- * A stream helper runs while its child does (stepped-in: in its own tmux); any other chat while its tmux or a registered process
- * holds it. A main chat with no registry to ask counts as running: its process can't be judged gone.
+ * The process of chat `id`: { process: 'running' | 'stepped-in' | 'idle-closed' | 'closed' | 'gone', since: its start in ms or null,
+ * closed, busy, idle }. A stream helper runs while its child does (stepped-in: in its own tmux); any other chat while its tmux or a
+ * registered process holds it. A main chat with no registry to ask counts as running: its process can't be judged gone.
+ * t: its transcript row ({ entrypoint, updated }), so the registry can judge its process closed: a CLI chat the registry doesn't
+ * hold once its transcript is quiet for WORKING_MS, a `claude -p`/SDK run (helpers' stream children too, they register late) only
+ * once quiet for TURN_STALE_MS. A main chat so judged is 'closed' even while a tmux of its name runs (a /clear successor runs in
+ * its predecessor's tmux). closed: that, a helper Homebase closed, or a helper with no process the registry judged so; its open
+ * turn is over, its subagents stopped and its report ended. busy: the registry calls it busy; idle: a busy one whose pane shows
+ * Claude's prompt (turns.mjs markIdle).
  */
-export function processOf(id, f, h = helpers.get(id)) {
+export function processOf(id, f, h = helpers.get(id), t = null) {
+
+    const p = heldBy(id, f, h);
+    const quiet = t?.updated ? (f.now ?? Date.now()) - t.updated : 0;
+    const judged = !!f.reg && !f.reg.has(id) && quiet > WORKING_MS && (t.entrypoint === 'cli' || (t.entrypoint === 'sdk-cli' && quiet > TURN_STALE_MS));
+    const alive = p.process === 'running' || p.process === 'stepped-in';
+
+    return {
+        process: !h && judged && p.process !== 'idle-closed' ? 'closed' : p.process,
+        since: p.since,
+        closed: p.process === 'closed' || (judged && (!h || !alive)),
+        busy: !!f.reg?.busy?.has(id),
+        idle: !!f.reg?.idle?.has(id)
+    };
+}
+
+// Which process holds chat `id` by the tmux list, the stream children and the registry alone (processOf adds the transcript's say).
+function heldBy(id, f, h) {
 
     if (h?.closedAt) {
         return { process: 'closed', since: null };
@@ -93,7 +117,7 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
     const stream = !!h && streamDriver() && p.process !== 'stepped-in';
     const alive = p.process === 'running' || p.process === 'stepped-in';
     let status, why = null;
-    if (p.process === 'closed') {
+    if (h && p.process === 'closed') { // a main chat the registry judged closed keeps its transcript's status and what it waits on
         status = 'closed';
         why = h?.closedReason ?? null;
     } else if (h && !stream && p.process === 'gone') {
@@ -130,7 +154,7 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
 /** chatState of chat `id` from the facts. */
 export function liveState(id, s, f, { h = helpers.get(id), now = Date.now() } = {}) {
 
-    return chatState(s, processOf(id, f, h), { h, child: h ? f.child(id) : null, open: f.open.has(id), now });
+    return chatState(s, processOf(id, f, h, s), { h, child: h ? f.child(id) : null, open: f.open.has(id), now });
 }
 
 /**

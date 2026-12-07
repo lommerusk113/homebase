@@ -655,6 +655,7 @@ ul.comments li.seen a { color:var(--muted); }
   .rows .prog, .rows .pr, .rows .br, .rows .when { width:0; max-width:0; padding:0; } /* auto layout: content would widen a zero-width column */
   .rows .what { width:100%; max-width:0; }
   .rows .act { width:1%; }
+  .rows .sl-i:has(.needs-you-mark) { width:auto; } .rows .sl-i .needs-you-mark { position:static; margin-right:0; } /* in flow: the cell grows with the chip, never clips it to "is you" */
   .rows .sl:empty { display:none; } .rows .sl-b { width:auto; } /* buttons hug the right edge; the title gets what they leave */
 }
 .stage { display:flex; flex-direction:column; gap:3px; }

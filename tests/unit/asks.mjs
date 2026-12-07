@@ -146,5 +146,10 @@ assert.deepEqual([plainAsk.needsYou, plainAsk.replies], [false, []]);
     assert.equal(waitingQuestion('your go-ahead on the release'), 'your go-ahead on the release', 'no question mark: the line as it is');
     assert.equal(waitingQuestion(null), null);
 }
+{ // a rebase reply's Waiting on you: the question and its three options, whatever follows "Waiting on you:"
+    const [r] = chatItems([say('**▸ Rebased · needs you**\n\nDone.\n\n**Waiting on you:** #139 picker PR #209. Rebased onto main. Rebased: gate the new tip 42ec0f338?\n1. Gate, then comments (recommended): runs the gate\n2. Comments first: answers the threads\n3. Leave it: nothing\n\n**TLDR:** Rebased. **Pick one**')]);
+    assert.equal(r.ask.question, 'Rebased: gate the new tip 42ec0f338?');
+    assert.deepEqual(r.replies, ['Gate, then comments (recommended)', 'Comments first', 'Leave it']);
+}
 console.log('ok ask list');
 console.log('ok quick replies');

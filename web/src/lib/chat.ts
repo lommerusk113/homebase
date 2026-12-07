@@ -19,10 +19,10 @@ export const openDecision = (d: { items?: ChatItem[]; waits?: Transcript['waits'
 
 // Chat status bar: a failed poll wins (never claim "Idle" on data we couldn't fetch), then asking over working
 // (Claude waits on you); working counts from the turn start (`since`), else from your last message. Idle says whether
-// the chat waits on you (d.waits, the board's state). serverError: the failed poll was Homebase itself failing, not the connection.
-export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null, now = serverNow(), s: Pick<Session, 'step'> | null = null, serverError = false) => {
+// the chat waits on you (d.waits, the board's state). A failed poll says only that sending is paused: the header pill says why.
+export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null, now = serverNow(), s: Pick<Session, 'step'> | null = null) => {
     if (d?.error) {
-        return { kind: 'error', text: serverError ? 'Homebase hit an error (see its log) — retrying…' : 'Can’t reach Homebase — reconnecting…' };
+        return { kind: 'error', text: 'Sending is paused' }; // the header pill says why
     }
     if (d?.asking) {
         return { kind: 'asking', text: 'Claude is asking — see the question above' };

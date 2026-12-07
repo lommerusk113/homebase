@@ -5,5 +5,5 @@ const { offline, label } = useInjected(ConnectionKey);
 </script>
 
 <template>
-    <span id="offline" class="offline" :hidden="!offline">{{ label }}</span>
+    <span id="offline" class="offline" role="status" :hidden="!offline">{{ label }}</span>
 </template>

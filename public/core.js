@@ -118,7 +118,7 @@ export async function api(path, opts = {}) {
  * @returns {K extends keyof PageIds ? PageIds[K] : HTMLElement}
  */
 export const $ = id => /** @type {any} */ (document.getElementById(id));
-// Failed poll (network, 401, non-OK): header "Offline" (the Header island reads state.offline), list dimmed with its "Disconnected" note. The next good poll clears it.
+// Failed poll (network, 401, non-OK): header "Reconnecting…" pill (the Header island reads state.offline), list dimmed. The next good poll clears it.
 // status: the HTTP status of the answer, if one came. A 500 is Homebase itself failing, not the connection (a proxy in
 // front answers 502-504 while Homebase is down), and is named so.
 /** @param {boolean} off @param {number} [status] */
@@ -131,7 +131,6 @@ export const setOffline = (off, status) => {
     }
     document.body.classList.toggle('disconnected', off);
     document.body.classList.toggle('server-error', failed);
-    document.querySelector('.stale-note').textContent = `${failed ? 'Homebase hit an error (see its log)' : 'Disconnected'} — showing the last known data`;
 };
 // Header warning when Claude Code's transcript or screen no longer parses: any reason shown keeps it up
 // (state.formatWarn, drawn by the Header island next to the server's own version warning).

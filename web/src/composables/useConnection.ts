@@ -5,7 +5,7 @@ import { oldState } from '@/old';
 export function useConnection() {
 
     const offline = computed(() => Boolean(oldState.value.offline));
-    const label = computed(() => (oldState.value.serverError ? 'Server error' : 'Offline'));
+    const label = computed(() => (oldState.value.serverError ? 'Server error' : 'Reconnecting…'));
 
     return { offline, label };
 }

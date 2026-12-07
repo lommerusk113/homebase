@@ -170,7 +170,7 @@ assert.equal(chatStatus({ items: [{ role: 'assistant', text: '', waiting: 'which
 assert.equal(chatStatus({ items: [], waits: { kind: 'reply', question: 'Which cache?', options: null } }).text, 'Claude needs your answer', 'the server\'s waits (set_waiting) without a text block');
 assert.deepEqual(chatStatus({ stuck: true }), { kind: 'stuck', text: 'No activity for 30 min — Claude may be stuck' });
 assert.equal(chatStatus({ error: true, working: true, asking: 'Pick one?' }).kind, 'error'); // a failed poll never reads as idle or stale working
-assert.match(chatStatus({ error: true }).text, /reconnecting/);
+assert.match(chatStatus({ error: true }).text, /paused/);
 assert.equal(chatStatus({ working: true, asking: 'Pick one?', items: [] }).kind, 'asking'); // asking wins
 const askedAt = new Date(now - 125 * 60_000).toISOString();
 assert.equal(chatStatus({ working: true, items: [{ role: 'user', at: askedAt }, { role: 'user', at: new Date(now).toISOString(), pending: true }] }, now).text, 'Working · 2h5m');

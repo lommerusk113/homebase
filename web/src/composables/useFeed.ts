@@ -17,7 +17,7 @@ export interface LineRow { kind: 'line'; key: string; item: ChatItem }
 export interface BubbleRow { kind: 'bubble'; key: string; item: ChatItem; prevTopic: string | null; latest: boolean; unread: boolean; replies: Replies | null }
 export type FeedRow = NewRow | CommandsRow | LineRow | BubbleRow;
 /** One drawing of the feed. first: this chat's first, stick: after a send (both end at the newest item). */
-export interface FeedView { sid: string; chat: boolean; rows: FeedRow[]; head: 'hidden' | 'earlier' | 'capped' | null; welcome: string | null; first: boolean; stick: boolean }
+export interface FeedView { sid: string; chat: boolean; rows: FeedRow[]; head: 'hidden' | 'earlier' | 'capped' | null; welcome: string | null; /** the first drawing is not in yet */ loading: boolean; /** nothing to chat with: no session */ none: boolean; first: boolean; stick: boolean }
 
 const time = (i: ChatItem) => Date.parse(i.at ?? '');
 
@@ -134,16 +134,16 @@ function rowsOf(v: FeedInput): FeedRow[] {
     }));
 }
 
-const NO_CHAT = 'No session to chat with yet. Use ☰ → Open existing folder… to start one in a project, or ☰ → New project.';
-const view = shallowRef<FeedView>({ sid: '', chat: false, rows: [], head: null, welcome: null, first: true, stick: false });
+const view = shallowRef<FeedView>({ sid: '', chat: false, rows: [], head: null, welcome: null, loading: true, none: false, first: true, stick: false });
 let earlier = false; // "Show earlier" was clicked: the next drawing keeps the view where it was
 
 function show(v: FeedInput): void {
 
     const rows = rowsOf(v), { data, hidden = 0 } = v;
     const head = !data ? null : hidden && !v.cutFresh ? 'hidden' : data.more && !hidden ? 'earlier' : data.capped && !hidden ? 'capped' : null;
-    const empty = !data ? (v.starting ? 'Chat starting…' : NO_CHAT) : v.fresh ? 'New conversation — say something to Claude' : 'No messages yet. Send one below, or run `claude` in a terminal in this project.';
-    view.value = { sid: v.sid ?? '', chat: !!data, rows, head, welcome: head || rows.length ? null : empty, first: !!v.first, stick: !!v.stick };
+    const none = !data && !v.starting && !rows.length; // the Feed island says what to do about it
+    const empty = !data ? (v.starting ? 'Chat starting…' : null) : v.fresh ? 'New conversation — say something to Claude' : 'No messages yet. Send one below, or run `claude` in a terminal in this project.';
+    view.value = { sid: v.sid ?? '', chat: !!data, rows, head, welcome: head || rows.length ? null : empty, loading: false, none, first: !!v.first, stick: !!v.stick };
 }
 
 // the old page's refreshChat (chat.js) fetches the transcript and draws through these

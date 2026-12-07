@@ -1,6 +1,5 @@
 import { computed, ref, shallowRef, toRef, watch } from 'vue';
 import { api, store } from 'old/core.js';
-import { ctxLevel } from '@/lib/chat';
 import { canCompact, autoCompactDue, compactNudgeDue } from '@/lib/compact';
 import { setNeedsOnly } from 'old/chat.js';
 import { useChat } from './useChat';
@@ -59,7 +58,7 @@ export function useChatActions() {
     return {
         needsOnly, autoCompact, confirming, canCompact: canCompactNow,
         hasChat: toRef(() => !!session.value),
-        compactDue: computed(() => canCompactNow.value && (compactNudgeDue(session.value as Session) || ctxLevel(session.value?.context ?? 0) !== '')),
+        compactDue: computed(() => canCompactNow.value && (compactNudgeDue(session.value as Session) || (session.value?.context ?? 0) >= 70)),
         /** Stops the current turn (Esc), as the working band's "Stop this turn". */
         stopTurn: () => act('interrupt', () => setTimeout(refresh, 500)),
         confirm: (what: Confirm) => { confirming.value = { what }; },

@@ -277,7 +277,7 @@ export default {
         await open();
         await page.waitFor(`${status} === 'c-status idle | Claude needs your answer'`, { what: 'idle first' });
         page.route = q => (q.url.includes('/api/transcript') ? { status: 503, body: 'down' } : answerPosts(q));
-        await page.waitFor(`${status} === 'c-status error | Can’t reach Homebase — reconnecting…'`, { what: 'error' });
+        await page.waitFor(`${status} === 'c-status error | Sending is paused'`, { what: 'error' });
         page.route = answerPosts;
         await page.waitFor(`${status} === 'c-status idle | Claude needs your answer'`, { what: 'idle again' });
     }

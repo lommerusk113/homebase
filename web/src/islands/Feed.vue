@@ -12,6 +12,8 @@ import { useUnread } from '@/composables/useUnread';
 import FeedPlace from './Feed/FeedPlace.vue';
 import FeedHead from './Feed/FeedHead.vue';
 import FeedItem from './Feed/FeedItem.vue';
+import FeedSkeleton from './Feed/FeedSkeleton.vue';
+import NoChat from './Feed/NoChat.vue';
 
 defineProps<{ scroller: HTMLElement }>();
 const feed = useFeed(), { view } = feed;
@@ -29,6 +31,8 @@ provide(UnreadKey, useUnread());
     <FeedPlace :scroller="scroller">
         <FeedHead />
         <FeedItem v-for="row in view.rows" :key="row.key" :row="row" />
+        <FeedSkeleton v-if="view.loading" />
+        <NoChat v-else-if="view.none" />
         <div v-if="view.welcome" class="welcome">{{ view.welcome }}</div>
     </FeedPlace>
 </template>

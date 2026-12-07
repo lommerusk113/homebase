@@ -150,7 +150,10 @@ header.top { background:var(--th-head); border-bottom:1px solid var(--th-divider
 .quiet:hover { color:var(--fg); background:var(--hover); }
 .quiet:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .top .demo { border:1px solid var(--c-needs); border-radius:999px; padding:1px 8px; color:var(--c-needs); font-size:var(--fs-s); }
-.offline { margin-left:auto; color:var(--c-needs); font-size:var(--fs-s); }
+.offline { margin-left:12px; display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 12px; border:1px solid var(--needs-line); border-radius:999px; background:var(--needs-bg); color:var(--c-needs); font-size:var(--fs-s); font-weight:600; }
+.offline[hidden] { display:none; }
+.offline::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; animation:bone 1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .offline::before { animation:none; } }
 .fmtwarn { margin-left:auto; color:var(--c-needs); font-size:var(--fs-s); }
 .offline:not([hidden]) ~ .fmtwarn, .updated:not([hidden]) ~ .fmtwarn { margin-left:12px !important; }
 .updated { margin-left:auto; color:var(--muted); font-size:var(--fs-s); }
@@ -207,8 +210,15 @@ header.top { background:var(--th-head); border-bottom:1px solid var(--th-divider
 .np-steps .failed::before { content:'✕'; }
 .d-empty { padding:6px 16px; color:var(--muted); font-size:var(--fs-m); }
 .forge-note { padding:6px 16px; color:var(--muted); font-size:var(--fs-s); flex-shrink:0; }
-.forge-note.err { color:var(--c-needs); }
+.forge-note.err { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:8px 16px 0; padding:8px 12px; border:1px solid var(--needs-line); border-radius:var(--r-s); background:var(--needs-bg); color:var(--c-needs); }
+.forge-note.err::before { content:'⚠'; }
+.forge-note .fn-text { flex:1 1 240px; min-width:0; }
+.forge-note .fn-acts { display:flex; gap:6px; }
+.forge-note .fn-btn { border:1px solid var(--needs-line); border-radius:var(--r-xs); background:none; color:inherit; font:inherit; padding:2px 8px; cursor:pointer; }
+.forge-note .fn-btn code { margin-right:6px; }
+.forge-note .fn-btn:hover { background:var(--hover); }
 .welcome { margin:auto; text-align:center; color:var(--muted); max-width:360px; }
+.welcome.board-empty { margin:32px auto 0; } /* near the top: the board's rows would start there */
 .welcome h2 { color:var(--fg); font-size:18px; margin:0 0 6px; }
 .welcome wa-button { margin-top:14px; }
 
@@ -441,8 +451,6 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .c-status.working { --c:var(--c-doing); color:var(--c-doing); }
 .c-status.asking { --c:var(--c-needs); color:var(--c-needs); }
 .c-status.error { --c:var(--c-danger); color:var(--c-danger); }
-.stale-note { display:none; padding:4px var(--sp-4); font-size:var(--fs-s); color:var(--c-warn); }
-.disconnected .stale-note { display:block; }
 .disconnected .masters { opacity:.5; }
 .c-status:not(.idle) .pulse { animation:pulse 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {

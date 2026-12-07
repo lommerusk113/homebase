@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { inView } from 'old/core.js';
+import { hooks, inView } from 'old/core.js';
 import { ago } from '@/lib/time';
 import { oldState } from '@/old';
 
@@ -30,10 +30,12 @@ export function useForgeNotes() {
 
             return [{
                 err: !!f.problem,
+                /** what to run in a terminal when the forge wants a login */
+                cmd: f.problem === 'auth' ? `${f.name === 'GitHub' ? 'gh' : 'glab'} auth login` : null,
                 text: f.problem ? `Can't reach ${f.name}${where}: ${f.help}${old ? ` Showing what it was ${old} ago.` : ''}` : `${f.name} data${where} is from ${old} ago`
             }];
         });
     });
 
-    return { notes };
+    return { notes, retry: () => hooks.refresh?.() }; // the r key's refresh
 }

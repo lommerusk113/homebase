@@ -8,6 +8,7 @@ import 'old/vendor/webawesome/components/dropdown-item/dropdown-item.js';
 import 'old/vendor/webawesome/components/dialog/dialog.js';
 import 'old/vendor/webawesome/components/button/button.js';
 import { AttachmentsKey, ChatActionsKey, ComposerKey, ModelKey, NoticeKey, PushKey, StatusKey } from '@/keys';
+import { useFeed } from '@/composables/useFeed';
 import { useComposer } from '@/composables/useComposer';
 import { useAttachments } from '@/composables/useAttachments';
 import { useNotice } from '@/composables/useNotice';
@@ -28,6 +29,7 @@ provide(NoticeKey, useNotice());
 provide(StatusKey, useStatus());
 provide(ModelKey, useModel());
 provide(ChatActionsKey, useChatActions());
+const { view } = useFeed(); // nothing to chat with: no box, no status line
 provide(PushKey, usePush());
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
@@ -49,7 +51,7 @@ function drop(e: DragEvent) {
 </script>
 
 <template>
-    <form class="c-input" id="send" @submit.prevent="composer.submit" @dragover="over" @dragleave="attachments.dropping.value = false" @drop="drop">
+    <form v-show="!view.none" class="c-input" id="send" @submit.prevent="composer.submit" @dragover="over" @dragleave="attachments.dropping.value = false" @drop="drop">
         <ErrorLine />
         <div class="composer">
             <StatusLine />

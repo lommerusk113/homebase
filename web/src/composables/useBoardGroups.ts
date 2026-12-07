@@ -33,9 +33,11 @@ export function useBoardGroups(work: ReturnType<typeof useWorkItems>,
         if (SECTIONS.some(s => count(s.key)) || done.value.length) {
             return null;
         }
-        const mr = forgeWords(oldState.value.sessions.filter(inView).find(s => s.forge)?.forge?.name).mr;
+        const forges = oldState.value.sessions.filter(inView).flatMap(s => (s.forge ? [s.forge] : []));
+        const bad = forges.find(f => f.problem), { mr } = forgeWords((bad ?? forges[0])?.name);
 
-        return loading.value ? 'Loading the milestone…' : `No ${mr}s or subagents right now`;
+        // not "none": a forge we couldn't ask has not said there are none
+        return loading.value ? 'Loading the milestone…' : bad ? `Couldn't load ${mr}s from ${bad.name}` : `No ${mr}s or subagents right now`;
     });
     const needsCount = computed(() => count('needs-you'));
 

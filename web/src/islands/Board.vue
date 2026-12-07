@@ -56,7 +56,7 @@ onUpdated(drawn);
     <Welcome v-if="!hasProjects" />
     <template v-else>
         <ForgeNotes />
-        <div v-if="empty" class="welcome">{{ empty }}</div>
+        <div v-if="empty" class="welcome board-empty">{{ empty }}</div>
         <template v-else>
             <div v-if="loading" class="d-empty">Loading the milestone…</div>
             <BoardSection v-for="(s, i) in sections" :key="s.key" :section="s.key" :first="i === 0" />

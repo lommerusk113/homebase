@@ -6,6 +6,7 @@ const PACE_SAMPLES = 8;
 
 const limits = shallowRef<Limits | null>(null);
 const pace = ref<number | null>(null);
+const loaded = ref(false); // the first answer is in (the ring has its size from first paint, not when it arrives)
 let samples: [number, number][] = [];
 let windowReset = 0;
 
@@ -17,6 +18,7 @@ hooks.refreshLimits = async () => {
         l = await api('/api/limits').then(r => r.json());
     } catch {}
     limits.value = l;
+    loaded.value = true;
 
     const f = l?.fiveHour, now = Date.now();
     if (f?.resetsAt !== windowReset) {
@@ -41,5 +43,5 @@ export function useLimits() {
         return !a ? '' : a === 'now' ? 'Updated just now' : `Updated ${a} ago`;
     });
 
-    return { windows, updated, pace };
+    return { windows, updated, pace, loaded };
 }

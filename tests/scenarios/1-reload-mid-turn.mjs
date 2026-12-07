@@ -1,4 +1,5 @@
-// Reload mid-turn: a stream helper is in a long turn when the server restarts (ship, reload). It must be resumed and seen working
+// Restart with the claude gone: a stream helper is in a long turn when the server stops and its claude dies too (the Mac rebooted;
+// a plain reload keeps it running: 8-reload-keeps-turn). It must be resumed and seen working
 // again within 5 s, never "stopped" meanwhile; when it finishes it is done once, and the parent's `homebase helper wait` returns
 // once, with the reply of the turn that really ended. The server tells the parent itself, once.
 import { sleep } from './harness.mjs';
@@ -11,7 +12,7 @@ export default async t => {
     let waited = null;
     t.wait([h.id]).then(r => { waited = { at: Date.now(), r }; }, e => { waited = { error: e }; });
 
-    await t.restart();
+    await t.restart({ withHelpers: true });
     const back = Date.now(), seen = t.history('helper').length;
     const states = [];
     await t.until('working again within 5 s of the restart', async () => {

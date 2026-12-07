@@ -1,5 +1,5 @@
-// Ask then reload: a helper asks an AskUserQuestion; its card has the options. The server then dies (a crash, so the ask marker
-// stays on disk) and the helper is resumed. Nothing may show a question whose buttons reach no process, and a send reaches the
+// Ask then reload: a helper asks an AskUserQuestion; its card has the options. The server then dies with the helper's claude (a
+// crash and a reboot, so the ask marker stays on disk) and the helper is resumed. Nothing may show a question whose buttons reach no process, and a send reaches the
 // fake. A marker older than its process's start is ignored (server/liveness.mjs), and the server publishes the wait itself
 // (s.waits with its options).
 export default async t => {
@@ -12,7 +12,7 @@ export default async t => {
     const card = await t.api(`/api/question?tmux=${s.tmux}`);
     t.check(JSON.stringify(card.question?.options) === '["Red","Blue"]', `the card offers Red and Blue (${JSON.stringify(card.question?.options)})`);
 
-    await t.crash();
+    await t.crash({ withHelpers: true });
     // the open chat reads the board's state, not the marker the crash left: no question, also before the resume ends the turn
     const pane = await t.view(h.id);
     t.check(!pane.asking && !pane.questions?.length && !pane.waits, `the open chat shows no question (${JSON.stringify({ asking: pane.asking, questions: pane.questions, waits: pane.waits })})`);

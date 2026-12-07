@@ -6,11 +6,12 @@
 // every send, interrupt and answer goes through tmux as for any chat, and once it is gone the next send resumes the stream child.
 // The transcript is the same store either way, so the feed, the board and the reaper read it as before. What this module adds is
 // what the transcript can't say in time: an open turn (working), a `result` (idle), a pending permission or AskUserQuestion
-// (written as the hook marker, so asking, push and the card work unchanged) and a compaction.
-import { spawn as nodeSpawn } from 'node:child_process';
+// (written as the hook marker, so asking, push and the card work unchanged) and a compaction. Children run detached and outlive
+// the server: a reload hands them to the next one (shutdown, adopt) without interrupting a turn.
+import { spawn as nodeSpawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { writeFileSync, readFileSync, renameSync, rmSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, renameSync, rmSync, mkdirSync, openSync, closeSync, readSync, readdirSync, createWriteStream } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeLine, loginShell, quoted, helpers, tmuxName, tmuxSession, withLock, cleanSend, refuseRealClaude, rulesFile, tmux } from './tmux.mjs';
@@ -95,7 +96,7 @@ const dataDir = () => process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'ho
 const askingDir = () => join(dataDir(), 'asking');
 
 // The helpers with an open turn, as ids in open-turns.json in the Homebase dir: written when a turn starts, cleared on its `result`.
-// A restart (npm run ship) ends the children; with tmux they survived, so what was mid-turn is resumed at the next start (resumeOpen).
+// A restart keeps the children (adopt); one that died meanwhile (the Mac rebooted) is resumed at the next start if it was mid-turn (resumeOpen).
 const openFile = () => join(dataDir(), 'open-turns.json');
 export function openTurns() {
 
@@ -140,45 +141,161 @@ function mark(id, p) {
     } catch {} // the marker is a convenience for the board: never fail the child over it
 }
 
-const children = new Map(); // helper id -> { proc, st, buf, err, exited }
+const children = new Map(); // helper id -> { pid, proc (null when adopted), st, pos, buf, stdin, waiters, exited, heard }
 
-function ingest(id, c, chunk) {
+// A child outlives the server (a reload, ship, a crash): it runs in its own process group with its stdin a FIFO and its output in
+// files, all in streams/ in the Homebase dir (<id>.in, .out, .err, and .json: pid, start, the state and the output offset it holds
+// for, saved whenever the state changes). The next server adopts it (adopt) and reads on from that offset.
+const streamsDir = () => join(dataDir(), 'streams');
+const fileOf = (id, ext) => join(streamsDir(), `${id}.${ext}`);
+const sig = st => `${st.turns}|${st.compacting}|${st.pending.size}|${[...st.pending.values()].map(p => p.answers?.size ?? 0)}`;
 
-    c.buf += chunk;
-    let i;
-    while ((i = c.buf.indexOf('\n')) >= 0) {
-        const line = c.buf.slice(0, i);
-        c.buf = c.buf.slice(i + 1);
-        if (line.startsWith('{')) { // claude itself speaks (a login shell's banner comes before it)
-            c.hear();
-        }
-        const ev = line.trim() && parseLine(line);
-        if (!ev) {
-            continue;
-        }
-        const before = c.st.pending.size, idle = !c.st.turns;
-        reduce(c.st, ev);
-        if (idle && c.st.turns) {
-            setOpen(id, true);
-        }
-        // c.keep: a shutdown's interrupt ends a turn that must still be resumed, also when its `result` is read after the exit
-        if (ev.type === 'result' && !c.st.turns) {
-            c.idleAt = Date.now();
-            if (!c.keep) {
-                setOpen(id, false);
+function save(id, c) {
+
+    try {
+        const pending = [...c.st.pending.values()].map(p => ({ ...p, answers: p.answers && [...p.answers] }));
+        writeFileSync(`${fileOf(id, 'json')}.tmp`, JSON.stringify({ pid: c.pid, at: c.at, idleAt: c.idleAt ?? 0, pos: c.pos, st: { turns: c.st.turns, compacting: c.st.compacting, pending } }), { mode: 0o600 });
+        renameSync(`${fileOf(id, 'json')}.tmp`, fileOf(id, 'json'));
+    } catch (e) {
+        console.error(`helper ${id.slice(0, 8)}: could not save its state: ${e.message}`);
+    }
+}
+const forgetFiles = id => ['in', 'out', 'err', 'json'].forEach(x => rmSync(fileOf(id, x), { force: true }));
+const errOf = id => {
+    try {
+        return readFileSync(fileOf(id, 'err'), 'utf8').slice(-2000);
+    } catch {
+        return '';
+    }
+};
+
+function ingest(id, c, line) {
+
+    if (line.startsWith('{')) { // claude itself speaks (a login shell's banner comes before it)
+        c.hear();
+    }
+    const ev = line.trim() && parseLine(line);
+    if (!ev) {
+        return;
+    }
+    const before = c.st.pending.size, was = sig(c.st), idle = !c.st.turns;
+    reduce(c.st, ev);
+    if (idle && c.st.turns) {
+        setOpen(id, true);
+    }
+    if (ev.type === 'result' && !c.st.turns) {
+        c.idleAt = Date.now();
+        setOpen(id, false);
+    }
+    if (ev.type === 'control_response') {
+        c.waiters.get(ev.response?.request_id)?.(ev.response);
+        c.waiters.delete(ev.response?.request_id);
+    }
+    if (c.st.pending.size !== before) {
+        mark(id, c.st.pending.values().next().value);
+    }
+    if (sig(c.st) !== was) {
+        save(id, c);
+    }
+}
+
+// Reads what child c wrote since the last read, line by line (c.pos: the end of the last whole line).
+function pump(id, c) {
+
+    try {
+        c.outFd ??= openSync(fileOf(id, 'out'), 'r');
+        const b = Buffer.alloc(1 << 16);
+        let n;
+        while ((n = readSync(c.outFd, b, 0, b.length, c.pos + c.buf.length)) > 0) {
+            c.buf = Buffer.concat([c.buf, b.subarray(0, n)]);
+            let i;
+            while ((i = c.buf.indexOf(10)) >= 0) {
+                const line = c.buf.subarray(0, i).toString('utf8');
+                c.buf = c.buf.subarray(i + 1);
+                c.pos += i + 1;
+                ingest(id, c, line);
             }
         }
-        if (ev.type === 'control_response') {
-            c.waiters.get(ev.response?.request_id)?.(ev.response);
-            c.waiters.delete(ev.response?.request_id);
-        }
-        if (c.st.pending.size !== before) {
-            mark(id, c.st.pending.values().next().value);
+    } catch {} // its output file is gone (closed meanwhile): its exit cleans up
+}
+
+const alive = pid => {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return e.code === 'EPERM';
+    }
+};
+// ponytail: polled every 50 ms; fs.watch would wake sooner but is uneven across platforms
+let poller = null;
+function poll() {
+
+    for (const [id, c] of children) {
+        pump(id, c);
+        if (!c.proc && !alive(c.pid)) { // adopted: no 'exit' event, so its pid is watched
+            c.finish(null);
         }
     }
 }
 
-// Starts the child for helper `h` (--session-id on the very first start, --resume for every later one) in its folder.
+// Ends the bookkeeping of child c (its process is gone): what it wrote last is read first.
+function finished(id, c, code) {
+
+    if (c.detached) { // a shutdown let go of it: the next server owns it now
+        c.ended();
+        return;
+    }
+    pump(id, c);
+    if (children.get(id) === c) {
+        children.delete(id);
+        mark(id, null);
+    }
+    // a child that died by itself (crash, sleep, not on PATH) leaves no turn recorded: nothing resumes it, so it reads as
+    // stopped (or idle), never working; a stop keeps the record for resumeOpen
+    if (c.st.turns && !c.stopped && !closing) {
+        setOpen(id, false);
+    }
+    if (code && !c.stopped) {
+        console.error(`helper ${id.slice(0, 8)}: claude exited with ${code}: ${errOf(id).trim().split('\n').at(-1) ?? ''}`);
+    }
+    detach(c);
+    if (!children.has(id)) { // not when a newer child of this helper already runs
+        forgetFiles(id);
+    }
+    c.ended();
+}
+
+// Lets go of child c without touching its process: its files stay for the next server.
+function detach(c) {
+
+    c.stdin.destroy();
+    if (c.outFd != null) {
+        try { closeSync(c.outFd); } catch {}
+        c.outFd = null;
+    }
+}
+
+// Registers a running child: its stdin is the FIFO opened at fd inFd.
+function attach(id, { pid, at, inFd, pos = 0, st = fresh(), idleAt = 0, proc = null }) {
+
+    let ended, hear;
+    const c = {
+        pid, at, proc, st, pos, idleAt, buf: Buffer.alloc(0), outFd: null, waiters: new Map(),
+        stdin: createWriteStream(null, { fd: inFd }), exited: new Promise(r => { ended = r; }), heard: new Promise(r => { hear = r; }), hear: () => hear()
+    };
+    c.ended = ended;
+    c.finish = code => finished(id, c, code);
+    c.stdin.on('error', () => {}); // a child that exited: its exit cleans up
+    children.set(id, c);
+    poller ??= setInterval(poll, 50).unref();
+
+    return c;
+}
+
+// Starts the child for helper `h` (--session-id on the very first start, --resume for every later one) in its folder, detached
+// (its own process group) so a reload never ends it; stdin a FIFO the child itself also holds open read-write, so it never reads
+// an end of input when a server goes.
 // ponytail: through the user's login shell like the tmux driver, so PATH matches their terminal; `exec env` makes claudeLine's PATH=… prefix a command
 function launch(h, { first = false, spawn = nodeSpawn } = {}) {
 
@@ -187,42 +304,35 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
     // no TMUX/TMUX_PANE: a server started inside a chat's tmux would make Claude Code register the helper in that chat's tmux,
     // and the chat's sends would then be refused as /clear-ed (control.mjs targetOf)
     const { TMUX, TMUX_PANE, ...env } = process.env;
-    const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    let ended, hear;
-    const c = { proc, at: Date.now(), st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }), heard: new Promise(r => { hear = r; }), hear: () => hear() };
-    children.set(h.id, c);
-    proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', d => ingest(h.id, c, d));
-    proc.stderr.on('data', d => { c.err = (c.err + d).slice(-2000); });
-    proc.stdin.on('error', () => {}); // a child that exited: its 'exit' cleans up
-    const gone = code => {
-        if (children.get(h.id) === c) {
-            children.delete(h.id);
-            mark(h.id, null);
-        }
-        // a child that died by itself (crash, sleep, not on PATH) leaves no turn recorded: nothing resumes it, so it reads as
-        // stopped (or idle), never working; a stop or a shutdown keeps the record for resumeOpen
-        if (c.st.turns && !c.stopped && !c.keep && !closing) {
-            setOpen(h.id, false);
-        }
-        if (code && !c.stopped) {
-            console.error(`helper ${h.id.slice(0, 8)}: claude exited with ${code}: ${c.err.trim().split('\n').at(-1) ?? ''}`);
-        }
-        ended();
-    };
+    mkdirSync(streamsDir(), { recursive: true, mode: 0o700 });
+    forgetFiles(h.id);
+    execFileSync('mkfifo', ['-m', '600', fileOf(h.id, 'in')]);
+    const inFd = openSync(fileOf(h.id, 'in'), 'r+'); // read-write: never blocks on a FIFO
+    const out = openSync(fileOf(h.id, 'out'), 'w', 0o600), err = openSync(fileOf(h.id, 'err'), 'w', 0o600);
+    let proc;
+    try {
+        proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, detached: true, stdio: [inFd, out, err] });
+    } finally {
+        closeSync(out);
+        closeSync(err);
+    }
+    proc.unref?.();
+    const c = attach(h.id, { pid: proc.pid, at: Date.now(), inFd, proc });
     // a child that never started (its folder is gone, no shell) gets 'error' and no 'exit': it must not stay registered as working
-    proc.on('error', e => {
-        c.err += e.message;
+    proc.on('error', () => {
         if (proc.pid === undefined) {
-            gone(e.code ?? 1);
+            c.finish(1);
         }
     });
-    proc.once('exit', gone);
+    proc.once('exit', code => c.finish(code));
+    if (proc.pid !== undefined) {
+        save(h.id, c);
+    }
 
     return c;
 }
 
-const write = (c, o) => c.proc.stdin.write(`${JSON.stringify(o)}\n`);
+const write = (c, o) => c.stdin.write(`${JSON.stringify(o)}\n`);
 const userLine = (text, later) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, ...(later && { priority: 'later' }) });
 
 // A control_request to the child; resolves with its control_response (null after ms).
@@ -255,6 +365,7 @@ export function startChild(h, brief, opts) {
     const c = launch(h, { first: true, ...opts });
     c.st.turns++;
     setOpen(h.id, true);
+    save(h.id, c);
     write(c, userLine(cleanSend(brief)));
 }
 
@@ -293,10 +404,11 @@ export async function send(h, text, { typed = false, spawn, tm = tmux, bootMs = 
         const later = c.st.turns > 0 && !clean.startsWith('/');
         c.st.turns++;
         setOpen(h.id, true);
+        save(h.id, c);
         write(c, userLine(clean, later));
         // a resumed claude that exits before it says anything (not on PATH, a broken session) took the message with it: fail, never "sent"
         if (resumed && await Promise.race([c.heard.then(() => false), c.exited.then(() => true), sleep(bootMs, false)])) {
-            throw Object.assign(new Error(`This helper's claude could not be resumed, the message was not delivered: ${c.err.trim().split('\n').at(-1) || 'it exited at once'}`), { status: 502 });
+            throw Object.assign(new Error(`This helper's claude could not be resumed, the message was not delivered: ${errOf(h.id).trim().split('\n').at(-1) || 'it exited at once'}`), { status: 502 });
         }
 
         return tmuxName(h.id);
@@ -343,9 +455,10 @@ export function answer(h, index, label, { dismiss = false } = {}) {
         }
     }
     mark(h.id, c.st.pending.values().next().value);
+    save(h.id, c);
 }
 
-/** Ends helper `id`'s child, if any (close, or before stepping into tmux): stdin closed so a finishing write lands, killed if it stays. */
+/** Ends helper `id`'s child, if any (close, or before stepping into tmux): SIGTERM to its process group (its own shells too), SIGKILL if it stays. */
 export async function stop(id, { waitMs = 3000 } = {}) {
 
     const c = children.get(id);
@@ -353,15 +466,23 @@ export async function stop(id, { waitMs = 3000 } = {}) {
         return false;
     }
     c.stopped = true;
-    c.proc.stdin.end();
-    // SIGTERM if it stays, SIGKILL if that is ignored: a close or a reload never hangs on one child
-    const timers = [setTimeout(() => c.proc.kill('SIGTERM'), waitMs), setTimeout(() => c.proc.kill('SIGKILL'), 2 * waitMs)];
+    signal(c, 'SIGTERM');
+    const t = setTimeout(() => signal(c, 'SIGKILL'), waitMs); // a close never hangs on one child
     await c.exited;
-    timers.forEach(clearTimeout);
-    children.delete(id);
-    mark(id, null);
+    clearTimeout(t);
 
     return true;
+}
+
+// ponytail: pid > 1 only, so a test's stand-in process can never signal everything
+function signal(c, name) {
+
+    for (const pid of c.pid > 1 ? [-c.pid, c.pid] : []) {
+        try {
+            process.kill(pid, name);
+            return;
+        } catch {}
+    }
 }
 
 /**
@@ -393,15 +514,65 @@ export const closeChild = id => stop(id).finally(() => setOpen(id, false));
 
 export const RESUMED = 'Homebase restarted during your turn: check where you were (git status, last output) and carry on.';
 
+// Whether pid is helper id's claude: alive, and its command line names the session (a reused pid doesn't).
+function ours(pid, id) {
+
+    try {
+        return alive(pid) && execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).includes(id);
+    } catch {
+        return false;
+    }
+}
+
 /**
- * At server start: every recorded helper that is not closed is resumed (--resume) with RESUMED. One that can't be (closed,
- * unknown, stepped into in tmux, driver off, spawn failed) is dropped from the record. -> the ids resumed.
+ * At server start: every child the last server left running (streams/*.json) is adopted, its state and output read on from where
+ * that server saved them, so a reload never interrupts a turn. A child of a closed or unknown helper is ended. -> the ids adopted.
+ */
+export function adopt({ isOurs = ours } = {}) {
+
+    let names;
+    try {
+        names = readdirSync(streamsDir()).filter(n => n.endsWith('.json'));
+    } catch {
+        return [];
+    }
+    const done = [];
+    for (const id of names.map(n => n.slice(0, -5)).filter(x => !children.has(x))) {
+        try {
+            const s = JSON.parse(readFileSync(fileOf(id, 'json'), 'utf8')), h = helpers.get(id);
+            if (!isOurs(s.pid, id)) {
+                forgetFiles(id);
+                continue;
+            }
+            const st = Object.assign(fresh(), { turns: s.st.turns, compacting: s.st.compacting });
+            s.st.pending.forEach(p => st.pending.set(p.id, { ...p, answers: p.answers && new Map(p.answers) }));
+            const c = attach(id, { pid: s.pid, at: s.at, idleAt: s.idleAt, pos: s.pos, st, inFd: openSync(fileOf(id, 'in'), 'r+') });
+            c.hear();
+            if (!h || h.closedAt || !streamDriver()) {
+                stop(id).finally(() => setOpen(id, false));
+                continue;
+            }
+            mark(id, st.pending.values().next().value ?? null);
+            done.push(id);
+        } catch (e) {
+            console.error(`helper ${id.slice(0, 8)}: its running claude could not be adopted: ${e.message}`);
+        }
+    }
+
+    return done;
+}
+
+/**
+ * At server start: running children are adopted (adopt); every other recorded helper that is not closed (its claude died with the
+ * Mac or by itself) is resumed (--resume) with RESUMED. One that can't be (closed, unknown, stepped into in tmux, driver off, spawn
+ * failed) is dropped from the record. -> the ids resumed.
  */
 export async function resumeOpen(opts = {}) {
 
     closing = false;
+    adopt(opts);
     const done = [];
-    for (const id of openTurns()) {
+    for (const id of openTurns().filter(x => !children.has(x))) {
         const h = helpers.get(id);
         try {
             if (!h || h.closedAt || !streamDriver()) {
@@ -423,19 +594,19 @@ export async function resumeOpen(opts = {}) {
 }
 
 /**
- * Before the server exits or is replaced: every child mid-turn is interrupted first so its transcript ends cleanly, then every
- * child's input is closed and it exits. The turns stay recorded for resumeOpen.
+ * Before the server exits or is replaced: every child keeps running, its state saved for the next server (adopt), and this one
+ * lets go of it. From then on sends are refused (503) so no two servers write to one child.
  */
-export async function shutdown({ waitMs = 3000 } = {}) {
+export async function shutdown() {
 
     closing = true;
-    await Promise.all([...children].map(async ([id, c]) => {
-        c.keep = true;
-        if (c.st.turns > 0) {
-            await control(c, { subtype: 'interrupt' }, waitMs);
-        }
-        await stop(id, { waitMs });
-    }));
+    for (const [id, c] of children) {
+        pump(id, c);
+        save(id, c);
+        c.detached = true;
+        detach(c);
+    }
+    children.clear();
 }
 
 /** Test hook: forget every child (without touching processes). */

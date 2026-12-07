@@ -515,8 +515,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     return deny(403, 'reload the server from the Mac');
                 }
                 res.end('ok');
-                await stopStreams().catch(e => console.error(`helpers: ${e.message}`)); // interrupted and closed first: the new server resumes them
-                return replaceSelf(listeners, PORT, join(DATA_DIR, 'server.log'));
+                await stopStreams().catch(e => console.error(`helpers: ${e.message}`)); // left running for the new server to adopt
+                return replaceSelf(listeners, PORT, join(DATA_DIR, 'server.log'), () => resumeOpen()); // a failed reload takes them back
             }
             if (url.pathname === '/api/push/key') {
                 return json({ key: (await vapidKeys(DATA_DIR)).publicKey });
@@ -859,7 +859,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         }
     };
     if (!DEMO) {
-        // helpers that were mid-turn when the last server stopped get a message to carry on; a stop interrupts them first so their transcripts end cleanly
+        // helper claudes the last server left running are adopted; one recorded mid-turn whose claude died gets a message to carry on
         resumeOpen().then(ids => ids.length && console.log(`resumed ${ids.length} helper(s) after the restart`), e => console.error(`helper resume: ${e.message}`));
         for (const sig of ['SIGTERM', 'SIGINT']) {
             process.once(sig, () => stopStreams().catch(() => {}).finally(() => process.exit(0)));

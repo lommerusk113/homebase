@@ -2,8 +2,6 @@
 // speaking the protocol (tests/fixtures/fake-claude-stream.mjs). Never the real claude.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -309,8 +307,9 @@ const noTmux = async () => { throw new Error('no such session'); };
     console.log('ok stream helpers');
 }
 
-// a restart (ship) must not lose a helper mid-turn: its open turn is recorded on disk and survives a shutdown, which interrupts the
-// child first; at the next start it is resumed with a message to carry on. A finished or closed one is not.
+// a restart (ship) must not interrupt a helper: its claude runs detached and outlives the server, which lets go of it at shutdown;
+// the next start adopts it with the state saved for it (an open turn, a pending question) and reads on. Only a recorded helper
+// whose claude died meanwhile is resumed with a message to carry on. A finished or closed one is not.
 {
     delete process.env.HOMEBASE_HELPER_DRIVER;
     const d = mkdtempSync(join(tmpdir(), 'hb-stream-r-'));
@@ -320,45 +319,70 @@ const noTmux = async () => { throw new Error('no such session'); };
     const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []);
     const opts = { spawn: (shell, args, o) => spawn(process.execPath, [FAKE, args.join(' ')], { ...o, cwd: d, env: { ...process.env, FAKE_LOG: log } }), tm: noTmux };
     const mk = n => ({ id: uuid(n), model: 'sonnet', title: `T${n}`, cwd: d, slug: `s${n}` });
-    const [busy, done, closed] = [mk(31), mk(32), mk(33)];
+    const [busy, done, closed, asks] = [mk(31), mk(32), mk(33), mk(34)];
     closed.closedAt = 1;
     helpers.clear();
-    [busy, done, closed].forEach(h => helpers.set(h.id, h));
+    [busy, done, closed, asks].forEach(h => helpers.set(h.id, h));
+    const pidOf = id => lines().findLast(l => l.args?.some(a => a.includes(id))).pid;
+    const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-    // busy: mid-turn ("sleep" never ends by itself); done: its turn finished, so nothing is recorded; closed: recorded by an old crash
+    // busy: mid-turn ("sleep" never ends by itself); done: its turn finished; asks: waits on a question; closed: recorded by an old crash
     startChild(busy, 'sleep', opts);
     startChild(done, 'quick', opts);
-    await until(() => view(done.id).state === 'idle' && view(busy.id).state === 'working', 'one finished, one mid-turn');
-    assert.deepEqual(openTurns(), [busy.id], 'recorded when the turn starts, cleared on its result');
-    await until(() => lines().filter(l => l.type === 'user').length === 2, 'both briefs');
-    writeFileSync(join(d, 'open-turns.json'), JSON.stringify([busy.id, closed.id, uuid(99)]));
+    startChild(asks, 'question', opts);
+    await until(() => view(done.id)?.state === 'idle' && view(busy.id)?.state === 'working' && view(asks.id)?.state === 'asking', 'one finished, one mid-turn, one asking');
+    assert.deepEqual(openTurns().sort(), [busy.id, asks.id].sort(), 'recorded when the turn starts, cleared on its result');
+    writeFileSync(join(d, 'open-turns.json'), JSON.stringify([busy.id, asks.id, closed.id, uuid(99)]));
 
-    // a clean shutdown: the busy child is interrupted first, then every child ends; the interrupt's result keeps the record.
-    // A send meanwhile (ship, then `helper send` at once) would go to a child being ended, or one this exiting server starts: refused
-    // as 503 so the sender tries again on the new server, during and after it
-    const ending = shutdown();
-    await assert.rejects(send(busy, 'landed, carry on', opts), e => e.status === 503, 'refused while the children end');
-    await ending;
-    await assert.rejects(send(done, 'landed, carry on', opts), e => e.status === 503, 'refused until this server is gone');
-    assert.equal(view(busy.id), null);
-    assert.equal(view(done.id), null);
-    assert.equal(lines().filter(l => l.type === 'control_request' && l.request.subtype === 'interrupt').length, 1, 'only the child mid-turn is interrupted');
-    assert.deepEqual(openTurns(), [busy.id, closed.id, uuid(99)], 'still recorded for the next start');
+    // a shutdown lets go of every child without touching it; a send meanwhile is refused as 503 (the sender tries the new server)
+    const pids = [busy, done, asks].map(h => pidOf(h.id));
+    await shutdown();
+    await assert.rejects(send(busy, 'landed, carry on', opts), e => e.status === 503, 'refused until this server is gone');
+    assert.deepEqual([view(busy.id), view(done.id), view(asks.id)], [null, null, null]);
+    await nap(300);
+    assert.ok(pids.every(alive), 'every claude still runs');
+    assert.ok(!lines().some(l => l.type === 'control_request' && l.request.subtype === 'interrupt'), 'none interrupted');
 
-    // the next start: only the open, not closed, known helper is resumed with the carry-on message; the rest are dropped from the record
+    // the next start adopts all three where they were: the same processes, no resume, no carry-on message
+    const launched = lines().filter(l => l.args).length;
+    assert.deepEqual(await resumeOpen(opts), [], 'nothing resumed');
+    assert.deepEqual([view(busy.id)?.state, view(done.id)?.state, view(asks.id)?.state], ['working', 'idle', 'asking']);
+    assert.equal(view(asks.id).question.question, 'Which colour?', 'the pending question came along');
+    assert.equal(lines().filter(l => l.args).length, launched, 'no claude started');
+    assert.deepEqual(openTurns().sort(), [busy.id, asks.id].sort(), 'the closed and unknown ones dropped from the record');
+    // and they go on: a send reaches the same claude, an answer too, the open turn ends
+    await send(done, 'after the reload', opts);
+    await until(() => lines().some(l => l.type === 'user' && l.message.content === 'after the reload'), 'a send to an adopted child');
+    answer(asks, 0, 'Red');
+    answer(asks, 0, 'S');
+    await until(() => view(asks.id)?.state === 'idle', 'the adopted question answered');
+    await interrupt(busy);
+    await until(() => view(busy.id)?.state === 'idle', 'the adopted turn ended');
+    assert.deepEqual(openTurns(), [], 'cleared once the turns ended');
+    assert.ok(!lines().some(l => l.type === 'user' && l.message.content === RESUMED));
+
+    // one whose claude died while no server ran (the Mac rebooted) is resumed with the carry-on message
+    await send(busy, 'sleep', opts);
+    await until(() => view(busy.id)?.state === 'working', 'a new long turn');
+    await shutdown();
+    process.kill(-pidOf(busy.id), 'SIGKILL');
+    await until(() => !alive(pidOf(busy.id)), 'its claude gone');
     const before = lines().length;
     assert.deepEqual(await resumeOpen(opts), [busy.id]);
     await until(() => view(busy.id)?.state === 'idle', 'the resumed turn');
     const after = lines().slice(before);
     assert.match(after.find(l => l.args).args[0], new RegExp(`--resume ${busy.id}`));
     assert.equal(after.find(l => l.type === 'user').message.content, RESUMED);
-    assert.equal(view(done.id), null, 'a finished helper is not started');
-    assert.equal(view(closed.id), null);
     assert.deepEqual(openTurns(), [], 'cleared once the resumed turn ended');
     assert.deepEqual(await resumeOpen(opts), [], 'nothing to resume twice');
+    assert.equal(view(done.id)?.state, 'idle', 'the others adopted again');
 
-    await stop(busy.id);
+    // stop ends the claude itself, and its files: nothing left to adopt
+    await Promise.all([busy, done, asks].map(h => stop(h.id)));
+    assert.ok([busy, done, asks].every(h => !alive(pidOf(h.id))), 'stopped claudes are gone');
     _forget();
+    assert.deepEqual(await resumeOpen(opts), []);
+    assert.equal(view(done.id), null);
 
     // a child that never starts (its folder is gone): Node fires 'error' and 'close' but no 'exit'; it must not stay registered
     // as working, swallowing sends, nor hang stop(); the send that started it fails (the message went nowhere) and records no turn
@@ -393,27 +417,6 @@ const noTmux = async () => { throw new Error('no such session'); };
     assert.deepEqual([paneState(stopped[0]).working, paneState(stopped[0]).stuck], [false, false]);
     assert.equal(paneState(undefined).working, false, 'an unlisted chat shows nothing');
 
-    // the interrupt's `result` read after the child's exit (Node may deliver stdout after 'exit') still keeps the record
-    const late = mk(34);
-    helpers.set(late.id, late);
-    const lateSpawn = () => {
-        const p = Object.assign(new EventEmitter(), { pid: 1, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
-        p.stdin.setEncoding('utf8');
-        p.stdin.on('data', d => d.split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.type === 'control_request').forEach(m =>
-            p.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } })}\n`)));
-        p.stdin.on('finish', () => {
-            p.emit('exit', 0);
-            setTimeout(() => p.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success' })}\n`), 20);
-        });
-        return p;
-    };
-    writeFileSync(join(d, 'open-turns.json'), '[]');
-    await resumeOpen(opts); // a new start: sends are taken again
-    startChild(late, 'brief', { spawn: lateSpawn });
-    await shutdown();
-    await nap(60);
-    assert.deepEqual(openTurns(), [late.id], 'a late result after the exit does not drop the record');
-
     // a reload while the last start is still resuming: what it has not resumed yet stays recorded for the next server
     const [r1, r2] = [mk(35), mk(36)];
     [r1, r2].forEach(h => helpers.set(h.id, h));
@@ -424,7 +427,7 @@ const noTmux = async () => { throw new Error('no such session'); };
     await ending2;
     assert.equal(view(r1.id), null, 'no child started once the shutdown began');
     assert.deepEqual(openTurns(), [r1.id, r2.id]);
-    await resumeOpen({ ...opts, spawn: lateSpawn, bootMs: 10 }).then(ids => assert.deepEqual(ids, [r1.id, r2.id], 'the next start resumes both'));
+    await resumeOpen(opts).then(ids => assert.deepEqual(ids, [r1.id, r2.id], 'the next start resumes both'));
     await Promise.all([r1, r2].map(h => stop(h.id)));
     delete process.env.HOMEBASE_CLAUDE_BIN;
     rmSync(d, { recursive: true, force: true });

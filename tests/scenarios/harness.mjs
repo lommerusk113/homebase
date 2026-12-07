@@ -4,7 +4,7 @@
 // A watcher polls /api/sessions and /api/helpers?all=1 (both read-only: no "viewed", no report read) and keeps the timeline of
 // states, which the runner prints when a step fails.
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,7 +85,7 @@ export async function world(name, { fixture = false } = {}) {
             await t.until('the server listens', () => serverLog.slice(from).includes('Homebase on'), { timeout: 15_000 });
             up = true;
         },
-        // SIGTERM, as a reload or ship ends it: stream helpers are interrupted and recorded for the next start
+        // SIGTERM, as a reload or ship ends it: stream helpers keep running and the next start adopts them
         async stop() {
             const s = server;
             if (!s) {
@@ -96,20 +96,34 @@ export async function world(name, { fixture = false } = {}) {
             s.kill('SIGTERM');
             await gone;
         },
-        // SIGKILL: a crash; nothing is cleaned up (ask markers stay)
-        async crash() {
+        // SIGKILL: a crash; nothing is cleaned up (ask markers stay). withHelpers: the stream helpers' claudes die too (the Mac rebooted)
+        async crash({ withHelpers = false } = {}) {
             const s = server;
             up = false;
             const gone = new Promise(r => s.once('exit', r));
             s.kill('SIGKILL');
             await gone;
+            if (withHelpers) {
+                t.killHelpers();
+            }
             note('server', 'crashed');
             await t.start();
         },
-        async restart() {
+        async restart({ withHelpers = false } = {}) {
             await t.stop();
+            if (withHelpers) {
+                t.killHelpers();
+            }
             note('server', 'restarted');
             await t.start();
+        },
+        // SIGKILL to every stream helper's claude (they run detached, so they outlive a server)
+        killHelpers() {
+            let names = [];
+            try { names = readdirSync(join(hb, 'streams')).filter(n => n.endsWith('.json')); } catch {}
+            for (const n of names) {
+                try { process.kill(-JSON.parse(readFileSync(join(hb, 'streams', n), 'utf8')).pid, 'SIGKILL'); } catch {}
+            }
         },
         // Moves the clock forward in steps under the reaper's sleep gap (helpers.mjs SLEPT_MS, 5 min), letting the reaper and the
         // idle closer run after each; every(): what a page would do meanwhile (poll an open chat's transcript)
@@ -220,6 +234,7 @@ export async function world(name, { fixture = false } = {}) {
                 try { process.kill(-browserProc.pid, 'SIGKILL'); } catch {}
             }
             await t.stop().catch(() => {});
+            t.killHelpers();
             try { tmuxRun(['kill-server']); } catch {}
             rmSync(join(process.env.TMUX_TMPDIR ?? '/tmp', `tmux-${process.getuid()}`, socket), { force: true }); // the socket file stays behind
             rmSync(dir, { recursive: true, force: true });

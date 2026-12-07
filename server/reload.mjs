@@ -40,25 +40,26 @@ const listening = port => new Promise(ok => {
 
 // Replace this process: spawn a detached `node server.mjs` with the same argv, cwd and env (it retries binding while
 // the ports free), close the listeners, and exit once the child answers on port. If the child dies first (broken new
-// code), listen again and keep running. Never touches any other process.
-export function replaceSelf(servers, port, logFile) {
+// code), listen again, call failed() and keep running. Never touches any other process.
+export function replaceSelf(servers, port, logFile, failed = () => {}) {
 
     mkdirSync(dirname(logFile), { recursive: true, mode: 0o700 });
     const out = openSync(logFile, 'a', 0o600);
     const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: process.env, detached: true, stdio: ['ignore', out, out] });
     child.unref();
-    let failed = false;
+    let gone = false;
     child.on('exit', code => {
-        failed = true;
+        gone = true;
         console.error(`reload: the new server exited (${code}) before listening; see ${logFile}. Keeping this one.`);
         servers.forEach(([s, p]) => s.listen(p, '127.0.0.1'));
+        failed();
     });
     servers.forEach(([s]) => {
         s.close();
         s.closeIdleConnections();
     });
     const wait = async () => {
-        while (!failed) {
+        while (!gone) {
             if (await listening(port)) {
                 console.log(`reload: replaced by pid ${child.pid}`);
                 process.exit(0);

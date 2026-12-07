@@ -204,7 +204,7 @@ import { diedTurn } from '../../server/sessions.mjs';
         return { calls, opts: { tm, nap: async () => {}, session } };
     };
     const busy = fake();
-    assert.equal((await restartChat(sid, { ...busy.opts, session: { ...session, status: 'working' } }).catch(e => e)).status, 409);
+    assert.equal((await restartChat(sid, { ...busy.opts, session: { ...session, status: 'working', state: { status: 'working' } } }).catch(e => e)).status, 409);
     assert.equal((await restartChat(sid, { ...busy.opts, session: { ...session, asking: true } }).catch(e => e)).message, 'busy');
     assert.deepEqual(busy.calls, [], 'busy: tmux untouched');
     const gone = fake(false);

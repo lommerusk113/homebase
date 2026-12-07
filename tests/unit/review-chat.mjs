@@ -15,7 +15,7 @@ const prompt = { type: 'user', timestamp: at(60), origin: { kind: 'human' }, tur
 const tool = { type: 'assistant', timestamp: at(50), message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git diff' } }] } };
 const said = text => ({ type: 'assistant', timestamp: at(20), message: { content: [{ type: 'text', text }] } });
 const end = { type: 'system', subtype: 'turn_duration', durationMs: 1000, timestamp: at(19) };
-const sess = (list, age) => ({ id: 'rev', project: 'p', agents: [], prs: [], ...summarize(entries(list), age * 1000) });
+const sess = (list, age) => (s => ({ ...s, state: { status: s.status } }))({ id: 'rev', project: 'p', agents: [], prs: [], ...summarize(entries(list), age * 1000) }); // s.state as attachState sets it
 
 const FINDINGS = '| # | finding |\n|---|---|\n| 1 | none |\n\n**Verdict: ready**';
 const r = { id: 'rev', at: now - 100_000, sent: false };
@@ -84,7 +84,7 @@ console.log('ok review chat start');
     const { reviewFindings, reviewsWithFindings, loadReviewsSent, markReviewSent, FINDINGS_PROMPT } = await import('../../server/reviews.mjs');
     const dir = mkdtempSync(join(tmpdir(), 'hb-revsent-'));
     const row = { url: 'https://gitlab.example/a/alpha/-/merge_requests/9', iid: 9, project: 'a/alpha', sha: 'aaa1111' };
-    const chat = (reply, extra = {}) => ({ id: 'c', tmux: 'cc-new-alpha-review-9', status: 'idle', lastReply: reply, lastReplyAt: now, ...extra });
+    const chat = (reply, extra = {}) => ({ id: 'c', tmux: 'cc-new-alpha-review-9', status: 'idle', lastReply: reply, lastReplyAt: now, ...extra, state: { status: extra.status ?? 'idle' } });
     assert.equal(reviewFindings(row, undefined, undefined), null, 'no chat');
     assert.equal(reviewFindings(row, chat('x', { status: 'working' }), undefined), null, 'working');
     assert.equal(reviewFindings(row, chat('x', { asking: true }), undefined), null, 'asking');

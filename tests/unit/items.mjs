@@ -126,7 +126,7 @@ assert.deepEqual(forged.map(i => [i.key, i.sessionId, i.column]), [[mr(1), 'old'
 {
     const conflict = () => open({ blocked: 'conflict', branch: '2284-x', issue: '2284' });
     const main = { id: 'm', project: 'p', prs: [{ url: mr(58), at: 1 }], agents: [] };
-    const row = (chat, sent) => workItems([main, { id: 'h', project: 'p', prs: [], agents: [], branch: 'supplier-automation', status: 'idle', ...chat }], conflict, 10, new Map(), [], new Map(), () => null, sent)
+    const row = (chat, sent) => workItems([main, { id: 'h', project: 'p', prs: [], agents: [], branch: 'supplier-automation', status: 'idle', ...chat, state: { status: chat.status ?? 'idle' } }], conflict, 10, new Map(), [], new Map(), () => null, sent)
         .find(i => i.pr === mr(58));
     const busy = row({ status: 'working', head: '2284-x', step: 'running tests' });
     assert.deepEqual([busy.column, busy.next, busy.action], ['doing', 'Running tests', null]);
@@ -414,7 +414,7 @@ console.log('ok same repo');
 {
     // a main chat (checked out on another issue's worktree) asks about !1856, whose row has a helper that does not ask: the row needs you
     const helper = agent('h', 1, { description: 'Rebase MR 1856', helperSession: 'h' });
-    const chat = (asks, extra) => ({ id: 'm', project: 'p', branch: '2263-dimension-links-only', status: 'waiting', asking: true, question: asks, asks, waits: { kind: 'question', question: asks, options: null }, prs: [{ url: mr(1856), at: 1 }, { url: mr(1849), at: 1 }], agents: [helper], ...extra });
+    const chat = (asks, extra) => ({ id: 'm', project: 'p', branch: '2263-dimension-links-only', status: 'waiting', asking: true, question: asks, asks, waits: { kind: 'question', question: asks, options: null }, prs: [{ url: mr(1856), at: 1 }, { url: mr(1849), at: 1 }], agents: [helper], ...extra, state: { status: extra?.status ?? 'waiting' } });
     const rows = (s, state = 'open') => workItems([s], () => open({ state, issue: '2283', branch: '2283-supplier-change' }), 0, new Map());
     const row = (s, n = 1856, state) => rows(s, state).find(x => x.pr === mr(n));
     const asked = row(chat('MR !1856 (#2283, …) passed the gate. Force-push 2283-supplier-change → origin (6 commits)?'));

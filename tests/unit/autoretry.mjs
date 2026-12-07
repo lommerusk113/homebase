@@ -68,7 +68,7 @@ assert.equal(apiErrorOf(err("You've hit your limit", { error: 'rate_limit' })).k
         { id: 'helper1', title: 'Helper one', status: 'idle', apiError: { kind: 'transient', at: 1000, resetAt: null }, agents: [] },
         { id: 'chat0', title: 'Parent', status: 'idle', agents: [{ id: 'helper1', helperSession: 'helper1', description: 'Do it', status: 'stopped', stopReason: 'api-error' }] },
         { id: 'auth', status: 'idle', apiError: { kind: 'other', at: 1000 }, agents: [] },
-        { id: 'busy', status: 'working', apiError: { kind: 'transient', at: 1000 }, agents: [] },
+        { id: 'busy', status: 'working', state: { status: 'working' }, apiError: { kind: 'transient', at: 1000 }, agents: [] },
         { id: 'gone', status: 'idle', apiError: { kind: 'transient', at: 1000 }, agents: [] },
         { id: 'closed', status: 'idle', helper: { closed: 'Closed' }, apiError: { kind: 'transient', at: 1000 }, agents: [] }
     ];

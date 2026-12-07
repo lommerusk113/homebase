@@ -86,7 +86,7 @@ function candidates(list, live) {
 
     const out = [];
     for (const s of list) {
-        if (!live?.has(s.id) || s.status === 'working' || s.helper?.closed) {
+        if (!live?.has(s.id) || s.state?.status === 'working' || s.helper?.closed) {
             continue;
         }
         const e = s.apiError;

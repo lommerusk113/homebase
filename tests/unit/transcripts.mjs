@@ -240,7 +240,7 @@ import { scanChat } from '../../server/log.mjs';
     assert.equal(await contextOf('../../etc/passwd', dir), null, 'only session ids name a file');
     rmSync(dir, { recursive: true, force: true });
 
-    assert.throws(() => refuseIfBusy({ status: 'working' }), { status: 409, message: 'busy' });
+    assert.throws(() => refuseIfBusy({ status: 'working', state: { status: 'working' } }), { status: 409, message: 'busy' });
     assert.throws(() => refuseIfBusy({ status: 'waiting', asking: true }), { status: 409, message: 'busy' });
     assert.doesNotThrow(() => refuseIfBusy({ status: 'waiting', asking: false }));
     assert.doesNotThrow(() => refuseIfBusy({ status: 'idle' }));

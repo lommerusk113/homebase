@@ -72,7 +72,7 @@ console.log('ok queue step');
     let status = 'idle';
     const row = (n, ps = {}, extra = {}) => ({ pr: mr(n), prState: { ...ok, ...ps }, sessionId: `chat${n}`, ...extra });
     const start = async (r, action) => { started.push([r.pr, action]); return { helper: { id: `helper${started.length}` } }; };
-    const run = (rows, now, over = {}) => advanceQueue(rows, () => {}, { rebase: async u => { calls.push(['rebase', u]); }, merge: async (u, sha) => { calls.push(['merge', u, sha]); }, queue, stops, start, chat: id => (id ? { id, status } : null), now, ...over });
+    const run = (rows, now, over = {}) => advanceQueue(rows, () => {}, { rebase: async u => { calls.push(['rebase', u]); }, merge: async (u, sha) => { calls.push(['merge', u, sha]); }, queue, stops, start, chat: id => (id ? { id, status, state: { status } } : null), now, ...over });
     const tick = () => new Promise(r => setTimeout(r, 5));
 
     run([row(1, { blocked: 'conflict', ready: false }), row(2)], 1000);

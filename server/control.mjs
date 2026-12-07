@@ -328,7 +328,7 @@ export async function interrupt(id, { tm = tmux, reg = liveSessions } = {}) {
 
 // /compact needs an idle Claude: mid-turn it would queue behind the work, and while asking it would answer the question.
 export function refuseIfBusy(s) {
-    if (s.status === 'working' || s.asking) {
+    if (s.state?.status === 'working' || s.asking) {
         throw Object.assign(new Error('busy'), { status: 409 });
     }
 }

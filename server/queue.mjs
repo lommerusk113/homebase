@@ -106,7 +106,7 @@ export function advanceQueue(items, onChange = () => {}, { rebase = rebaseMr, me
         } else if (now - fix.at >= FIX_MAX_MS) {
             leave(url, `its helper did not fix it in ${FIX_MAX_MS / 3600_000} hours`, ps.sha);
         } else {
-            fix.idleSince = !fix.helper || chat(fix.helper)?.status === 'working' ? null : fix.idleSince ?? now; // no helper id yet: still starting
+            fix.idleSince = !fix.helper || chat(fix.helper)?.state?.status === 'working' ? null : fix.idleSince ?? now; // no helper id yet: still starting
             if (fix.idleSince != null && now - fix.idleSince >= FIX_SETTLE_MS && now - fix.at >= FIX_GRACE_MS) {
                 leave(url, `its helper could not fix ${fix.kind === 'conflict' ? 'the merge conflicts' : 'the pipeline'}`, ps.sha);
             } else {

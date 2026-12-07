@@ -12,7 +12,7 @@ import { now as T } from './helpers.mjs';
 const uuid = n => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`;
 const DAY = 864e5, MIN = 60_000;
 const t = (n, extra) => ({ name: `cc-${String(n).padStart(8, '0')}`, path: `/x/p${n}`, created: T - 10 * DAY, ...extra });
-const s = (n, extra) => ({ id: uuid(n), tmux: `cc-${String(n).padStart(8, '0')}`, status: 'idle', lastActivity: T - 20 * MIN, updated: T - 16 * MIN, items: [], ...extra });
+const s = (n, extra) => ({ id: uuid(n), tmux: `cc-${String(n).padStart(8, '0')}`, status: 'idle', lastActivity: T - 20 * MIN, updated: T - 16 * MIN, items: [], ...extra, state: { status: extra?.status ?? 'idle' } }); // s.state as attachState sets it
 const reg = (...ns) => Object.assign(new Map(ns.map(n => [uuid(n), `cc-${String(n).padStart(8, '0')}`])), { busy: new Set(), idle: new Set(), started: new Map(), twice: new Map() });
 const ids = out => out.map(d => d.id);
 

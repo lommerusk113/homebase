@@ -49,7 +49,7 @@ function keptOpen(t, { ids, chats }, reg) {
 
     return !OUR_TMUX.test(t.name) || !ids.length ? 'no Claude of Homebase runs in it'
         : all.some(id => helpers.has(id)) || chats.some(s => s.parentId) ? 'it is a helper'
-            : ids.some(id => reg.busy?.has(id)) || chats.some(s => s.status === 'working') ? 'its turn is running'
+            : ids.some(id => reg.busy?.has(id)) || chats.some(s => s.state?.status === 'working') ? 'its turn is running'
                 : chats.some(s => s.waits || s.report?.phase === 'needs-you') ? 'it waits on you'
                     : chats.some(s => s.items?.some(i => i.pinned)) ? 'its row is pinned'
                         : t.attached ? 'it is open in a terminal'

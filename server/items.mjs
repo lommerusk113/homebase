@@ -299,7 +299,7 @@ export function reviewAction(r, session, now = Date.now(), sha = null) {
     if (!r || r.sent || (!session && now - r.at > REVIEWER_START_MS)) {
         return { label: 'Review', kind: 'review', message: 'Start a read-only reviewer chat on this branch' };
     }
-    if (!session || session.status === 'working' || session.asking || !session.lastReply) {
+    if (!session || session.state?.status === 'working' || session.asking || !session.lastReply) {
         return { label: 'Reviewing…', kind: 'reviewing', message: 'The reviewer is working', reviewerId: r.id };
     }
 
@@ -517,7 +517,7 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
         // reported (homebase status), else by the branch its folder has checked out
         // open, or not known yet (no forge answer): a chat's own report counts either way, a branch only once the forge names it
         const isOpen = !!it.pr && (!prState || prState.state === 'open');
-        const chat = isOpen ? live.filter(s => s.project === it.project && s.status === 'working')
+        const chat = isOpen ? live.filter(s => s.project === it.project && s.state?.status === 'working')
             .map(s => ({ ...s, report: reportOn(s, it.pr)?.phase === 'doing' ? s.report : null }))
             .filter(s => s.report || (!!prState?.branch && (s.head ?? s.branch) === prState.branch))
             .toSorted((a, b) => !!b.report - !!a.report || a.id.localeCompare(b.id))[0] ?? null : null; // a report says more than a branch; the id keeps it the same every poll

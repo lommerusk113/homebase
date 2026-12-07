@@ -157,7 +157,7 @@ export function reviewFindings(r, session, rec) {
     if (rec && same(rec.sha, r.sha)) {
         return { kind: 'sent' };
     }
-    if (!session || session.status === 'working' || session.asking || !session.lastReply || (rec && (session.lastReplyAt ?? 0) <= rec.at)) {
+    if (!session || session.state?.status === 'working' || session.asking || !session.lastReply || (rec && (session.lastReplyAt ?? 0) <= rec.at)) {
         return null;
     }
     const approve = verdictOf(session.lastReply) === 'ready'; // ponytail: no verdict named -> send, a summary note is never wrong

@@ -14,6 +14,7 @@ import { useReviews } from '@/composables/useReviews';
 import { useForgeNotes } from '@/composables/useForgeNotes';
 import { useUnfold } from '@/composables/useUnfold';
 import { useBoardGroups } from '@/composables/useBoardGroups';
+import { useRowMotion } from '@/composables/useRowMotion';
 import Welcome from './Board/Welcome.vue';
 import ForgeNotes from './Board/ForgeNotes.vue';
 import BoardSection from './Board/BoardSection.vue';
@@ -45,6 +46,7 @@ watchEffect(() => setWorkCount(needsCount.value));
 // keys.js keeps the rows focusable (roving tabindex, ARIA state) after each draw, and puts focus back on the row it
 // tracks when the draw took that row's element away
 const pane = () => document.getElementById('masters');
+useRowMotion(pane);
 let hadFocus = false;
 const drawn = () => hooks.rendered?.(hadFocus && !pane()?.contains(document.activeElement));
 onBeforeUpdate(() => { hadFocus = !!pane()?.contains(document.activeElement); });

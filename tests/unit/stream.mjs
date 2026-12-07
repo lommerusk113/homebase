@@ -361,10 +361,11 @@ const noTmux = async () => { throw new Error('no such session'); };
     _forget();
 
     // a child that never starts (its folder is gone): Node fires 'error' and 'close' but no 'exit'; it must not stay registered
-    // as working, swallowing sends, nor hang stop()
+    // as working, swallowing sends, nor hang stop(); the send that started it fails (the message went nowhere) and records no turn
     const gone = { id: uuid(42), model: 'sonnet', title: 'Gone', cwd: join(d, 'no-such-folder'), slug: 'g' };
     helpers.set(gone.id, gone);
-    await send(gone, 'hello', { spawn: (shell, args, o) => spawn(process.execPath, [FAKE], o), tm: noTmux });
+    await assert.rejects(send(gone, 'hello', { spawn: (shell, args, o) => spawn(process.execPath, [FAKE], o), tm: noTmux }), e => e.status === 502 && /not delivered/.test(e.message));
+    assert.ok(!openTurns().includes(gone.id), 'no turn recorded for a child that died');
     await until(() => view(gone.id) === null, 'the failed child to be dropped');
     assert.equal(await Promise.race([stop(gone.id), nap(1000).then(() => 'hung')]), false);
 
@@ -418,7 +419,7 @@ const noTmux = async () => { throw new Error('no such session'); };
     await ending2;
     assert.equal(view(r1.id), null, 'no child started once the shutdown began');
     assert.deepEqual(openTurns(), [r1.id, r2.id]);
-    await resumeOpen({ ...opts, spawn: lateSpawn }).then(ids => assert.deepEqual(ids, [r1.id, r2.id], 'the next start resumes both'));
+    await resumeOpen({ ...opts, spawn: lateSpawn, bootMs: 10 }).then(ids => assert.deepEqual(ids, [r1.id, r2.id], 'the next start resumes both'));
     await Promise.all([r1, r2].map(h => stop(h.id)));
     delete process.env.HOMEBASE_CLAUDE_BIN;
     rmSync(d, { recursive: true, force: true });

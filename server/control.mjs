@@ -93,12 +93,13 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
     if (h?.closedAt) { // a closed helper is read-only: a send would resume it
         throw conflict(closedNote(h));
     }
+    const sentBefore = h?.sentAt;
     if (h) {
         h.sentAt = Date.now(); // a report read before this message is not the final one (helpers.mjs reapDecisions)
     }
     // a helper with no tmux of its own runs as a stream-json child (server/stream.mjs); one stepped into in tmux goes on below
     if (h && stream.streamDriver() && !(await tm(['has-session', '-t', `=${tmuxName(id)}`]).then(() => true, () => false))) {
-        await stream.send(h, text, { typed, tm });
+        await stream.send(h, text, { typed, tm }).catch(e => { h.sentAt = sentBefore; throw e; }); // undelivered: nothing is on its way
         return tmuxName(id);
     }
     session ??= await resumable(id);

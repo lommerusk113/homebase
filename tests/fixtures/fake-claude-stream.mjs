@@ -9,8 +9,9 @@
 //   Homebase's RESUMED note: a turn of FAKE_RESUME_MS (default 1500) ms, so a resumed helper is seen working, then finishes
 //   "/compact…" status compacting, then compact_boundary, then result
 //   anything else: hook noise, an assistant line, result (the text is echoed)
+// A file $FAKE_LOG.die makes the next start exit at once with 127 (as `env: claude: No such file or directory`), and is removed.
 // With FAKE_TRANSCRIPT=1 (tests/scenarios) it also writes the transcript entries Claude Code would (tests/fixtures/transcript.mjs).
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { transcript, idOf } from './transcript.mjs';
 
@@ -31,7 +32,12 @@ const said = text => {
 const asks = new Map(); // request_id -> what to do with its answer
 const turns = []; // user lines waiting for their turn; a "later" one runs after the current
 
-log({ args: process.argv.slice(2) });
+if (existsSync(`${process.env.FAKE_LOG}.die`)) {
+    rmSync(`${process.env.FAKE_LOG}.die`);
+    process.stderr.write('env: claude: No such file or directory\n');
+    process.exit(127);
+}
+log({ args: process.argv.slice(2), pid: process.pid });
 process.stdout.write('login shell banner, not json\n');
 
 let busy = false;

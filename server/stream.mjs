@@ -9,6 +9,7 @@
 // (written as the hook marker, so asking, push and the card work unchanged) and a compaction.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { writeFileSync, readFileSync, renameSync, rmSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -148,6 +149,9 @@ function ingest(id, c, chunk) {
     while ((i = c.buf.indexOf('\n')) >= 0) {
         const line = c.buf.slice(0, i);
         c.buf = c.buf.slice(i + 1);
+        if (line.startsWith('{')) { // claude itself speaks (a login shell's banner comes before it)
+            c.hear();
+        }
         const ev = line.trim() && parseLine(line);
         if (!ev) {
             continue;
@@ -184,8 +188,8 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
     // and the chat's sends would then be refused as /clear-ed (control.mjs targetOf)
     const { TMUX, TMUX_PANE, ...env } = process.env;
     const proc = spawn(loginShell(), ['-lic', `exec env ${claudeLine(extra, rulesFile(), { helper: true })}`], { cwd: h.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    let ended;
-    const c = { proc, at: Date.now(), st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }) };
+    let ended, hear;
+    const c = { proc, at: Date.now(), st: fresh(), buf: '', err: '', waiters: new Map(), exited: new Promise(r => { ended = r; }), heard: new Promise(r => { hear = r; }), hear: () => hear() };
     children.set(h.id, c);
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', d => ingest(h.id, c, d));
@@ -195,6 +199,11 @@ function launch(h, { first = false, spawn = nodeSpawn } = {}) {
         if (children.get(h.id) === c) {
             children.delete(h.id);
             mark(h.id, null);
+        }
+        // a child that died by itself (crash, sleep, not on PATH) leaves no turn recorded: nothing resumes it, so it reads as
+        // stopped (or idle), never working; a stop or a shutdown keeps the record for resumeOpen
+        if (c.st.turns && !c.stopped && !c.keep && !closing) {
+            setOpen(h.id, false);
         }
         if (code && !c.stopped) {
             console.error(`helper ${h.id.slice(0, 8)}: claude exited with ${code}: ${c.err.trim().split('\n').at(-1) ?? ''}`);
@@ -254,7 +263,7 @@ export function startChild(h, brief, opts) {
  * typed: the user wrote it, so an open question is declined for it; a button's canned text is refused instead.
  * Only plain messages and /compact: other slash commands need the terminal (step in).
  */
-export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
+export async function send(h, text, { typed = false, spawn, tm = tmux, bootMs = 30_000 } = {}) {
 
     const clean = cleanSend(text);
     if (clean.startsWith('/') && !/^\/compact(\s|$)/.test(clean)) {
@@ -271,6 +280,7 @@ export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
         if (stepped) {
             throw conflict('This helper was stepped into in tmux: send again');
         }
+        const resumed = !children.has(h.id);
         const c = children.get(h.id) ?? launch(h, { spawn });
         const p = c.st.pending.values().next().value;
         if (p && !typed) {
@@ -284,6 +294,10 @@ export async function send(h, text, { typed = false, spawn, tm = tmux } = {}) {
         c.st.turns++;
         setOpen(h.id, true);
         write(c, userLine(clean, later));
+        // a resumed claude that exits before it says anything (not on PATH, a broken session) took the message with it: fail, never "sent"
+        if (resumed && await Promise.race([c.heard.then(() => false), c.exited.then(() => true), sleep(bootMs, false)])) {
+            throw Object.assign(new Error(`This helper's claude could not be resumed, the message was not delivered: ${c.err.trim().split('\n').at(-1) || 'it exited at once'}`), { status: 502 });
+        }
 
         return tmuxName(h.id);
     });

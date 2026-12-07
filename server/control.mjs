@@ -7,7 +7,7 @@ import * as stream from './stream.mjs';
 import { versionWarning, settingsPath, backupSettings } from './setup.mjs';
 import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, promptUp, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
 import { takeResumed } from './idle.mjs';
-import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession } from './tmux.mjs';
+import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession, nearestFolder } from './tmux.mjs';
 
 // Only known sessions, only their recorded cwd.
 async function resumable(id) {
@@ -23,7 +23,12 @@ async function resumable(id) {
     try {
         await stat(s.cwd);
     } catch {
-        throw Object.assign(new Error(`folder is gone: ${s.cwd}`), { status: 409 });
+        const near = nearestFolder(s.cwd);
+        if (!near) {
+            throw Object.assign(new Error(`folder is gone: ${s.cwd}`), { status: 409 });
+        }
+
+        return { ...s, cwd: near, wasCwd: s.cwd }; // resumed there; send() tells Claude
     }
 
     return s;
@@ -156,7 +161,7 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
         if (!typed && questionOpen(pane)) {
             throw conflict(ANSWER_FIRST);
         }
-        const steps = sendSteps(name, text);
+        const steps = sendSteps(name, started && session.wasCwd ? `Your previous folder ${session.wasCwd} is gone; you now run in ${session.cwd}.\n${text}` : text);
         if (questionOpen(pane) && freeTextOption(pane) >= 0 && steps.length === 2 && !steps[0].at(-1).startsWith('/')) {
             await typeAnswer(name, text, { tm, nap });
             answered?.();

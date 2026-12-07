@@ -4,6 +4,8 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: sending to a chat whose folder is gone (a stopped helper's removed worktree) failed with "folder is gone" and lost the message. It now resumes in the worktree's main checkout, else the nearest existing folder, and tells Claude its old folder is gone.
+
 * Fixed: a helper whose final report left a decision to you ("Tell me whether to force-push") without asking it was announced to its chat as finished, so nobody asked you. Such a report now reaches its chat as `needs you`, and the reply check sends it back once to ask with `set_waiting` or AskUserQuestion.
 * A chat's Needs you row shows the numbered options of its reply's Waiting on you block as answer buttons, as it does for `set_waiting` and AskUserQuestion; a click sends that option to the chat.
 * A helper's `set_waiting` question shows its options as buttons on its row; a click sends that option to the helper. Fixed: a headless helper's `set_waiting` could be dropped before it showed.

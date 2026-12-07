@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, realpathSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saverOn, SAVER_RULE } from './saver.mjs';
 import { isManual, isFeature, MANUAL_RULE } from './manual.mjs';
@@ -232,3 +232,17 @@ export function mapNewProjects(sessions, live, map = aliases) {
 export const startingProjects = (sessions, live) => live
     .filter(l => NEW_TMUX.test(l.name) && !sessions.some(s => s.cwd === l.path && s.created >= (l.created ?? 0)))
     .map(l => ({ tmux: l.name, name: l.name.slice('cc-new-'.length), dir: l.path }));
+
+// Where a chat whose folder is gone resumes: its worktree's main checkout, else the nearest existing ancestor; null when none exists.
+export function nearestFolder(cwd, exists = existsSync) {
+
+    const main = cwd.replace(/\/\.claude\/worktrees\/[^/]+(\/.*)?$/, '');
+    for (let d = main; ; d = dirname(d)) {
+        if (exists(d)) {
+            return d;
+        }
+        if (dirname(d) === d) {
+            return exists(cwd) ? cwd : null;
+        }
+    }
+}

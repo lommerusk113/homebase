@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepAside } from './account.mjs';
-import { tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
+import { nearestFolder, tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
 import { wakeClock, autoReopen } from './helpers.mjs';
 import { viewed, quietSince } from './liveness.mjs';
 
@@ -164,12 +164,13 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
         if (await tm(['has-session', '-t', `=${name}`]).then(() => true, () => false)) {
             return false;
         }
-        if (!exists(c.cwd)) {
+        const cwd = nearestFolder(c.cwd, exists);
+        if (!cwd) {
             console.error(`chat ${id.slice(0, 8)}: not resumed, its folder is gone: ${c.cwd}`);
             return false;
         }
         aliases.delete(id); // its old tmux name (cc-new-*, a /clear predecessor's) is gone
-        await tm(['new-session', '-d', ...tmuxSession(id, c.cwd)]); // not waiting for its prompt: opening the chat stays quick
+        await tm(['new-session', '-d', ...tmuxSession(id, cwd)]); // not waiting for its prompt: opening the chat stays quick
         resumed.add(id);
 
         return true;

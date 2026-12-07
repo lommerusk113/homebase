@@ -26,6 +26,10 @@ import { readFileSync } from 'node:fs';
     let f = fake({ live: ['cc-aaaaaaaa'] });
     assert.equal(await send(sid, 'hi', session, f.opts(new Map([[sid, 'cc-aaaaaaaa']]))), 'cc-aaaaaaaa');
     assert.deepEqual(f.keys(), [['has-session', '-t', '=cc-aaaaaaaa'], ...typed('cc-aaaaaaaa', 'hi')]);
+    // a chat resumed in another folder (its own is gone) is told so in the sent text
+    f = fake({ live: [] });
+    await send(sid, 'hi', { ...session, cwd: '/r', wasCwd: '/r/.claude/worktrees/w' }, f.opts(new Map()));
+    assert.ok(f.keys().some(c => c.at(-1) === 'Your previous folder /r/.claude/worktrees/w is gone; you now run in /r.\nhi'));
     // live outside a cc-* tmux, or in one this tmux server lacks: refused, nothing started
     for (const t of [null, 'main', 'cc-gone']) {
         f = fake();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { nearestFolder } from '../../server/tmux.mjs';
 import { idleDecisions, closeIdleChats, closeChat, reopenChat, takeResumed, loadIdleClosed, isIdleClosed, IDLE_CHAT_MS } from '../../server/idle.mjs';
 import { markViewed } from '../../server/liveness.mjs';
 import { helpers } from '../../server/tmux.mjs';
@@ -83,6 +84,21 @@ assert.equal(takeResumed(uuid(1)), true, 'a send right after waits for its promp
 assert.equal(takeResumed(uuid(1)), false, 'once');
 assert.equal(await reopenChat(dir, uuid(1), { tm }), false, 'not closed by Homebase: left alone');
 assert.equal(await reopenChat(dir, uuid(9), { tm }), false);
+
+// a gone folder resumes in the worktree's main checkout, else the nearest existing ancestor; none: refused
+{
+    const has = new Set(['/r', '/r/.claude', '/a']);
+    const ex = p => has.has(p);
+    assert.equal(nearestFolder('/r/.claude/worktrees/x-1', ex), '/r');
+    assert.equal(nearestFolder('/r/.claude/worktrees/x-1/sub', ex), '/r');
+    assert.equal(nearestFolder('/a/b/c', ex), '/a');
+    assert.equal(nearestFolder('/z/y', ex), null);
+    assert.equal(nearestFolder('/r', ex), '/r');
+    await closeIdleChats(dir, [s(7)], [t(7, { path: '/r/.claude/worktrees/w' })], reg(7), { now: T, tm, log: () => {} });
+    calls.length = 0;
+    assert.equal(await reopenChat(dir, uuid(7), { tm, exists: ex }), true);
+    assert.deepEqual(calls[1].slice(0, 6), ['new-session', '-d', '-s', 'cc-00000007', '-c', '/r']);
+}
 
 // a chat a send already resumed is not started twice
 await closeIdleChats(dir, [s(3)], [t(3)], reg(3), { now: T, tm, log: () => {} });

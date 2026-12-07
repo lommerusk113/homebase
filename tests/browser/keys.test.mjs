@@ -60,7 +60,7 @@ export default {
     },
 
     'Enter, Enter on a board row of the session that asks sends nothing': async ({ page, open }) => {
-        await open();
+        await open({}, { stopped: true }); // the unrelated row: the stopped helper the server no longer lists
         await page.waitFor(`document.querySelectorAll('#feed .replies wa-button').length === 3`, { what: 'the numbered options' });
         const row = `[...document.querySelectorAll('#masters tr[data-key]')].find(r => r.textContent.includes('Investigate flaky test'))`;
         await page.waitFor(row, { what: 'the unrelated row' });

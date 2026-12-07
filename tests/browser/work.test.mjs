@@ -138,7 +138,7 @@ export default {
         await open();
         await page.waitFor(`${row(`review:${MR(201)}`)}`, { what: 'the review-requested row' });
         const txt = await page.ev(`${row(`review:${MR(201)}`)}.textContent`);
-        assert.match(txt, /Refactor the tax lookup.*!201.*acme\/alpha.*Ann Reviewer.*2h/);
+        assert.match(txt, /!201.*Refactor the tax lookup.*acme\/alpha.*Ann Reviewer.*2h/);
         assert.ok(await page.ev(`!!${row(`review:${MR(201)}`)}.querySelector('.ci-success')`), 'pipeline shown');
         assert.match(await page.ev(`${row(`review:${MR(202)}`)}.textContent`), /draft/);
         await page.ev(`window.open = (u, t) => { window.__opened = [u, t]; }; ${row(`review:${MR(201)}`)}.click()`);

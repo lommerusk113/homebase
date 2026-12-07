@@ -34,12 +34,12 @@ const label = computed(() => (asks.value != null
         <td class="what">
             <button v-if="replyOf(s)" type="button" class="need-done" title="Mark as handled" aria-label="Mark as handled" @click.stop="markDone(s)">✓</button>
             <template v-if="asks != null">
-                <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<NeedsYou />{{ ' ' }}<bdi>{{ asks }}</bdi></b>
+                <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<bdi>{{ asks }}</bdi>{{ ' ' }}<NeedsYou /></b>
                 <small class="next"><bdi>{{ s.project }}</bdi>{{ ' · ' }}<bdi>{{ title(s) }}</bdi>{{ ` · ${since}` }}</small>
-                <RowQuestion :sid="sid" />
+                <RowQuestion :sid="sid" reserve />
             </template>
             <template v-else>
-                <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<NeedsYou />{{ ' ' }}<ChatName :sid="sid" :what="what" /></b>
+                <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<ChatName :sid="sid" :what="what" />{{ ' ' }}<NeedsYou /></b>
                 <small class="next">{{ hint }}</small>
             </template>
         </td>

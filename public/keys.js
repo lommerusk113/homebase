@@ -67,10 +67,16 @@ const menuOpen = path => !!document.querySelector('wa-dialog[open], wa-dropdown[
 function syncRows(refocus) {
     const all = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(ROWS))], cur = all.find(r => r.dataset.key === focusKey), first = cur || rows()[0];
     all.forEach(r => {
-        r.tabIndex = r === first ? 0 : -1;
-        r.setAttribute('aria-selected', r === cur);
+        // written only on change: every write re-runs style and can close an open native <select>
+        const set = (name, value) => {
+            if (r.getAttribute(name) !== String(value)) {
+                r.setAttribute(name, value);
+            }
+        };
+        set('tabindex', r === first ? 0 : -1);
+        set('aria-selected', r === cur);
         if (r.localName === 'tr') {
-            r.setAttribute('aria-expanded', r.dataset.key === state.selected);
+            set('aria-expanded', r.dataset.key === state.selected);
         }
     });
     if (refocus && cur) {

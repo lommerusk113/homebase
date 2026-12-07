@@ -5,6 +5,7 @@ Notable changes to Homebase, newest first.
 ## Unreleased
 
 * Fixed: a helper reaped while waiting on you, whose claude exited, or whose process died mid-turn is now told to its parent as what it was (needs you / stopped), not as "finished" with an old report; a stopped stream helper is reaped after 30 minutes.
+* Board rows share one look: answer buttons are compact pills (three at most, "+N more in chat", their height reserved so options arriving do not push the board), review rows get a dot and chip like the others, the Needs you word is amber, the selected row has a left bar and rows a hover tint, and the buttons line up in one column. Polls no longer rewrite unchanged row attributes, and a row's Move to select exists only while its menu is open.
 * Fixed: sending to a chat whose folder is gone (a stopped helper's removed worktree) failed with "folder is gone" and lost the message. It now resumes in the worktree's main checkout, else the nearest existing folder, and tells Claude its old folder is gone.
 
 * Fixed: a helper whose final report left a decision to you ("Tell me whether to force-push") without asking it was announced to its chat as finished, so nobody asked you. Such a report now reaches its chat as `needs you`, and the reply check sends it back once to ask with `set_waiting` or AskUserQuestion.

@@ -18,7 +18,7 @@ const chat = useChatClose();
 </script>
 
 <template>
-    <RowMenu>
+    <RowMenu v-slot="{ open }">
         <button v-if="canStepIn(item)" type="button" @click="stepIn(item)">Open chat</button>
         <button type="button" @click="toggle(item)">{{ selected === item.key ? 'Hide details' : 'Show details' }}</button>
         <DiffIcon :item="item" />
@@ -28,6 +28,6 @@ const chat = useChatClose();
         <button v-if="canDismiss(item)" type="button" class="dismiss-btn" title="Hides the row on every device until its helper works again" @click="dismiss(item)">Dismiss · handled elsewhere</button>
         <button v-if="canStop(item)" type="button" class="close-helper-btn stop-btn" :title="`${attachHint(item)} · its unmerged work stays and Re-open brings it back`" @click="stop(item)">Dismiss helper</button>
         <button v-if="!item.helperSession && chat.canClose(item.sessionId)" type="button" class="close-chat-btn stop-btn" title="Ends this row's chat (its Claude) now · opening it or sending to it resumes the conversation" @click="chat.close(item.sessionId)">Dismiss chat</button>
-        <PinPicker />
+        <PinPicker v-if="open" />
     </RowMenu>
 </template>

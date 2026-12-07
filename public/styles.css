@@ -607,7 +607,7 @@ wa-button.c-opt.quiet:hover::part(base) { color:var(--fg); background:none; }
 .rows td { padding:8px 12px; border-top:1px solid var(--line); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-m); }
 .rows tr:first-child td { border-top:0; }
 .rows tr { cursor:pointer; }
-.rows tr:hover { background:var(--hover); }
+.rows tr:hover { background:color-mix(in srgb, var(--fg) 5%, transparent); }
 .rows tr.sel, .rows tr.viewing { background:var(--accent-bg); }
 .rows .what { padding-left:40px; position:relative; } /* the gutter holds the dismiss X, on every row, so titles line up */
 .rows .what wa-button.dismiss-btn { position:absolute; left:6px; top:50%; transform:translateY(-50%); }
@@ -668,7 +668,18 @@ ul.comments li.seen a { color:var(--muted); }
 
 /* keyboard navigation (keys.js) */
 .rows tr[data-key]:focus { outline:none; }
-.rows tr[data-key]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.rows tr[data-key]:focus-visible { outline:none; }
+/* the selected row (j/k, focus): a left bar and a faint tint, no outline that gets cut at the cell edges */
+.rows tr[aria-selected="true"] { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.rows tr[aria-selected="true"] > td:first-child { box-shadow:inset 2px 0 0 var(--accent); }
+/* answer buttons in a row: compact pills (OptButton compact) */
+wa-button.c-opt.compact { display:inline-block; width:auto; min-height:0; font-size:var(--fs-m); }
+wa-button.c-opt.compact::part(base) { min-height:0; height:26px; padding:0 10px 0 4px; gap:6px; border-radius:var(--r-pill); white-space:nowrap; }
+wa-button.c-opt.compact .k { width:18px; height:18px; }
+/* one button size in the action column: they right-align and share a width */
+.rows .act wa-button.act-btn:not(.open-reviewer), .rows .act wa-button.review-btn, .rows .act wa-button.reopen-btn { min-width:84px; }
+/* a review row's action sits beside its title on a phone too */
+@media (max-width:640px) { .rows tr.rv .what { grid-column:1; } .rows tr.rv .act { grid-column:2 / -1; } }
 .keys-help { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0; font-size:var(--fs-m); }
 .keys-help dt { font-family:'JetBrains Mono', monospace; font-weight:500; white-space:nowrap; }
 .keys-help dd { margin:0; color:var(--muted); }
@@ -934,7 +945,7 @@ ul.comments li.seen a { color:var(--muted); }
   .stage .bar i { border:1px solid CanvasText; }
 }
 
-.needs-you-mark::after { content:'Needs you'; font-weight:600; color:var(--accent); }
+.needs-you-mark::after { content:'Needs you'; font-weight:600; color:var(--c-needs); }
 .pin { display:inline-flex; align-items:center; gap:6px; margin-top:2px; }
 .pin-sel { font:inherit; font-size:var(--fs-s); color:var(--muted); background:transparent; border:0; padding:0; max-width:9em; cursor:pointer; opacity:.55; }
 .rows tr:hover .pin-sel, .pin-sel:focus { opacity:1; }

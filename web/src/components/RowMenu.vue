@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A row's menu: shows on the row's hover or focus (always on touch), closes on a pick, outside click or Esc.
-// Slot: the items, plain <button>s. The list is fixed to its button, so a row cell's overflow never clips it; a scroll closes it.
+// Slot: the items, plain <button>s (the slot gets `open`, so a heavy item can mount only once the menu is open). The list is fixed to its button, so a row cell's overflow never clips it; a scroll closes it.
 import { ref, useTemplateRef } from 'vue';
 import { onClickOutside, useEventListener } from '@vueuse/core';
 
@@ -37,7 +37,7 @@ const onKey = (e: KeyboardEvent) => {
         <summary :aria-label="label" :title="label">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
         </summary>
-        <div class="rm-list" role="menu" :style="{ top: `${at.top}px`, right: `${at.right}px` }" @click="open = false"><slot /></div>
+        <div class="rm-list" role="menu" :style="{ top: `${at.top}px`, right: `${at.right}px` }" @click="open = false"><slot :open="open" /></div>
     </details>
 </template>
 

@@ -34,6 +34,7 @@ never('pinned row', [s(1, { items: [{ pinned: true }] })]);
 never('registry busy', [s(1)], [t(1)], Object.assign(reg(1), { busy: new Set([uuid(1)]) }));
 never('attached in a terminal', [s(1)], [t(1, { attached: true })]);
 never('viewed 5 min ago', [s(1)], [t(1)], reg(1), { viewed: new Map([[uuid(1), T - 5 * MIN]]) });
+never('written to 5 min ago (a send, button or answer)', [s(1)], [t(1)], reg(1), { sent: new Map([[uuid(1), T - 5 * MIN]]) });
 never('resumed recently (tmux new)', [s(1)], [t(1, { created: T - 5 * MIN })]);
 never('woke from sleep 5 min ago', [s(1)], [t(1)], reg(1), { awake: T - 5 * MIN });
 never('not our tmux', [s(1, { tmux: 'work' })], [{ name: 'work', path: '/x', created: 0 }], Object.assign(new Map([[uuid(1), 'work']]), { busy: new Set() }));
@@ -131,3 +132,15 @@ helpers.delete(uuid(6));
 await assert.rejects(closeChat(dir, uuid(7), [s(6)], [t(6)], reg(6), { now: T, tm }), e => e.status === 404);
 
 console.log('idle-chats ok');
+
+// a re-open that cannot start (no folder) keeps the closed record, so the next write tries again
+{
+    await closeIdleChats(dir, [s(8)], [t(8)], reg(8), { now: T, tm, log: () => {} });
+    const err = console.error;
+    console.error = () => {};
+    assert.equal(await reopenChat(dir, uuid(8), { tm, exists: () => false }), false);
+    console.error = err;
+    assert.ok(isIdleClosed(uuid(8)), 'still closed: a later write re-opens it');
+    assert.equal(await reopenChat(dir, uuid(8), { tm, exists: () => true }), true);
+    assert.ok(!isIdleClosed(uuid(8)));
+}

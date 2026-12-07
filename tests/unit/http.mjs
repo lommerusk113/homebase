@@ -233,7 +233,7 @@ console.log('ok refreshAll, cached');
     } finally { rs.stop(); }
     console.log('ok remote access');
 
-    // Reads never start a process: opening a closed helper's or an idle-closed chat's transcript leaves both closed (ensureOpen
+    // Reads never start a process: opening a closed helper's or an idle-closed chat's transcript leaves both closed (prepareWrite
     // re-opens them on a write), so no tmux new-session and no stream spawn happens during the GET.
 {
     const closedAt = Date.now(), chat = '00000000-0000-4000-8000-000000000001', helper = '00000000-0000-4000-8000-000000000002', socket = `homebase-test-get-${process.pid}`;

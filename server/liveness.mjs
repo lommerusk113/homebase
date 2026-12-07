@@ -17,9 +17,15 @@ export const viewed = new Map();
 export const markViewed = (id, now = Date.now()) => viewed.set(id, now);
 export const viewedAt = id => viewed.get(id) ?? 0;
 
-// Since when a chat has been quiet: its newest activity, the Mac's wake, a re-open, or a page viewing it (ids: the chat and any
-// id it also ran as). The reaper and the idle closer both count from here.
-export const quietSince = (ids, times, seen = viewed) => Math.max(0, ...times.map(t => t ?? 0), ...ids.map(id => seen.get(id) ?? 0));
+// chat id -> when a write last went to it (idle.mjs prepareWrite: send, answer, interrupt, clear, compact, restart, Homebase's own
+// sends). A message counts as activity from the moment it is typed, not once the transcript shows it.
+export const sent = new Map();
+export const markSent = (id, now = Date.now()) => sent.set(id, now);
+export const sentAt = id => sent.get(id) ?? 0;
+
+// Since when a chat has been quiet: its newest activity, the Mac's wake, a re-open, a page viewing it or a write to it (ids: the
+// chat and any id it also ran as). The reaper and the idle closer both count from here.
+export const quietSince = (ids, times, seen = viewed, wrote = sent) => Math.max(0, ...times.map(t => t ?? 0), ...ids.flatMap(id => [seen.get(id) ?? 0, wrote.get(id) ?? 0]));
 
 /**
  * One snapshot of the raw facts. tmuxList: liveTmux() ({ name, created }) or plain names; reg: liveSessions() (null: unreadable);
@@ -109,7 +115,8 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
         status = base !== 'working' && (child?.state === 'asking' || (alive && s.asking)) ? 'asking' : base !== 'working' && s.needsYou ? 'needs you' : base;
     }
     // a message sent to an idle helper that its transcript doesn't show yet: its turn is about to start, the last reply is old
-    if (h?.sentAt > (s?.lastActivity ?? 0) && now - h.sentAt < START_MS && ['idle', 'waiting', 'needs you'].includes(status)) {
+    const wrote = s?.id ? sentAt(s.id) : h ? sentAt(h.id) : 0;
+    if (wrote > (s?.lastActivity ?? 0) && now - wrote < START_MS && ['idle', 'waiting', 'needs you'].includes(status)) {
         status = 'starting';
         why = 'a message is on its way';
     }

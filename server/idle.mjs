@@ -1,14 +1,13 @@
 // Idle main chats: a chat in Homebase's own cc-* tmux (main, manual or review chat; never a helper, helpers.mjs reaps those)
 // that did nothing for IDLE_CHAT_MS is closed: its tmux and its claude end, its transcript and row stay. Opening it again
-// (GET /api/transcript, which only the open chat polls) resumes it with `claude --resume` where it started; a send resumes
-// it through control.mjs send() anyway. The row's Dismiss closes one at once (closeChat). Which chats Homebase closed is kept in idle-closed.json in the Homebase dir.
+// (GET /api/transcript) only reads; the next write (prepareWrite) resumes it with `claude --resume` where it started. The row's Dismiss closes one at once (closeChat). Which chats Homebase closed is kept in idle-closed.json in the Homebase dir.
 import { readFileSync, existsSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepAside } from './account.mjs';
 import { nearestFolder, tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
 import { wakeClock, autoReopen } from './helpers.mjs';
-import { viewed, quietSince } from './liveness.mjs';
+import { viewed, sent, markSent, quietSince } from './liveness.mjs';
 
 export const IDLE_CHAT_MS = 15 * 60_000;
 const ID = /^[0-9a-f-]{36}$/;
@@ -69,7 +68,7 @@ function keptOpen(t, { ids, chats }, reg) {
 // Quiet time: since the newest activity of its chats, a page viewing one (the open chat polls its transcript, so it never
 // looks idle) or its tmux's start (a chat whose transcript aged out of the listing), and since awake at the earliest (the
 // Mac's wake, helpers.mjs wakeClock).
-export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0, viewed: seen = viewed } = {}) {
+export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0, viewed: seen = viewed, sent: wrote = sent } = {}) {
 
     const out = [];
     if (!list.length || !tmuxList.length || !reg) { // nothing loaded yet, or no registry to tell which claude runs where
@@ -80,7 +79,7 @@ export function idleDecisions(list, tmuxList, reg, { now = Date.now(), awake = 0
         if (keptOpen(t, o, reg)) {
             continue;
         }
-        const last = quietSince([...o.ids, ...o.chats.map(s => s.id)], [t.created, awake, ...o.chats.map(s => s.lastActivity ?? s.updated)], seen);
+        const last = quietSince([...o.ids, ...o.chats.map(s => s.id)], [t.created, awake, ...o.chats.map(s => s.lastActivity ?? s.updated)], seen, wrote);
         if (now - last > IDLE_CHAT_MS) {
             out.push({ id: o.ids[0], tmux: t.name, cwd: t.path, why: `idle for ${IDLE_CHAT_MS / 60_000} min` });
         }
@@ -155,13 +154,16 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
     if (!c) {
         return false;
     }
-    closed.delete(id);
-    await save(dir);
     const name = tmuxName(id);
+    const forget = async () => {
+        closed.delete(id);
+        await save(dir);
+    };
 
     return withLock(name, async () => {
 
         if (await tm(['has-session', '-t', `=${name}`]).then(() => true, () => false)) {
+            await forget(); // a send got there first
             return false;
         }
         const cwd = nearestFolder(c.cwd, exists);
@@ -171,14 +173,25 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
         }
         aliases.delete(id); // its old tmux name (cc-new-*, a /clear predecessor's) is gone
         await tm(['new-session', '-d', ...tmuxSession(id, cwd)]); // not waiting for its prompt: opening the chat stays quick
+        await forget(); // only now: a missing folder or a failed start leaves it closed, to re-open on the next write
         resumed.add(id);
 
         return true;
     });
 }
 
-// Every write path (a send, Continue, step in) re-opens what Homebase closed: a closed helper (its worktree restored; the caller's
-// send or step in starts it) or a main chat closed as idle. Reads (GET /api/transcript) never do. -> whether it re-opened.
-export const ensureOpen = (dir, id) => (helpers.has(id)
-    ? autoReopen(dir, id, { start: false })
-    : reopenChat(dir, id).catch(e => { console.error(`chat resume: ${e.message}`); return false; }));
+// Every write path (send, a question's answer, interrupt, clear, compact, restart, Homebase's own sends, step in) calls this first:
+// it re-opens what Homebase closed (a closed helper, its worktree restored; the caller's send or step in starts it; or a main chat
+// closed as idle) and notes the write, so the idle closer and the reaper count it as activity before the transcript shows it.
+// Reads (GET /api/transcript) never re-open. -> whether it re-opened.
+export async function prepareWrite(dir, id) {
+
+    if (!id) {
+        return false;
+    }
+    markSent(id);
+
+    return helpers.has(id)
+        ? autoReopen(dir, id, { start: false })
+        : reopenChat(dir, id).catch(e => { console.error(`chat resume: ${e.message}`); return false; });
+}

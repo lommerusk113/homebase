@@ -75,7 +75,7 @@ export async function noticeHelpers(list, f, { send = autoSend, now = Date.now()
         }
         const parent = chatIn(list, parentTmux(h))?.id ?? h.parent;
         if (processOf(parent, f).process !== 'running') {
-            continue; // held until a write starts the parent again (idle.mjs ensureOpen)
+            continue; // held until a write starts the parent again (idle.mjs prepareWrite)
         }
         busy.add(h.id);
         try {

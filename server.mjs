@@ -40,7 +40,7 @@ import { setAutoSender } from './server/autosend.mjs';
 import { loadNotices, noticeHelpers } from './server/notices.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
-import { loadIdleClosed, closeIdleChats, closeChat, ensureOpen } from './server/idle.mjs';
+import { loadIdleClosed, closeIdleChats, closeChat, prepareWrite } from './server/idle.mjs';
 import { markViewed, liveFacts, childless } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
@@ -143,7 +143,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     loadSends(DATA_DIR);
     loadSent(DATA_DIR);
     loadRetries(DATA_DIR);
-    setAutoSender((id, text) => send(id, text)); // a canned send: an open question is refused, never declined
+    setAutoSender(async (id, text) => { await prepareWrite(DATA_DIR, id); return send(id, text); }); // a canned send: an open question is refused, never declined
     loadReviewers(DATA_DIR);
     loadReviewsSent(DATA_DIR);
     loadHelpers(DATA_DIR);
@@ -285,7 +285,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                         return deny(403, 'step in from the Mac');
                     }
                     const h = findHelper(q.get('id'));
-                    await ensureOpen(DATA_DIR, h.id); // a closed one re-opens; stepIn starts its tmux
+                    await prepareWrite(DATA_DIR, h.id); // a closed one re-opens; stepIn starts its tmux
                     const name = await stepIn(h);
                     polledSessions.stale();
                     return json({ tmux: name });
@@ -307,7 +307,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     if (parentTmux(h) !== parentOf(list, caller).tmux) {
                         return deny(403, 'not a helper of this chat');
                     }
-                    await ensureOpen(DATA_DIR, h.id); // a closed one re-opens; send() starts it (and waits for its prompt)
+                    await prepareWrite(DATA_DIR, h.id); // a closed one re-opens; send() starts it (and waits for its prompt)
                     await send(h.id, await readBody(req, MAX_SEND));
                     return res.end('sent');
                 }
@@ -573,7 +573,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     const text = toManual ? `${MANUAL_SWITCH}\n\n${body}` : body;
                     let held = false;
                     try {
-                        await ensureOpen(DATA_DIR, chatId); // a closed helper or idle-closed chat re-opens, then send() starts it
+                        await prepareWrite(DATA_DIR, chatId); // a closed helper or idle-closed chat re-opens, then send() starts it
                         await send(chatId, text, null, {
                             answered: () => { said = 'answered'; }, // typed into the open question's text box
                             typed,
@@ -644,6 +644,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 return json({ question: streamer ? streamView(streamer.id).question : await paneQuestion(url.searchParams.get('tmux')) });
             }
             if (streamer && isPost('/api/question')) {
+                await prepareWrite(DATA_DIR, streamer.id);
                 streamAnswer(streamer, Number(url.searchParams.get('option')), url.searchParams.get('label'), { dismiss: url.searchParams.has('dismiss') });
                 polledSessions.stale();
                 return res.end('ok');
@@ -655,18 +656,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
             if (isPost('/api/question')) {
                 const t = url.searchParams.get('tmux');
+                await prepareWrite(DATA_DIR, (await polledSessions()).find(x => x.tmux === t)?.id); // an idle-closed chat re-opens
                 await withLock(t, () => answerQuestion(t, Number(url.searchParams.get('option')), url.searchParams.get('label'), { seen: url.searchParams.get('seen') }));
                 return res.end('ok');
             }
             if (isPost('/api/clear')) {
+                await prepareWrite(DATA_DIR, url.searchParams.get('id'));
                 await clearChat(url.searchParams.get('id'));
                 return res.end('ok');
             }
             if (isPost('/api/compact')) {
+                await prepareWrite(DATA_DIR, url.searchParams.get('id'));
                 await compactChat(url.searchParams.get('id'));
                 return res.end('ok');
             }
             if (isPost('/api/restart')) {
+                await prepareWrite(DATA_DIR, url.searchParams.get('id'));
                 await restartChat(url.searchParams.get('id'));
                 return res.end('ok');
             }
@@ -686,6 +691,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 return json(out);
             }
             if (isPost('/api/interrupt')) {
+                await prepareWrite(DATA_DIR, url.searchParams.get('id'));
                 await interrupt(url.searchParams.get('id'));
                 return res.end('ok');
             }
@@ -782,7 +788,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
             if (url.pathname === '/api/transcript') {
                 const id = url.searchParams.get('id');
-                markViewed(id); // the open chat: never closed as idle (server/idle.mjs). Read-only: a closed chat re-opens on its next write (ensureOpen)
+                markViewed(id); // the open chat: never closed as idle (server/idle.mjs). Read-only: a closed chat re-opens on its next write (prepareWrite)
                 const t = await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max'));
                 if (childless(url.searchParams.get('id'), await liveFacts())) { // its stream child is gone: nothing works
                     Object.assign(t, { working: false, stuck: false });
@@ -822,8 +828,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     } else {
         listenLocal();
     }
-    // The helper reaper (server/helpers.mjs): at start and every 60 s, closes the registered helpers that exited, lost their
-    // parent, idled or waited too long, then the main chats idle for 15 min (server/idle.mjs). The demo touches nothing.
+    // The helper reaper (server/helpers.mjs): at start and every 60 s, closes the registered helpers that exited, idled or
+    // waited too long, then the main chats idle for 15 min (server/idle.mjs). The demo touches nothing.
     // A helper whose turn ended tells its parent (server/notices.mjs), every 5 s; one pass at a time.
     let noticing = null;
     const notice = () => {

@@ -29,4 +29,9 @@ export default async t => {
     await t.view(h.id);
     t.check(t.launches() === before && !t.hasTmux(`cc-${h.id.slice(0, 8)}`), 'opening its chat started no process');
     t.check((await t.helper(h.id)).closedAt, 'opening its chat left it closed');
+
+    // a write that is not a send re-opens an idle-closed chat too: an answer to its question
+    t.check(t.idleClosed().includes(parent.id) && !t.hasTmux(parent.tmux), 'the parent is still idle-closed');
+    await t.api(`/api/question?tmux=${parent.tmux}&option=0&label=x`, { method: 'POST' }).catch(() => {}); // nothing to answer in the fake: the re-open is what counts
+    await t.until('answer to an idle-closed chat re-opens it', () => t.hasTmux(parent.tmux) && !t.idleClosed().includes(parent.id));
 };

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, statSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { facts } from '../../server/liveness.mjs';
+import { facts, markSent, sent } from '../../server/liveness.mjs';
 import { autoReopen, loadHelpers, startHelper, closeHelper, parentOf, parentTmux, findHelper, helperView, writeToken, nestHelpers, reapDecisions, reapHelpers, readHelper, reopenHelper, isHidden, pruneHelpers, PER_PARENT, TOTAL, START_MS } from '../../server/helpers.mjs';
 import { loadIdleClosed } from '../../server/idle.mjs';
 import { helpers, HELPER_RULE, tmuxSession } from '../../server/tmux.mjs';
@@ -456,7 +456,8 @@ console.log('ok helper parent survives /clear');
     assert.equal(r.reportRead, T - M);
     assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess(), live, T), [{ id: uuid(1), why: 'finished: its report was read' }]);
     assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ lastReplyAt: T }), live, T), [], 'a newer reply than the one read: stays');
-    assert.deepEqual(reapDecisions(new Map([[r.id, { ...r, sentAt: T - M / 2 }]]), sess(), live, T), [], 'sent a message after the reply: stays');
+    assert.deepEqual((markSent(r.id, T - M / 2), reapDecisions(new Map([[r.id, r]]), sess(), live, T)), [], 'sent a message after the reply: stays');
+    sent.delete(r.id);
     assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ needsYou: true }), live, T), [], 'waits on the user: stays');
     assert.deepEqual(reapDecisions(new Map([[r.id, r]]), sess({ status: 'working' }), live, T), [], 'mid-task: stays');
 }

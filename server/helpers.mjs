@@ -13,7 +13,7 @@ import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, w
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
 import { streamDriver, startChild, closeChild } from './stream.mjs';
-import { liveState, quietSince, START_MS, EXITED, STOPPED } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
+import { liveState, quietSince, sentAt, START_MS, EXITED, STOPPED } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
 
 const run = promisify(execFile);
 const gitRun = (args) => run('git', args, { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -270,7 +270,7 @@ export async function reopenHelper(dir, ref, { tm = tmux, git = gitRun, exists =
     });
 }
 
-// A write to a closed helper (idle.mjs ensureOpen: a send, step in) re-opens it by itself; a removed worktree is added back.
+// A write to a closed helper (idle.mjs prepareWrite: a send, step in) re-opens it by itself; a removed worktree is added back.
 // start: false for a send (control.mjs starts the session and waits for its prompt). -> whether it re-opened.
 export async function autoReopen(dir, id, opts = {}) {
 
@@ -329,7 +329,7 @@ export function reapDecisions(registry, list, f, now = Date.now(), awake = 0) {
         // ponytail: an empty tmux list can be tmux failing to answer, so a tmux helper counts as exited only while some tmux is listed
         const finished = v.outcome === 'finished';
         const why = v.status === 'exited' && f.tmux.size ? EXITED
-            : finished && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
+            : finished && h.reportRead && h.reportRead === v.replyAt && v.replyAt > sentAt(h.id) ? 'finished: its report was read'
                 : finished && quiet > IDLE_MS ? 'idle for 30 min'
                     : v.status === 'stopped' && quiet > IDLE_MS ? STOPPED
                         : v.outcome === 'needs-you' && quiet > WAITS_MS ? 'waited on you for 24 h'
@@ -379,7 +379,7 @@ export async function reapHelpers(dir, list, f, now = Date.now(), close = (id, w
     return closed;
 }
 
-// What a closed helper's composer says (a message re-opens it, idle.mjs ensureOpen), and a send that skipped the re-open answers.
+// What a closed helper's composer says (a message re-opens it, idle.mjs prepareWrite), and a send that skipped the re-open answers.
 export const closedNote = h => `Closed — a message re-opens it${h.branch ? ` on branch ${h.branch}` : ''}`;
 
 // Board nesting: a registered helper's chat gets parentId (left out of the chat list; Back returns to the parent) and helper,

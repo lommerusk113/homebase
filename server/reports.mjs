@@ -16,12 +16,17 @@ const valid = r => !!r && PHASES.includes(r.phase) && (r.mr == null || (typeof r
     && (r.options == null || (Array.isArray(r.options) && r.options.length <= MAX_OPTIONS && r.options.every(o => typeof o === 'string' && o.length <= MAX)));
 
 // The chats whose MCP said it runs (their tmux name, or session id without one): their waiting state is set_waiting's alone,
-// their reply text is not parsed for it (sessions.mjs attachReports).
-// ponytail: in memory; after a restart a chat counts again from its MCP's next tool call, and its reply text is read until then
+// their reply text is not parsed for it (sessions.mjs attachReports, items.mjs, notices.mjs). In mcp.json next to reports.json,
+// so a reload keeps knowing it for idle and closed chats that never say hello again.
 export const mcpChats = new Set();
+export const isMcp = s => mcpChats.has(s.tmux) || mcpChats.has(s.id);
 export const markMcp = key => {
-    if (typeof key === 'string' && key && key.length <= 100) {
+    if (typeof key === 'string' && key && key.length <= 100 && !mcpChats.has(key)) {
         mcpChats.add(key);
+        if (savedIn) {
+            const dir = savedIn;
+            writeFile(join(dir, 'mcp.json'), JSON.stringify([...mcpChats].slice(-1000)), { mode: 0o600 }).catch(() => {}); // ponytail: the newest 1000 only
+        }
     }
 };
 
@@ -49,6 +54,12 @@ export function loadReports(dir) {
 
     savedIn = dir;
     reports.clear();
+    mcpChats.clear();
+    try {
+        for (const k of JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))) {
+            mcpChats.add(k);
+        }
+    } catch {}
     try {
         for (const [id, r] of Object.entries(JSON.parse(readFileSync(join(dir, 'reports.json'), 'utf8')))) {
             if (valid(r) && (r.mr == null || r.mr.startsWith('https://')) && Number.isFinite(r.at)) { // as report() checks it: a hand-edited entry never takes the board down

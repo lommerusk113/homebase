@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { handle, tools, serve, TOOLS } from '../../bin/homebase-mcp.mjs';
 import { mcpFlag, claudeLine } from '../../server/tmux.mjs';
-import { report, reports, mcpChats, markMcp } from '../../server/reports.mjs';
+import { noticeOf } from '../../server/notices.mjs';
+import { report, reports, mcpChats, markMcp, isMcp, loadReports } from '../../server/reports.mjs';
 import { attachReports } from '../../server/sessions.mjs';
 import { callerChat } from '../../server/helpers.mjs';
 import { chatState } from '../../server/liveness.mjs';
@@ -106,6 +107,7 @@ import { chatState } from '../../server/liveness.mjs';
 {
     // set_waiting: a needs-you report with options; the chat waits on you with them, and only so once its MCP runs
     const dir = mkdtempSync(join(tmpdir(), 'hb-mcpr-'));
+    loadReports(dir);
     await report(dir, 'w1', { phase: 'needs-you', text: 'Ship it?', options: [' Yes ', 'No'] }, 10);
     assert.deepEqual(reports.get('w1'), { phase: 'needs-you', mr: null, text: 'Ship it?', options: ['Yes', 'No'], at: 10 });
     await assert.rejects(report(dir, 'w1', { phase: 'needs-you', text: 'x', options: ['1', '2', '3', '4', '5'] }), { status: 400 });
@@ -130,6 +132,13 @@ import { chatState } from '../../server/liveness.mjs';
     markMcp(null);
     markMcp('x'.repeat(101));
     assert.equal(mcpChats.size, 1, 'only a tmux name or session id is kept');
+    // a reload keeps it: MCP chats read from mcp.json, and their decision-like reply is no needs you note
+    await new Promise(r => setTimeout(r, 50));
+    loadReports(dir);
+    assert.ok(isMcp({ tmux: 'cc-m1' }) && !isMcp({ tmux: 'cc-p1' }), 'MCP-ness survives loadReports');
+    const h = { id: 'm1', tmux: 'cc-m1', title: 'T' };
+    assert.equal(noticeOf(h, { status: 'idle', replyAt: 5, reply: 'Done.\n\nShould I push it?' }).key, 'done@5', 'MCP chat: asksDecision is not read');
+    assert.equal(noticeOf({ ...h, id: 'p1', tmux: 'cc-p1' }, { status: 'idle', replyAt: 5, reply: 'Done.\n\nShould I push it?' }).key, 'needs@5@');
     mcpChats.clear();
     rmSync(dir, { recursive: true });
     console.log('ok mcp waiting');

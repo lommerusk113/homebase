@@ -4,7 +4,7 @@
 // A watcher polls /api/sessions and /api/helpers?all=1 (both read-only: no "viewed", no report read) and keeps the timeline of
 // states, which the runner prints when a step fails.
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, readdirSync, renameSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +132,8 @@ export async function world(name, { fixture = false } = {}) {
                 const d = Math.min(4 * 60_000, ms - done);
                 done += d;
                 offset += d;
-                writeFileSync(clock, String(offset));
+                writeFileSync(`${clock}.tmp`, String(offset));
+                renameSync(`${clock}.tmp`, clock); // atomic: the server never reads it half written
                 await sleep(100);
                 await every?.();
                 await sleep(3 * REAP_MS);

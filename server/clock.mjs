@@ -12,9 +12,9 @@ if (file) {
         if (t - readAt > 50) { // ponytail: re-read at most every 50 ms; a test waits longer than that after moving the clock
             readAt = t;
             try {
-                offset = Number(readFileSync(file, 'utf8')) || 0;
+                offset = Number(readFileSync(file, 'utf8')) || offset; // an empty read is a write in flight: keep the last offset, never jump back
             } catch {
-                offset = 0;
+                // unreadable for now: keep the last offset
             }
         }
 

@@ -49,12 +49,13 @@ export function saveChecks(project, body, d = dir()) {
     return { commands: all[project] };
 }
 
-// The settings file Homebase hands to chats it starts (claude --settings): only the Stop hook, never ~/.claude/settings.json.
+// The settings file Homebase hands to chats it starts (claude --settings): only the Stop hooks (checks, reply lint), never ~/.claude/settings.json.
 export function settingsFlag(d = dir(), root = fileURLToPath(new URL('..', import.meta.url))) {
 
     const quote = s => `'${s.replace(/'/g, `'\\''`)}'`;
     const file = join(d, 'checks-settings.json');
-    const settings = { hooks: { Stop: [{ hooks: [{ type: 'command', command: `node ${quote(join(root, 'hooks', 'checks.mjs'))}`, timeout: 330 }] }] } };
+    const hook = (name, timeout) => ({ type: 'command', command: `node ${quote(join(root, 'hooks', name))}`, timeout });
+    const settings = { hooks: { Stop: [{ hooks: [hook('checks.mjs', 330), hook('replylint.mjs', 10)] }] } };
     try {
         if (!existsSync(file) || readFileSync(file, 'utf8') !== JSON.stringify(settings)) {
             write(file, settings);

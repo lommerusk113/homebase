@@ -42,6 +42,7 @@ const needsYou = {
     'rate-limit': [null, stopped('rate-limit')],
     interrupted: [null, stopped('interrupted')],
     closed: [null, stopped('closed')],
+    asks: [null, stopped('asks')],
     silent: [null, stopped('silent')],
     changes: [{ state: 'open', unresolved: 1 }, done],
     failing: [{ state: 'open', ci: 'failing' }, done],

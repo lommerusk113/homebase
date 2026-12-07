@@ -589,6 +589,7 @@ export function summarize(entries, ageMs, marker = null, live = null) {
         stepAt: step?.at ?? null, // when that call started, for "for 2m" on the Now line
         queued: queuedPrompts(entries).map(q => q.text),
         lastPrompt: textOf(entries.findLast(isHumanPrompt)),
+        lastTypedAt: Date.parse(entries.findLast(isHumanPrompt)?.timestamp) || null, // yours or Homebase's, never a task notification: a helper's hand-back (notices.mjs)
         lastPromptAt: Date.parse(entries.findLast(isPrompt)?.timestamp) || null, // ends a doing report (attachReports)
         lastInputAt: lastInputAt(entries), // ends a needs-you report
         lastReply: textOf(entries.findLast(isReply)),

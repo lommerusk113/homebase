@@ -294,7 +294,7 @@ export function helperView(h, list, f, now = Date.now()) {
     return {
         ...h, status: st.status, outcome: st.outcome, done: st.done, why: st.why, driver: st.driver,
         topic: s?.topic ?? null, now: s?.now ?? null, step: s?.step ?? null, question: s?.question ?? null,
-        tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, lastActivity: s?.lastActivity ?? null
+        tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, typedAt: s?.lastTypedAt ?? null, lastActivity: s?.lastActivity ?? null
     };
 }
 

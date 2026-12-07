@@ -54,6 +54,12 @@ const list = (extra = {}) => [{ id: P, tmux: 'cc-00000090', lastActivity: now },
     assert.deepEqual(await noticeHelpers(list({ needsYou: true, lastReplyAt: now + 1 }), F(), { send: failing, now }), [], 'a refused send');
     assert.deepEqual(await noticeHelpers(list({ needsYou: true, lastReplyAt: now + 1 }), F(), { send, now }), [h.id], 'is tried again');
     assert.match(sent.at(-1)[1], /needs you/);
+    // a finished background task starts a turn of its own (a <task-notification>, no prompt of yours): its new reply restates the
+    // hand-back, so no second note; the next real prompt's reply is told
+    const handBack = { lastTypedAt: now + 2, lastReplyAt: now + 3, lastReply: '**TLDR:** checks pass. Merge it.' };
+    assert.deepEqual(await noticeHelpers(list(handBack), F(), { send, now }), [h.id], 'a hand-back');
+    assert.deepEqual(await noticeHelpers(list({ ...handBack, lastReplyAt: now + 4, lastReply: '**TLDR:** all checks pass. Merge it.' }), F(), { send, now }), [], 'a task notification turn: no second note');
+    assert.deepEqual(await noticeHelpers(list({ lastTypedAt: now + 5, lastReplyAt: now + 6 }), F(), { send, now }), [h.id], 'the next prompt\'s reply is told');
     helpers.clear();
 }
 console.log('notices ok');

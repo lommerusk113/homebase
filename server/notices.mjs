@@ -1,6 +1,6 @@
 // Helper notices: when a helper's turn ends (finished, or it waits on you), the server types one note into its parent chat,
 // `Helper "<title>" finished: <TLDR>` or `Helper "<title>" needs you`, through autosend.mjs, so it is logged as Homebase's own
-// note. One per reply: helper id -> the key of the last one told, in notices.json in the Homebase dir, so a reload never repeats
+// note. One per hand-back (the reply to a message typed into it; a turn a background task's notification began restates it): helper id -> the key of the last one told, in notices.json in the Homebase dir, so a reload never repeats
 // it. A parent that isn't running (closed as idle, its tmux gone) is not started for it: the note waits until a write starts it.
 // A helper closed on request tells nobody. A reply that leaves a decision to the user ("Tell me whether…") is a needs you, never
 // a finished report (only for a chat without the MCP: set_waiting and the reply lint own it otherwise), even when the helper forgot to ask it (replylint.mjs blocks that once). Run on the reaper tick (server.mjs).
@@ -39,8 +39,10 @@ export function noticeOf(h, v) {
 
     const read = `(homebase helper read ${h.id.slice(0, 8)})`;
     const needs = key => ({ key, text: `Helper "${h.title}" needs you ${read}` });
+    // one hand-back per message typed into it: a turn a finished background task began (a task notification) only restates it
+    const turn = v.typedAt && v.typedAt <= (v.replyAt ?? 0) ? v.typedAt : v.replyAt;
     if (v.outcome === 'needs-you') {
-        return needs(`needs@${v.replyAt}@${v.question ?? ''}`);
+        return needs(`needs@${turn}@${v.question ?? ''}`);
     }
     if (v.outcome === 'exited' || v.outcome === 'stopped') {
         return { key: `${v.outcome}@${v.replyAt ?? 0}`, text: `Helper "${h.title}" stopped: ${v.outcome === 'exited' ? EXITED : STOPPED} ${read}` };
@@ -49,11 +51,11 @@ export function noticeOf(h, v) {
         return null;
     }
     if (!isMcp(h) && asksDecision(v.tldr ? `**TLDR:** ${v.tldr}` : v.reply)) {
-        return needs(`needs@${v.replyAt}@`);
+        return needs(`needs@${turn}@`);
     }
     const said = oneLine(v.tldr || v.reply?.split('\n').find(l => l.trim()) || 'no reply text');
 
-    return { key: `done@${v.replyAt}`, text: `Helper "${h.title}" finished: ${said} ${read}` };
+    return { key: `done@${turn}`, text: `Helper "${h.title}" finished: ${said} ${read}` };
 }
 
 /** One pass: sends each due note to its running parent. f: liveness facts. -> the helper ids told. */

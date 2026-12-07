@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: a helper's background task finishing after its report sent its chat another "finished" note each time; it is now one note per message the helper got.
 * Fixed: reloading Homebase (`npm run ship`) interrupted every helper mid-turn, killing its running command, and could leave it "stopped". Helpers' claudes now run detached and the new server takes them over where they were; only a helper whose claude really died is resumed with a note to carry on.
 * On a phone the header fits: the Needs you pill shows just its count, the Issues link is gone (the bottom bar has it) and the newer-session note is an icon button with its text as the tooltip. The board's "How to read this" legend moved behind a "?" next to the first section header and is no longer cut off.
 * Fixed: the open chat could disagree with its board row: after a crash it showed a question whose buttons reached no process, and it said "Claude needs your answer" or showed answer buttons the row didn't (and the other way round). The open chat now shows the row's state: its question, working, stuck and what it waits on you for. Notifications say the question it waits on, not its whole last reply.

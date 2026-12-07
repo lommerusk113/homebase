@@ -33,12 +33,12 @@ import { agent, glabMr, nextOf, colOf, actOf } from './helpers.mjs';
 }
 
 {
-    // an issue somebody already works on is found in any chat of the project: by a work item (branch, title, MR issue) or a running or queued prompt
+    // an issue somebody already works on is found in any chat of the project: by a work item (branch, title, MR issue); a prompt naming it is nobody
     const { issueWork } = await import('../../web/src/lib/board.ts');
     const sub = { key: 'agent-1', sessionId: 'a', title: 'Dark mode', branch: '7-dark-mode', column: 'doing' };
     const a = { id: 'a', status: 'idle', items: [sub] }, b = { id: 'b', status: 'working', now: 'refactor', queued: ['then take on #8'] };
     assert.deepEqual(issueWork('7', [b, a]), { sessionId: 'a', key: 'agent-1' });
-    assert.deepEqual(issueWork('8', [a, b]), { sessionId: 'b', key: null });
+    assert.equal(issueWork('8', [a, b]), null, 'a queued prompt naming #8 does not take it');
     assert.equal(issueWork('70', [a, b]), null);
     assert.equal(issueWork('9', [a, b]), null);
     assert.equal(issueWork('7', [{ id: 'a', items: [{ ...sub, column: 'closed' }] }]), null, 'an MR closed without merging is no work on it');

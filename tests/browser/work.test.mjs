@@ -74,7 +74,7 @@ export default {
         assert.deepEqual(await page.ev(groups), {
             // newest work first (MRs by creation, helpers by start; docs/row-states.md), then review requests, then the chats; the master's last reply asks for a decision
             'needs-you': [MR(104), MR(102), ...[MR(201), MR(202)].map(u => `review:${u}`), `asking:${IDS.master}`], // my own !102 review request is dropped; ready to merge needs you
-            doing: [MR(105), MR(101), `starting:${IDS.worker}:7`], // placeholders after the item rows
+            doing: [MR(105), MR(101), `working:${IDS.worker}`], // the chat rows after the item rows; its queued "#7" makes no starting row
             waiting: [MR(107), MR(106), MR(103)],
             done: ['agent-notes', MR(100)] // finished, merged and closed, in the Done slide-in
         });

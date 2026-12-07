@@ -120,18 +120,12 @@ export default {
         assert.deepEqual(page.posts.filter(p => p.url.includes('/api/issues/start') || p.url.includes('/api/send')), []);
     },
 
-    'an issue another chat of the project already took on offers that chat, never a second Implement': async ({ page, open }) => {
+    'a chat merely naming an issue in a prompt does not take it: the card still offers Implement': async ({ page, open }) => {
         await open({ tab: 'issues' });
-        const btn = `document.querySelector('#issues .card[data-key="issue:7"] .act-btn')`;
         await page.waitFor(`document.querySelector('#issues .card[data-key="issue:30"] .act-btn:not([disabled])')`, { what: 'the cards' });
-        assert.equal(await page.ev(`document.querySelector('#issues .card[data-key="issue:7"]').dataset.msg ?? null`), null, 'the a key has nothing to send');
-        await page.click('#issues .card[data-key="issue:7"] .act-btn');
-        await page.waitFor(`localStorage.getItem('chat') === '${IDS.worker}'`, { what: 'the chat that queued #7' });
-        await page.click('#issues .card[data-key="issue:7"] .tt');
-        await page.waitFor(`document.querySelector('#issues .card.open[data-key="issue:7"] .act-btn')`, { what: 'the open card' });
-        await page.click('#issues .card.open[data-key="issue:7"] .act-btn');
-        assert.deepEqual(page.posts.filter(p => p.url.includes('/api/send')), []);
-        assert.ok(await page.ev(`!!${btn}`));
+        // the worker chat's queued prompt names #7: only a work item or the chat Start made in #7's worktree takes it
+        assert.equal(await page.ev(`document.querySelector('#issues .card[data-key="issue:7"]').dataset.msg ?? null`), 'Assign #7 to me first (it is unassigned), then implement it.');
+        assert.notEqual(await page.ev(`document.querySelector('#issues .card[data-key="issue:7"] .st').textContent`), 'in progress');
     },
 
     'a on an issue card asks first, and only the dialog button sends': async ({ page, open }) => {

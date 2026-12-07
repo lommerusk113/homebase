@@ -1,7 +1,7 @@
 // Start on an issue, the view stays: with chat A open, Start on #30 starts its chat in the background. The open chat and the saved
 // binding stay A, a row for the new chat appears and the card reads "starting…". A poll that misses A leaves the pane on A
-// and saves nothing. Phase 6: the card reads "in progress" once that chat works (today it falls back to "not started"), and chat B
-// merely naming #6 in its prompt makes no "starting" row and leaves #8's card alone.
+// and saves nothing. The card reads "in progress" once that chat works (it is in #30's worktree), and chat B merely naming #6 in
+// its prompt makes no "starting" row and leaves #6's card alone.
 // The server's own start (worktree, tmux, trust dialog) is played here when the page posts it: startIssue has its unit tests.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -71,8 +71,7 @@ export default async t => {
     page.route = before;
     t.check(missing.open === A && missing.bound === A, `a poll missing A left the pane and the binding on A (open ${missing.open}, saved ${missing.bound})`);
 
-    t.phase(6, 'issue rows and cards from the Start-issue record or worktree, never from a prompt naming #N');
-    // today the card needs a keyed work item on #30 (an MR), so a started chat without one reads "not started" again once the start returns
+    // issue rows and cards from the Start-issue record or worktree, never from a prompt naming #N
     t.check(samples.some(x => x.st === 'in progress'), `the card read in progress (${[...new Set(samples.map(x => x.st))].join(' → ')})`);
     t.check(samples.every(x => x.st !== 'in progress' || x.working || samples.slice(0, samples.indexOf(x)).some(y => y.working)), 'in progress only once the new chat worked');
     const card6 = await page.ev(cardState(6)); // Ann's #6: no MR covers it

@@ -90,7 +90,7 @@ Each send is in the send log (`sends.json`), so the feed, reports and holds trea
 | asking (question, permission prompt), or its last reply says `needs you` (*text*: the topic line or a Waiting on you block), and no MR row stands for it | Needs you |
 | its turn died mid-way and you haven't opened it | Needs you |
 | working | Doing |
-| working, and its running or queued prompt names an issue (`#N`, *text*) no row covers yet | Doing, as `#N · starting…` instead of its working row |
+| working, started by Start issue in that issue's worktree (`.claude/worktrees/<N>-…`), and no row covers issue N yet; a prompt merely naming `#N` never counts | Doing, as `#N · starting…` instead of its working row |
 
 ## Order inside a group
 

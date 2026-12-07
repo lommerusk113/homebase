@@ -25,33 +25,29 @@ export function sessionTopic(s: Pick<Session, 'topic' | 'lastPrompt'>): string {
     return excerpt(s.lastPrompt) || 'No prompt yet';
 }
 
-// The issues (#N) a chat's running or queued prompts name.
-const askedIssues = (s: Session): string[] => [...new Set([s.status === 'working' ? s.now : null, ...(s.queued ?? [])].flatMap(t => [...(t ?? '').matchAll(/(?<![\w&!#])#(\d+)\b/g)].map(m => m[1])))];
-
 // A work item is on issue n: its MR's issue, "#n" in its title, or a branch named "n-…".
 const covers = (x: WorkItem, n: string): boolean => String(x.prState?.issue ?? '') === n || new RegExp(`#${n}(?!\\d)`).test(x.title ?? '') || !!x.branch?.startsWith(`${n}-`);
-
-/** Issues (#N) the session's running or queued prompts name that no work item covers yet: placeholder rows in Doing. items: the project's items. */
-export function startingIssues(s: Session, items: WorkItem[]): string[] {
-    if (/-review-\d+$/.test(s.tmux ?? '')) {
-        return []; // a review chat's "PR #42" is a PR, not an issue it is starting
-    }
-
-    return askedIssues(s).filter(n => !items.some(x => covers(x, n)));
-}
 
 /** The issue a chat Homebase started on it owns: its tmux started in that issue's worktree (.claude/worktrees/<n>-…). null for a helper, a feature chat or any other chat. */
 export const issueChat = (s: Pick<Session, 'home' | 'parentId' | 'sidechain' | 'feature'>): string | null =>
     (s.parentId || s.sidechain || s.feature ? null : s.home?.match(/\/\.(?:claude\/)?worktrees\/(\d+)-[^/]+\/?$/)?.[1] ?? null);
 
+/** The issue a chat Homebase started on it (issueChat) works on while no work item covers it yet: a "#N · starting…" row in Doing. Never from a prompt naming #N. */
+export function startingIssues(s: Session, items: WorkItem[]): string[] {
+
+    const n = issueChat(s);
+
+    return n && (s.status === 'working' || s.queued?.length) && !items.some(x => covers(x, n)) ? [n] : [];
+}
+
 // Who already works on issue n in these sessions (one project's): the work item on it (not one whose MR is merged or was closed),
-// else the chat whose running or queued prompt names it. null when nobody does.
+// else the chat Homebase started on it (its worktree). null when nobody does. A prompt that merely names #n is nobody.
 export function issueWork(n: string, sessions: Session[]): { sessionId: string | null, key: string | null } | null {
     const item = sessions.flatMap(s => s.items || []).find(x => x.column !== 'done' && x.column !== 'closed' && covers(x, n));
     if (item) {
         return { sessionId: item.sessionId, key: item.key };
     }
-    const s = sessions.find(s => askedIssues(s).includes(n) || issueChat(s) === n);
+    const s = sessions.find(s => issueChat(s) === n);
 
     return s ? { sessionId: s.id, key: null } : null;
 }

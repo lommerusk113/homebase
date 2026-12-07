@@ -20,8 +20,8 @@ const open = computed(() => openIid.value === props.card.iid);
 const work = computed(() => workOn(props.card));
 // what the a key confirms and sends, through the card's .act-btn; nothing when a chat already works on it
 const msg = computed(() => (work.value ? undefined : message(props.card)));
-// "in progress" only for a live board row; a chat that merely named the issue keeps the card's own state
-const state = computed(() => (work.value?.key != null ? STATES.doing : starting(props.card) ? 'starting…' : STATES[props.card.st]));
+// "in progress" for a work item on it or the chat Homebase started on it (issueWork: never a chat that merely named it)
+const state = computed(() => (work.value ? STATES.doing : starting(props.card) ? 'starting…' : STATES[props.card.st]));
 </script>
 
 <template>

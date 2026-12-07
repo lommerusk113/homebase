@@ -12,7 +12,7 @@ const panel = useInjected(PanelKey);
 <template>
     <nav class="ch-tabs" aria-label="Chats">
         <button v-for="t in tabs" :key="t.id" class="ch-tab" type="button" :aria-current="t.current ? 'page' : undefined"
-                :title="t.name" @click="pick(t)">
+                :title="`${t.name} · ${t.kind}`" @click="pick(t)">
             <StateDot :state="t.state" />
             <span class="ch-tab-name">{{ t.name }}</span>
             <ChatTag :kind="t.kind" />
@@ -33,4 +33,5 @@ const panel = useInjected(PanelKey);
 .ch-tab-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .ch-more { flex:none; height:30px; padding:0 10px; border-radius:8px; font-size:13px; color:var(--muted); white-space:nowrap; }
 @media (max-width: 900px) { .ch-tab, .ch-more { height:44px; } }
+@media (max-width: 640px) { .ch-tab :deep(.chat-tag) { display:none; } .ch-tab { padding:0 8px; } } /* the kind is in the tooltip's place on a phone: the title gets the room */
 </style>

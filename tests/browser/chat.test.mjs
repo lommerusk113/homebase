@@ -212,16 +212,17 @@ export default {
         assert.ok(gap >= 0, `the working band covers ${-gap}px of the transcript`);
     },
 
-    'a listed choice shows its options under the TLDR while folded, one chip each, and a chip sends its label': async ({ page, open, IDS, answerPosts }) => {
+    'a listed choice folds its options list under its chips, one chip each, and a chip sends its label': async ({ page, open, IDS, answerPosts }) => {
         const items = chatItems([{ type: 'assistant', timestamp: '2026-11-14T10:00:00.000Z', message: { content: [{ type: 'text',
             text: '**▸ Database · needs you**\n\nThe schema works on both, migrations differ.\n\nWhich one should be the default?\n1. **Postgres** (Recommended) — what prod runs\n2. **SQLite** — no server\n\n**TLDR:** pick the default database, **Postgres** recommended' }] } }]);
         await open();
         await ready(page);
         page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         const b = bubble('pick the default database');
-        await page.waitFor(`${b}?.querySelector('.b-options')`, { what: 'the options outside the fold' });
-        assert.equal(await page.ev(`${b}.querySelector('.body:not(.b-options)').hidden`), true, 'the rest is folded');
-        assert.match(await page.ev(`${b}.querySelector('.b-options').textContent`), /Which one should be the default\?[\s\S]*Postgres[\s\S]*SQLite/);
+        await page.waitFor(`${b}?.querySelector('.replies wa-button')`, { what: 'the chips' });
+        assert.equal(await page.ev(`!!${b}.querySelector('.b-options')`), false, 'the chips stand for the list: it is not shown twice');
+        assert.equal(await page.ev(`${b}.querySelector('.body').hidden`), true, 'the rest is folded');
+        assert.match(await page.ev(`${b}.querySelector('.body').textContent`), /Which one should be the default\?[\s\S]*Postgres[\s\S]*SQLite/, 'the list is in the fold');
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#feed .replies wa-button')].map(c => [c.firstChild.textContent, c.querySelector('.rec')?.textContent, c.getAttribute('appearance')])`),
             [['Postgres', 'Recommended', 'accent'], ['SQLite', null, 'outlined']], 'one chip per option, the recommended one primary');
         await page.click('#feed .replies wa-button:last-child');

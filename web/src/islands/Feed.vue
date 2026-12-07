@@ -11,6 +11,7 @@ import { useUnfold } from '@/composables/useUnfold';
 import { useUnread } from '@/composables/useUnread';
 import FeedPlace from './Feed/FeedPlace.vue';
 import FeedHead from './Feed/FeedHead.vue';
+import FeedTitle from './Feed/FeedTitle.vue';
 import FeedItem from './Feed/FeedItem.vue';
 import FeedSkeleton from './Feed/FeedSkeleton.vue';
 import NoChat from './Feed/NoChat.vue';
@@ -29,6 +30,7 @@ provide(UnreadKey, useUnread());
 
 <template>
     <FeedPlace :scroller="scroller">
+        <FeedTitle />
         <FeedHead />
         <FeedItem v-for="row in view.rows" :key="row.key" :row="row" />
         <FeedSkeleton v-if="view.loading" />

@@ -30,6 +30,7 @@ async function pick(e: Event, label: string, n: number) {
             :key="n"
             :label="label"
             :n="n"
+            :desc="row.item.ask?.options.find(o => o.label === label)?.desc"
             :disabled="sending !== null"
             :loading="sending === n"
             @click="pick($event, label, n)"

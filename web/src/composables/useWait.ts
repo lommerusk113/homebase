@@ -6,7 +6,8 @@ import { useSend } from './useSend';
 /** The reply the strip is about, its question and options (the server's waits when the reply has no Waiting on you block), and what answers it. `key` changes when the strip has to show something new. */
 interface Waiting { key: string; sid: string; reply: ChatItem; items: ChatItem[]; question: string; options: { label: string; desc: string }[] }
 
-const waiting = shallowRef<Waiting | null>(null);
+/** Also read by the feed: the reply the strip answers folds its own options list. */
+export const waiting = shallowRef<Waiting | null>(null);
 
 // refreshChat hands over what it found: Claude's newest reply while the server says the chat waits on the user's reply
 // (data.waits, the board's state). The ask card takes its place (data.asking).

@@ -59,10 +59,12 @@ function read() { // a click or the focus arriving: reading by keyboard counts, 
 </template>
 
 <style scoped>
-/* yours: a quiet tinted bubble on the right; Claude's: a full-width card in larger type */
-.bubble.user { max-width:80%; padding:9px 14px; border:1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius:14px 14px 4px 14px; background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--fg); }
-.bubble.assistant { padding:12px 14px; border-color:var(--line); border-radius:12px; background:var(--th-raised, var(--bg)); font-size:16px; line-height:1.55; }
+/* yours: a quiet tinted bubble on the right; Claude's: a card in larger type, as wide as its text (one waiting on you
+   stays full width); both on the one radius token */
+.bubble.user { max-width:80%; padding:9px 14px; border:1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius:var(--r-m) var(--r-m) var(--r-xs) var(--r-m); background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--fg); }
+.bubble.assistant { padding:12px 14px; border-color:var(--line); border-radius:var(--r-m); background:var(--th-raised, var(--bg)); font-size:16px; line-height:1.55; }
 .bubble.fyi:not(.latest) { font-size:15px; }
+.bubble.assistant.fyi { align-self:flex-start; max-width:100%; }
 .bubble :deep(.answer) { border-top:0; margin:6px 0 2px; padding-top:0; font-size:13px; }
 .bubble :deep(.answer .mark) { font-weight:500; }
 </style>

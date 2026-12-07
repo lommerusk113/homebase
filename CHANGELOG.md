@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Board rows glide to their new place when they move, also between sections (150 ms, none with reduced motion), new rows fade in and a row that just entered Needs you flashes once. A reply whose options are buttons keeps its options list behind Show more; bubbles and cards share one corner radius, short replies are as wide as their text, and the transcript starts with a quiet line naming the chat and its branch.
 * Fixed: a helper's background task finishing after its report sent its chat another "finished" note each time; it is now one note per message the helper got.
 * Fixed: reloading Homebase (`npm run ship`) interrupted every helper mid-turn, killing its running command, and could leave it "stopped". Helpers' claudes now run detached and the new server takes them over where they were; only a helper whose claude really died is resumed with a note to carry on.
 * On a phone the header fits: the chat title keeps its room (the kind chip is hidden), the Needs you pill shows just its count, the Issues link is gone (the bottom bar has it) and the newer-session note is an icon button with its text as the tooltip. The board's "How to read this" legend moved behind a "?" next to the first section header and is no longer cut off.

@@ -18,7 +18,6 @@ import Welcome from './Board/Welcome.vue';
 import ForgeNotes from './Board/ForgeNotes.vue';
 import BoardSection from './Board/BoardSection.vue';
 import DoneRows from './Board/DoneRows.vue';
-import BoardLegend from './Board/BoardLegend.vue';
 
 const marks = useSentMarks(), work = useWorkItems(marks), chats = useChatRows(work), reviews = useReviews();
 const { hasProjects, sections, loading, empty, needsCount } = provideAll();
@@ -59,9 +58,8 @@ onUpdated(drawn);
         <ForgeNotes />
         <div v-if="empty" class="welcome">{{ empty }}</div>
         <template v-else>
-            <BoardLegend />
             <div v-if="loading" class="d-empty">Loading the milestone…</div>
-            <BoardSection v-for="s in sections" :key="s.key" :section="s.key" />
+            <BoardSection v-for="(s, i) in sections" :key="s.key" :section="s.key" :first="i === 0" />
             <DoneRows />
         </template>
     </template>

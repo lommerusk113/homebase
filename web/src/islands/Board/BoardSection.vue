@@ -10,9 +10,10 @@ import ReviewRow from './ReviewRow.vue';
 import StartingRow from './StartingRow.vue';
 import WorkingRow from './WorkingRow.vue';
 import AskingRow from './AskingRow.vue';
+import LegendHelp from './LegendHelp.vue';
 import DiedRow from './DiedRow.vue';
 
-const props = defineProps<{ section: Section }>();
+const props = defineProps<{ section: Section; first?: boolean }>();
 const { items, reviewsIn, count } = useInjected(BoardGroupsKey);
 const { starting, working, asking, died } = useInjected(ChatRowsKey);
 const def = computed(() => SECTIONS.find(s => s.key === props.section)!);
@@ -20,7 +21,7 @@ const def = computed(() => SECTIONS.find(s => s.key === props.section)!);
 
 <template>
     <section :id="section === 'needs-you' ? 'needs-you' : undefined" :class="`group g-${section}`">
-        <h2 class="g-head" :title="LEGEND"><StateDot :state="def.dot" :tip="LEGEND" />{{ def.label }} · {{ count(section) }}</h2>
+        <h2 class="g-head" :title="LEGEND"><StateDot :state="def.dot" :tip="LEGEND" />{{ def.label }} · {{ count(section) }}<LegendHelp v-if="first" /></h2>
         <table class="rows" role="grid" :aria-label="def.label">
             <!-- widths come from here, not from the first row: a review row there spans columns and leaves the hidden ones to share the room -->
             <colgroup><col class="what" /><col class="prog" /><col class="pr" /><col class="br" /><col class="act" /><col class="when" /></colgroup>

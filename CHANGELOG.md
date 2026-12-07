@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* On a phone the header fits: the Needs you pill shows just its count, the Issues link is gone (the bottom bar has it) and the newer-session note is an icon button with its text as the tooltip. The board's "How to read this" legend moved behind a "?" next to the first section header and is no longer cut off.
 * Fixed: the open chat could disagree with its board row: after a crash it showed a question whose buttons reached no process, and it said "Claude needs your answer" or showed answer buttons the row didn't (and the other way round). The open chat now shows the row's state: its question, working, stuck and what it waits on you for. Notifications say the question it waits on, not its whole last reply.
 * Fixed: a helper reaped while waiting on you, whose claude exited, or whose process died mid-turn is now told to its parent as what it was (needs you / stopped), not as "finished" with an old report; a stopped stream helper is reaped after 30 minutes.
 * Board rows share one look: answer buttons are compact pills (three at most, "+N more in chat", their height reserved so options arriving do not push the board), review rows get a dot and chip like the others, the Needs you word is amber, the selected row has a left bar and rows a hover tint, and the buttons line up in one column. Polls no longer rewrite unchanged row attributes, and a row's Move to select exists only while its menu is open.

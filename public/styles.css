@@ -697,6 +697,7 @@ wa-button.c-opt.compact .k { width:18px; height:18px; }
 @media (max-width: 640px) {
   header.top { padding-left:16px; padding-right:16px; }
   .sep { display:none; }
+  #milestone-open { display:none; } /* the bottom tab bar has Issues */
 }
 
 .ptabs .count { font-size:var(--fs-xs); padding:0 6px; border-radius:var(--r-pill); background:var(--chip); color:var(--muted); font-weight:500; font-variant-numeric:tabular-nums; }
@@ -909,8 +910,8 @@ wa-button.c-opt.compact .k { width:18px; height:18px; }
   header.top .quiet, .c-head .quiet { min-width:44px; min-height:44px; }
 
 
-  .c-newer { flex-shrink:10000; } /* the phone row is too tight: the note's text gives way first */
-  .c-newer .show { min-height:44px; }
+  .c-newer { flex-shrink:0; min-width:0; padding:0; } /* the phone row is too tight: the note is an icon button, its text the tooltip */
+  .c-newer .show { min-height:44px; min-width:44px; }
   .c-feed { padding:12px 8px; }
   .c-cards .c-ask, .c-wait { margin:8px 8px 0; }
   wa-button.c-opt { font-size:var(--fs-xl); }

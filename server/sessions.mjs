@@ -944,6 +944,8 @@ export async function sessions() {
         s.unpushed = await unpushedOf(s.cwd);
         s.head = s.cwd ? await worktreeHead(s.cwd) : null; // the branch its folder has now; the transcript's is where the chat started
         s.pushBlocked = s.unpushed > 0 && await pushBlocked(s);
+        // a helper's commit, so its MR row knows work it holds that the forge hasn't got (items.mjs heldLocally)
+        s.sha = helpers.has(s.id) && s.cwd ? await run('git', ['-C', s.cwd, 'rev-parse', 'HEAD'], { timeout: 3000 }).then(r => r.stdout.trim(), () => null) : null;
     }));
 
     await attachTmux(out, now, live); // first: it sets clearedFrom, which attachItems follows

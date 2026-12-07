@@ -4,6 +4,10 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: a helper whose final report left a decision to you ("Tell me whether to force-push") without asking it was announced to its chat as finished, so nobody asked you. Such a report now reaches its chat as `needs you`, and the reply check sends it back once to ask with `set_waiting` or AskUserQuestion.
+* A helper's `set_waiting` question shows its options as buttons on its row; a click sends that option to the helper. Fixed: a headless helper's `set_waiting` could be dropped before it showed.
+* An MR row that needs a rebase reads "Rebased locally — waiting to push" without the Rebase button while a helper holds the rebase unpushed.
+
 * A reply from a chat Homebase started that lacks its `**▸ Topic**` line or `**TLDR:**` line, or says `needs you` without asking anything, is sent back once with the exact fix (a Stop hook, `hooks/replylint.mjs`); the second stop passes.
 * Homebase's rules now tell chats to use the Homebase tools (`helper_*`, `set_status`, `set_waiting`), with the `homebase` CLI only where the tools are missing.
 * Chats Homebase starts get Homebase's own MCP tools (`helper_start`, `helper_send`, `helper_read`, `helper_stop`, `set_status`, `set_waiting`): a chat says it waits on you, with its question and options, through `set_waiting` instead of how it words its reply; reply text still counts for chats without the tools.

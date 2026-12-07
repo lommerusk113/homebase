@@ -478,3 +478,18 @@ console.log('ok same repo');
     assert.equal(waitsOnYou({ needsYou: true, status: 'idle', waits: { kind: 'reply', question: 'Ship?', options: null } }), true);
     assert.equal(waitsOnYou({ needsYou: true, status: 'idle', waits: null }), false);
 }
+{
+    const { heldLocally } = await import('../../server/items.mjs');
+    const ps = open({ blocked: 'conflict', sha: 'aaa' });
+    const helper = sha => [{ helperSession: 'h1', status: 'done', sha }];
+    const row = agents => heldLocally(rowOf(ps, agents[0] ?? null, { pr: 'https://gitlab.com/g/p/-/merge_requests/7' }), agents, ps);
+    assert.equal(row([]).next.startsWith('Rebased locally'), false, 'no helper: the Rebase button stays');
+    assert.ok(row([]).action);
+    const held = row(helper('bbb'));
+    assert.equal(held.next, 'Rebased locally — waiting to push', 'a helper on another commit holds the rebase');
+    assert.equal(held.action, null, 'no Rebase button');
+    assert.equal(held.column, 'needs-you');
+    assert.ok(row(helper('aaa')).action, 'a helper on the MR head (pushed) changes nothing');
+    assert.ok(row([{ status: 'done', sha: 'bbb' }]).action, 'a subagent is no helper worktree');
+}
+console.log('items held-locally ok');

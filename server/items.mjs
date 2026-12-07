@@ -265,6 +265,19 @@ export function rowOf(ps, agent, { pr = null, title = null, mr = 'MR', aMr = 'a 
     return { state: { kind, reason }, column: columnOf(kind), next, action: k.action(c), stage: k.stage(c) };
 }
 
+// A conflicted MR whose rebase a helper holds unpushed (its open worktree is on another commit than the MR's head): no Rebase
+// button, so the user isn't sent to rebase it again; the helper asks about the push in its own chat.
+// ponytail: any other commit counts as the rebase; a helper that pushed has the MR's head again
+export function heldLocally(row, agents, ps) {
+
+    const held = row.state.kind === 'conflict' && !!ps?.sha && agents.some(a => a.helperSession && a.status !== 'running' && a.sha && a.sha !== ps.sha);
+    if (held) {
+        Object.assign(row, { next: 'Rebased locally — waiting to push', action: null });
+    }
+
+    return row;
+}
+
 // Review chats (server/reviewer.mjs keeps them on disk): row key -> { id, at, sent, sha, rounds }.
 export const reviewers = new Map();
 export const REVIEWER_START_MS = 2 * 60_000; // a reviewer whose transcript never shows up within this is given up on
@@ -508,6 +521,7 @@ export function workItems(sessions, prOf = () => null, now = Date.now(), heads =
             .filter(s => s.report || (!!prState?.branch && (s.head ?? s.branch) === prState.branch))
             .toSorted((a, b) => !!b.report - !!a.report || a.id.localeCompare(b.id))[0] ?? null : null; // a report says more than a branch; the id keeps it the same every poll
         const row = rowOf(ps, agent, { pr: it.pr, title, mr: w.mr, aMr: w.aMr, requested: !!requested, now, error: it.pr ? errorOf(it.pr, it.project) : null, chat });
+        heldLocally(row, agents, prState);
         // a stopped helper Homebase continues on its own (server/autoretry.mjs): Doing with the try it is on; out of tries it says so and keeps its button
         if (agent?.retry && STOPPED.has(row.state.kind)) {
             Object.assign(row, agent.retry.text ? { column: 'doing', next: agent.retry.text, action: null } : { next: `${row.next} · ${agent.retry.gaveUp}` });

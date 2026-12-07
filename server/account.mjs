@@ -2,10 +2,11 @@
 // repos (origin via the configured SSH host alias, or owned by the configured owner) run as the keychain token instead.
 // The token lives in memory only: it reaches the gh child through its env and nowhere else, and errors are scrubbed.
 import { readFileSync, renameSync, existsSync } from 'node:fs';
+import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 
 const run = promisify(execFile);
 
@@ -45,6 +46,23 @@ export function keepAside(file, reason, then) {
     try {
         renameSync(file, `${file}.bak`);
     } catch {}
+}
+
+// Writes data as JSON to file (0600, its folder made): one write per file at a time, in call order, each of the snapshot taken
+// at the call, so two saves racing each other leave the newer one. The temp name holds the pid: an old server mid-reload saves too.
+const writing = new Map();
+export function saveJson(file, data) {
+
+    const json = JSON.stringify(data);
+    const next = (writing.get(file) ?? Promise.resolve()).catch(() => {}).then(async () => {
+        const tmp = `${file}.${process.pid}.tmp`;
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(tmp, json, { mode: 0o600 });
+        await rename(tmp, file);
+    });
+    writing.set(file, next);
+
+    return next;
 }
 
 // The parsed config.json, or undefined when there is none or it is no JSON (truncated, empty, a folder): that one is set aside.

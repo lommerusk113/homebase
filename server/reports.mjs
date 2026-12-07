@@ -2,8 +2,8 @@
 // Structured, so a row's group never depends on how an agent words its reply. In reports.json in the Homebase dir.
 // sessions.mjs attachReports says when one counts and ends it; items.mjs links a chat to the MR whose URL it names.
 import { readFileSync } from 'node:fs';
-import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { saveJson } from './account.mjs';
 
 export const reports = new Map();
 export const PHASES = ['doing', 'needs-you', 'done'];
@@ -25,7 +25,7 @@ export const markMcp = key => {
         mcpChats.add(key);
         if (savedIn) {
             const dir = savedIn;
-            writeFile(join(dir, 'mcp.json'), JSON.stringify([...mcpChats].slice(-1000)), { mode: 0o600 }).catch(() => {}); // ponytail: the newest 1000 only
+            saveJson(join(dir, 'mcp.json'), [...mcpChats].slice(-1000)).catch(() => {}); // ponytail: the newest 1000 only
         }
     }
 };
@@ -86,15 +86,7 @@ export async function report(dir, sessionId, { phase, mr = null, text = null, op
     await save(dir);
 }
 
-// One write at a time, each of the map as it is then: two at once would share the temp file and leave a broken one
-let saving = Promise.resolve();
-const save = dir => (saving = saving.catch(() => {}).then(async () => {
-    const keep = [...reports].slice(-MAX); // ponytail: the newest MAX chats only
-    const file = join(dir, 'reports.json'), tmp = `${file}.tmp`;
-    await mkdir(dir, { recursive: true });
-    await writeFile(tmp, JSON.stringify(Object.fromEntries(keep)), { mode: 0o600 });
-    await rename(tmp, file);
-}));
+const save = dir => saveJson(join(dir, 'reports.json'), Object.fromEntries([...reports].slice(-MAX))); // ponytail: the newest MAX chats only
 
 // Forgets a chat's report (answered since, see sessions.mjs attachReports) and saves that, so a restart doesn't bring it back.
 export function forgetReport(sessionId) {

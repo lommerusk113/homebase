@@ -2,9 +2,8 @@
 // that did nothing for IDLE_CHAT_MS is closed: its tmux and its claude end, its transcript and row stay. Opening it again
 // (GET /api/transcript) only reads; the next write (prepareWrite) resumes it with `claude --resume` where it started. The row's Dismiss closes one at once (closeChat). Which chats Homebase closed is kept in idle-closed.json in the Homebase dir.
 import { readFileSync, existsSync } from 'node:fs';
-import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { keepAside } from './account.mjs';
+import { keepAside, saveJson } from './account.mjs';
 import { nearestFolder, tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
 import { wakeClock, autoReopen } from './helpers.mjs';
 import { viewed, sent, markSent, quietSince } from './liveness.mjs';
@@ -32,14 +31,7 @@ export function loadIdleClosed(dir) {
     }
 }
 
-let saves = 0;
-async function save(dir) {
-
-    const file = join(dir, 'idle-closed.json'), tmp = `${file}.${process.pid}.${++saves}.tmp`;
-    await mkdir(dir, { recursive: true });
-    await writeFile(tmp, JSON.stringify(Object.fromEntries(closed)), { mode: 0o600 });
-    await rename(tmp, file);
-}
+const save = dir => saveJson(join(dir, 'idle-closed.json'), Object.fromEntries(closed));
 
 // The claude processes in tmux t (reg: liveSessions(), by the tmux they run in) and every listed chat that maps to it (a /clear
 // successor runs in its predecessor's tmux). The one to resume later is the process in it.

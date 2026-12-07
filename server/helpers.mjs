@@ -2,12 +2,11 @@
 // its own cc-<id8> tmux and, by default, its own worktree on helper/<slug> from the parent chat's HEAD. The registry
 // (`helpers` in tmux.mjs, so a resume keeps the rule and model) is kept in helpers.json in the Homebase dir.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
-import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { join, basename, dirname } from 'node:path';
-import { keepAside } from './account.mjs';
+import { keepAside, saveJson } from './account.mjs';
 import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
@@ -64,14 +63,7 @@ export function loadHelpers(dir) {
     }
 }
 
-let saves = 0;
-async function save(dir) {
-
-    const file = join(dir, 'helpers.json'), tmp = `${file}.${process.pid}.${++saves}.tmp`; // own name: an old server mid-reload saves too
-    await mkdir(dir, { recursive: true });
-    await writeFile(tmp, JSON.stringify([...helpers.values()].slice(-MAX)), { mode: 0o600 });
-    await rename(tmp, file);
-}
+const save = dir => saveJson(join(dir, 'helpers.json'), [...helpers.values()].slice(-MAX));
 
 // A helper's parent is its chat's tmux, not its session id: /clear gives the chat a new id in the same tmux, and its helpers stay its own.
 // Entries from before parentTmux fall back to the tmux named after the parent's id.

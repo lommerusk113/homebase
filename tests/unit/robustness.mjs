@@ -267,3 +267,18 @@ import { summarize } from '../../server.mjs';
     assert.deepEqual(items.map(i => i.sessionId), ['c', 'x']);
     console.log('ok follow clears');
 }
+
+// saveJson: writes to one file run one at a time in call order, each of the snapshot its caller passed, so saves racing each
+// other (a reaper's close and a helper's start) leave the newest one, never an older snapshot or a lost temp file
+{
+    const { saveJson } = await import('../../server/account.mjs');
+    const d = mkdtempSync(join(tmpdir(), 'hb-save-')), file = join(d, 'sub', 'x.json');
+    const data = { a: 1 };
+    const first = saveJson(file, data);
+    data.b = 2; // a change after the call is the next save's, not this one's
+    await Promise.all([first, saveJson(file, { ...data }), saveJson(file, { ...data, c: 3 })]);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { a: 1, b: 2, c: 3 }, 'both entries kept: the last call wins');
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    rmSync(d, { recursive: true });
+    console.log('ok saveJson in call order');
+}

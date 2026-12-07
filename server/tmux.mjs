@@ -66,7 +66,16 @@ export const quoted = t => `'${t.replace(/'/g, `'\\''`)}'`;
 // manual: a manual-mode chat adds its rule the same way
 // checks: --settings is Homebase's own file with the Stop hook that runs the project's checks (server/checks.mjs), never ~/.claude/settings.json
 // helper: a work helper Homebase started in its own tmux (server/helpers.mjs) adds HELPER_RULE the same way
-export const claudeLine = (extra = '', rules = rulesFile(), { saver = saverOn(), manual = false, helper = false, checks = settingsFlag() } = {}) => `PATH=${quoted(BIN_DIR)}:$PATH ${process.env.HOMEBASE_CLAUDE_BIN ? quoted(process.env.HOMEBASE_CLAUDE_BIN) : 'claude'}${existsSync(rules) ? ` --append-system-prompt-file ${quoted(rules)}` : ''}${saver ? ` --append-system-prompt ${quoted(SAVER_RULE)}` : ''}${manual ? ` --append-system-prompt ${quoted(MANUAL_RULE)}` : ''}${helper ? ` --append-system-prompt ${quoted(HELPER_RULE)}` : ''}${checks}${extra}`;
+// mcp: --mcp-config with Homebase's own MCP (bin/homebase-mcp.mjs: helper_*, set_status, set_waiting), told this server's port and
+// dir, and the chat's session id when the line names one (--session-id/--resume) for a caller without tmux
+export const claudeLine = (extra = '', rules = rulesFile(), { saver = saverOn(), manual = false, helper = false, checks = settingsFlag(), mcp = true } = {}) => `PATH=${quoted(BIN_DIR)}:$PATH ${process.env.HOMEBASE_CLAUDE_BIN ? quoted(process.env.HOMEBASE_CLAUDE_BIN) : 'claude'}${existsSync(rules) ? ` --append-system-prompt-file ${quoted(rules)}` : ''}${saver ? ` --append-system-prompt ${quoted(SAVER_RULE)}` : ''}${manual ? ` --append-system-prompt ${quoted(MANUAL_RULE)}` : ''}${helper ? ` --append-system-prompt ${quoted(HELPER_RULE)}` : ''}${checks}${mcp ? mcpFlag(extra) : ''}${extra}`;
+
+export const mcpFlag = (extra = '', env = process.env) => {
+    const sid = extra.match(/--(?:session-id|resume) ([\w-]+)/)?.[1];
+    const vars = { HOMEBASE_PORT: String(env.PORT ?? 4321), HOMEBASE_DIR: env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase'), ...(sid && { HOMEBASE_SESSION_ID: sid }) };
+
+    return ` --mcp-config ${quoted(JSON.stringify({ mcpServers: { homebase: { type: 'stdio', command: process.execPath, args: [join(BIN_DIR, 'homebase-mcp.mjs')], env: vars } } }))}`;
+};
 
 export const HELPER_RULE = 'You are a work helper the main chat started in your own chat. Skip the main-chat sections of the Homebase rules and do the work yourself; start no helpers or subagents. Commit on your branch; do not push, merge, open or edit MRs, or restart anything. When you need a decision from the user, ask it yourself in your own chat (AskUserQuestion when there are options): first a brief plain summary of the task and what you have done so far, then the question with your recommended option. Never end your turn with a report that leaves the decision to the main chat. End with a final report of at most 10 lines whose last line is a TLDR. The user may step in and talk to you directly.';
 // The helper registry (server/helpers.mjs loads and saves it): session id -> { id, parent, model, ... }. Here so a resume keeps the rule and model.

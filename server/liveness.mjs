@@ -100,7 +100,7 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
     }
     const waits = s?.sidechain ? null
         : status === 'asking' ? { kind: s.ask?.kind ?? 'question', question: s.question ?? child?.question?.question ?? null, options: s.ask?.options ?? child?.question?.options ?? null }
-            : status === 'needs you' ? { kind: 'reply', question: s.needsText ?? null, options: null } : null;
+            : status === 'needs you' ? { kind: 'reply', question: s.needsText ?? null, options: s.waitOptions ?? null } : null;
 
     return { status, done: DONE.has(status), waits, why, process: p.process, driver: h ? (stream && !h.closedAt ? 'stream' : 'tmux') : null };
 }

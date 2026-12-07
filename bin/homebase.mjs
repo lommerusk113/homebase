@@ -64,7 +64,7 @@ export async function api(path, { method = 'GET', body, env = process.env, timeo
     try {
         token = readFileSync(join(dir, 'token'), 'utf8').trim();
     } catch {
-        fail(`no token in ${dir}: is Homebase running?`);
+        throw new Error(`no token in ${dir}: is Homebase running?`); // main() prints it and exits; the MCP server returns it
     }
     const res = await fetch(`http://localhost:${env.HOMEBASE_PORT ?? 4321}${path}`, {
         method, body, headers: { 'x-homebase-token': token, ...(method === 'POST' && { 'x-codetool': '1' }) },

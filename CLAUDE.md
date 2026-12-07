@@ -10,6 +10,7 @@ Read first: `CONTRIBUTING.md` (checks, commits), `server/README.md` (module map)
 | `server.mjs` | Entry point: env config, startup, router; re-exports what the unit tests use |
 | `server/*.mjs` | Server modules, one per area (map in `server/README.md`) |
 | `bin/homebase.mjs` | CLI used inside chats (`helper start/read/list/stop/send/wait`) |
+| `bin/homebase-mcp.mjs` | MCP (stdio JSON-RPC, no deps) every chat Homebase starts gets through `claudeLine --mcp-config`: `helper_*`, `set_status`, `set_waiting` |
 | `hooks/` | Claude Code hooks (asking marker, checks) |
 | `homebase-rules.md` | Rules Homebase adds to every chat it starts; the user's gitignored `homebase-rules.local.md` is appended after it, never edit |
 | `public/*.js` | Legacy UI, loaded by the Vue code as `old/<file>.js`; shrinking, port out of it, don't grow it |

@@ -34,7 +34,7 @@ import { readChecks, saveChecks } from './server/checks.mjs';
 import { loadHandled, markHandled } from './server/handled.mjs';
 import { loadDismissed, dismiss } from './server/dismissed.mjs';
 import { loadPins, pin } from './server/pins.mjs';
-import { loadReports, report } from './server/reports.mjs';
+import { loadReports, report, markMcp } from './server/reports.mjs';
 import { loadSends, logHousekeeping } from './server/sendlog.mjs';
 import { setAutoSender } from './server/autosend.mjs';
 import { loadNotices, noticeHelpers } from './server/notices.mjs';
@@ -45,7 +45,7 @@ import { markViewed, liveFacts, childless } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
-import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
+import { loadHelpers, startHelper, closeHelper, reopenHelper, readHelper, chatIn, callerChat, parentOf, parentTmux, findHelper, helperView, ahead, writeToken, reapHelpers, isHidden } from './server/helpers.mjs';
 
 import { version, replaceSelf, listenRetry } from './server/reload.mjs';
 import { vapidKeys, validSub, addSub, removeSub, removeDeviceSubs, readSubs, watchSessions, watchedAt, pageFocused } from './server/push.mjs';
@@ -269,11 +269,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             if (url.pathname.startsWith('/api/helpers')) {
                 const q = url.searchParams, list = await polledSessions();
                 const live = await liveFacts();
+                const caller = q.get('parent') ?? callerChat(list, q)?.tmux ?? null; // the CLI's tmux, or the MCP's session
                 if (isPost('/api/helpers/start')) {
                     if (remote) {
                         return deny(403, 'start helpers from the Mac');
                     }
-                    const parent = parentOf(list, q.get('parent'));
+                    const parent = parentOf(list, caller);
                     const h = await startHelper(DATA_DIR, parent, { brief: await readBody(req, MAX_SEND), title: q.get('title'), model: q.get('model') ?? undefined, base: q.get('base'), branch: q.get('branch'), worktree: !q.has('no-worktree') });
                     polledSessions.stale();
                     return json(h);
@@ -303,7 +304,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 // to the caller's own helper, through send()'s checks; a button-like send, so an open question is not declined. A closed one is re-opened first.
                 if (isPost('/api/helpers/send')) {
                     const h = findHelper(q.get('id'));
-                    if (parentTmux(h) !== parentOf(list, q.get('parent')).tmux) {
+                    if (parentTmux(h) !== parentOf(list, caller).tmux) {
                         return deny(403, 'not a helper of this chat');
                     }
                     await ensureOpen(DATA_DIR, h.id); // a closed one re-opens; send() starts it (and waits for its prompt)
@@ -311,7 +312,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                     return res.end('sent');
                 }
                 if (url.pathname === '/api/helpers' && req.method === 'GET') {
-                    const parent = q.has('all') ? null : parentOf(list, q.get('parent'));
+                    const parent = q.has('all') ? null : parentOf(list, caller);
                     const mine = [...helpers.values()].filter(h => (parent ? parentTmux(h) === parent.tmux : true) && (q.has('all') || !isHidden(h)));
                     return json(await Promise.all(mine.map(async h => ({ ...helperView(h, list, live), ahead: await ahead(h) }))));
                 }
@@ -325,7 +326,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 if (remote) {
                     return deny(403, 'chats report from the Mac');
                 }
-                const s = url.searchParams.get('parent') ? chatIn(await polledSessions(), url.searchParams.get('parent')) : null; // helpers too
+                const s = callerChat(await polledSessions(), url.searchParams); // helpers too
                 if (!s) {
                     return deny(403, 'run this from a chat Homebase started (its tmux is not one of them)');
                 }
@@ -341,6 +342,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 const forge = repo && { gitlab: isGitLab(repo), web: `https://${isGitLab(repo) || repo.host.includes('.') ? repo.host : 'github.com'}/${repo.path}` };
                 await report(DATA_DIR, s.id, input, Date.now(), forge);
                 polledSessions.stale();
+                return res.end('ok');
+            }
+            // the MCP (bin/homebase-mcp.mjs) of a chat says it runs: its waiting state then comes from set_waiting, not its reply text
+            if (isPost('/api/mcp')) {
+                if (remote) {
+                    return deny(403, 'chats report from the Mac');
+                }
+                markMcp(url.searchParams.get('parent') || url.searchParams.get('session'));
                 return res.end('ok');
             }
             // `homebase manual off` from inside a chat: leaves manual mode; the caller's tmux is the chat. The reply is the agent's cue.

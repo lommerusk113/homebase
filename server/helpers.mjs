@@ -79,6 +79,21 @@ export const parentTmux = h => h.parentTmux ?? tmuxName(h.parent);
 // The chat now running in tmux `name`: the newest session there, so a /clear successor, not the chat it cleared.
 export const chatIn = (list, name) => list.filter(x => x.tmux === name).sort((a, b) => (b.created ?? 0) - (a.created ?? 0))[0];
 
+// The calling chat from its query: parent=<its tmux>, else session=<its id> (the MCP of a chat without tmux, a stream helper),
+// followed through /clear to the chat now running, as chatIn does for a tmux.
+export function callerChat(list, q) {
+
+    if (q.get('parent')) {
+        return chatIn(list, q.get('parent'));
+    }
+    let id = q.get('session');
+    for (let next; id && (next = list.find(x => x.clearedFrom === id));) {
+        id = next.id;
+    }
+
+    return id ? list.find(x => x.id === id) : undefined;
+}
+
 // The chat a caller's tmux belongs to: refused outside Homebase's chats and from a helper, so helpers don't start helpers.
 export function parentOf(list, name) {
 

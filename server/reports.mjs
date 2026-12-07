@@ -8,10 +8,22 @@ import { join } from 'node:path';
 export const reports = new Map();
 export const PHASES = ['doing', 'needs-you', 'done'];
 const MAX = 200;
+const MAX_OPTIONS = 4;
 
 // A stored report's MR is a URL (report() resolves --mr once): anything else would never match a row.
 const valid = r => !!r && PHASES.includes(r.phase) && (r.mr == null || (typeof r.mr === 'string' && r.mr.length <= 300))
-    && (r.text == null || typeof r.text === 'string');
+    && (r.text == null || typeof r.text === 'string')
+    && (r.options == null || (Array.isArray(r.options) && r.options.length <= MAX_OPTIONS && r.options.every(o => typeof o === 'string' && o.length <= MAX)));
+
+// The chats whose MCP said it runs (their tmux name, or session id without one): their waiting state is set_waiting's alone,
+// their reply text is not parsed for it (sessions.mjs attachReports).
+// ponytail: in memory; after a restart a chat counts again from its MCP's next tool call, and its reply text is read until then
+export const mcpChats = new Set();
+export const markMcp = key => {
+    if (typeof key === 'string' && key && key.length <= 100) {
+        mcpChats.add(key);
+    }
+};
 
 // --mr as the MR's URL, by the chat's forge ({ gitlab, web: 'https://host/group/repo' }, null when unknown): a URL cut to the MR
 // itself (/diffs, #note_1, ?tab= follow it), !N on GitLab, #N on GitHub. Anything else throws 400 naming what it takes.
@@ -48,16 +60,17 @@ export function loadReports(dir) {
 
 // phase done forgets the chat's report; any other replaces it. An update without --mr keeps the MR stored before; a needs-you
 // report without any MR is the chat's own row. Throws 400 for an unknown phase, an over-long field or an --mr resolveMr refuses.
-export async function report(dir, sessionId, { phase, mr = null, text = null } = {}, now = Date.now(), forge = null) {
+export async function report(dir, sessionId, { phase, mr = null, text = null, options = null } = {}, now = Date.now(), forge = null) {
 
-    if (!valid({ phase, mr, text })) {
-        throw Object.assign(new Error(`expected a phase (${PHASES.join(', ')}), an optional --mr and text`), { status: 400 });
+    if (!valid({ phase, mr, text, options })) {
+        throw Object.assign(new Error(`expected a phase (${PHASES.join(', ')}), an optional --mr, text and up to ${MAX_OPTIONS} options`), { status: 400 });
     }
     if (phase === 'done') {
         reports.delete(sessionId);
     } else {
         const url = mr?.trim() ? resolveMr(mr, forge) : reports.get(sessionId)?.mr ?? null;
-        reports.set(sessionId, { phase, mr: url, text: text?.trim().slice(0, MAX) || null, at: now });
+        const opts = phase === 'needs-you' && options?.map(o => o.trim()).filter(Boolean);
+        reports.set(sessionId, { phase, mr: url, text: text?.trim().slice(0, MAX) || null, ...(opts?.length && { options: opts }), at: now });
     }
     await save(dir);
 }

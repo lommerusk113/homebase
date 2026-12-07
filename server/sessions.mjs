@@ -17,7 +17,7 @@ import { startActionHelper } from './actions.mjs';
 import { loadStore, record, seeds, flush, gateHeadsOf, seedForge, STORE_FILE } from './store.mjs';
 import { PR_TTL_MS, openMrUrls, prState, prError, problemText, forgeWords, forgeStatus, swrEntry, fetchComments, withThreads, swr, prs } from './forge.mjs';
 import { isManual, isFeature } from './manual.mjs';
-import { reports, forgetReport } from './reports.mjs';
+import { reports, forgetReport, mcpChats } from './reports.mjs';
 import { sentRows, saveSent } from './once.mjs';
 import { canned } from '../web/src/lib/canned.ts';
 import { repoPaths, accountOf } from './account.mjs';
@@ -474,7 +474,9 @@ export function lastActivity(entries) {
 // input (a prompt, a note typed while it works, an answered question or permission prompt); any report when its chat closes
 // or a /clear replaces it. s.report is set while it counts: doing while the chat works, needs-you while it doesn't.
 // live: liveSessions(), null when the registry can't be read (then no chat counts as closed).
-export function attachReports(list, live, all = reports) {
+// A counting needs-you report (MCP set_waiting) is what the chat waits on you about, with its options. A chat whose MCP runs
+// (mcp: reports.mjs mcpChats) waits on you only so: its reply text (`needs you`, Waiting on you) is the fallback of chats without one.
+export function attachReports(list, live, all = reports, mcp = mcpChats) {
 
     const cleared = new Set(list.map(s => s.clearedFrom).filter(Boolean));
     for (const s of list) {
@@ -485,6 +487,13 @@ export function attachReports(list, live, all = reports) {
             forgetReport(s.id);
         }
         s.report = r && !ended && (r.phase === 'doing') === (s.status === 'working') ? r : null;
+        s.mcp = mcp.has(s.tmux) || mcp.has(s.id);
+        if (s.report?.phase === 'needs-you') {
+            // ponytail: no reply id to mark handled; the user's next input ends it
+            Object.assign(s, { needsYou: true, needsText: s.report.text, asks: s.asking ? s.asks : s.report.text, waitOptions: s.report.options ?? null });
+        } else if (s.mcp && s.needsYou) {
+            Object.assign(s, { needsYou: false, needsText: null, needsId: null, asks: s.asking ? s.asks : null });
+        }
     }
 }
 

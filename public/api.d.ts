@@ -49,6 +49,10 @@ interface Session {
     needsId?: string | null;
     /** what it waits on you for, from the server's one owner of chat state (server/liveness.mjs chatState); null when nothing does (never a closed helper or a question no running process asked) */
     waits?: { kind: 'question' | 'permission' | 'reply', question: string | null, options: string[] | null } | null;
+    /** its MCP (bin/homebase-mcp.mjs) runs: it waits on you only by set_waiting, never by its reply text */
+    mcp?: boolean;
+    /** the options of its set_waiting question; null without one */
+    waitOptions?: string[] | null;
     /** start of the running turn; null when idle or unknown */
     since: number | null;
     /** the human prompt the running turn works on; null when idle */

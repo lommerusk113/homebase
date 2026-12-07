@@ -231,9 +231,9 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
     assert.equal(loginShell('/usr/bin/fish'), '/usr/bin/fish', '$SHELL wins');
     assert.equal(loginShell('', p => p === '/bin/bash'), '/bin/bash', 'no $SHELL and no zsh: bash');
     assert.equal(loginShell('', () => false), '/bin/sh', 'sh as the last resort');
-    assert.equal(claudeLine(' --resume x', '/nope/rules.md', { saver: false, checks: '' }), `${PFX}claude --resume x`, 'no rules file: plain claude');
-    assert.match(claudeLine(' --resume x', undefined, { saver: false, checks: '' }), /^PATH='.*\/bin':\$PATH claude --append-system-prompt-file '.*\/(homebase-rules\.md|rules-combined\.md)' --resume x$/);
-    assert.match(claudeLine(' --resume x', undefined, { saver: true, checks: ' --settings /s.json' }), /--append-system-prompt 'Token saver.* --settings \/s\.json --resume x$/, 'saver and checks flags both stay');
+    assert.equal(claudeLine(' --resume x', '/nope/rules.md', { saver: false, checks: '', mcp: false }), `${PFX}claude --resume x`, 'no rules file: plain claude');
+    assert.match(claudeLine(' --resume x', undefined, { saver: false, checks: '', mcp: false }), /^PATH='.*\/bin':\$PATH claude --append-system-prompt-file '.*\/(homebase-rules\.md|rules-combined\.md)' --resume x$/);
+    assert.match(claudeLine(' --resume x', undefined, { saver: true, checks: ' --settings /s.json', mcp: false }), /--append-system-prompt 'Token saver.* --settings \/s\.json --resume x$/, 'saver and checks flags both stay');
     const d = mkdtempSync(join(tmpdir(), 'rf-'));
     const out = mkdtempSync(join(tmpdir(), 'rfo-'));
     writeFileSync(join(d, 'homebase-rules.md'), 'tracked\n');
@@ -253,9 +253,9 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
     // Token saver: the one rule chats get, on and off
     assert.match(saverRules(true), /^Token saver is on\. Main chat: run at most two helpers at a time and never pass --model opus unless the user names it; .*read-only Agent lookups use model haiku\. Helper: keep steps few and command output short\.$/);
     assert.ok(!saverRules(false).includes('sonnet') && saverRules(false).startsWith('Token saver is off'));
-    const on = claudeLine(' --resume x', '/nope/rules.md', { saver: true, checks: '' });
+    const on = claudeLine(' --resume x', '/nope/rules.md', { saver: true, checks: '', mcp: false });
     assert.equal(on, `${PFX}claude --append-system-prompt '${SAVER_RULE}' --resume x`, 'on: the rule is added as text');
-    assert.equal(claudeLine(' --resume x', '/nope/rules.md', { saver: false, checks: '' }), `${PFX}claude --resume x`, 'off: nothing added');
+    assert.equal(claudeLine(' --resume x', '/nope/rules.md', { saver: false, checks: '', mcp: false }), `${PFX}claude --resume x`, 'off: nothing added');
     const dir = mkdtempSync(join(tmpdir(), 'saver-'));
     assert.equal(saverOn(dir), false, 'off by default');
     await saveSaver('{"on":true}', dir);

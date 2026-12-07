@@ -472,7 +472,8 @@ export function lastActivity(entries) {
 // What each chat reported (homebase status), and when a report ends for good (deleted, so a restart or a tail that no longer
 // holds the end can't bring it back): a doing report at the next turn a human prompt starts; a needs-you report at any human
 // input (a prompt, a note typed while it works, an answered question or permission prompt); any report when its chat closes
-// or a /clear replaces it. s.report is set while it counts: doing while the chat works, needs-you while it doesn't.
+// or a /clear replaces it (closed as closedSession judges it: a headless helper's `claude -p` may not be in the registry yet).
+// s.report is set while it counts: doing while the chat works, needs-you while it doesn't.
 // live: liveSessions(), null when the registry can't be read (then no chat counts as closed).
 // A counting needs-you report (MCP set_waiting) is what the chat waits on you about, with its options. A chat whose MCP runs
 // (mcp: reports.mjs mcpChats) waits on you only so: its reply text (`needs you`, Waiting on you) is the fallback of chats without one.
@@ -482,7 +483,7 @@ export function attachReports(list, live, all = reports, mcp = mcpChats) {
     for (const s of list) {
         const r = all.get(s.id);
         const ended = r && ((r.phase === 'doing' ? s.lastPromptAt ?? 0 : Math.max(s.lastInputAt ?? 0, s.permissionAnsweredAt ?? 0)) > r.at
-            || (live && !live.has(s.id)) || cleared.has(s.id));
+            || (live && s.processClosed) || cleared.has(s.id));
         if (ended) {
             forgetReport(s.id);
         }
@@ -744,7 +745,7 @@ async function readSession({ dir, file, path, st }, now, live, f) {
     s.died &&= (s.lastActivity ?? st.mtimeMs) > diedFrom; // only turns that died since the feature first ran here
     Object.assign(s, diedTurn(s.died, entries));
 
-    return { ...s, id, dir, updated: st.mtimeMs, created: st.birthtimeMs, context: ctx?.percent ?? null, contextSize: ctx?.size ?? null, contextAt: ctx?.at ?? null, checks: checksStatus(id), agents: subagents };
+    return { ...s, id, dir, updated: st.mtimeMs, created: st.birthtimeMs, context: ctx?.percent ?? null, contextSize: ctx?.size ?? null, contextAt: ctx?.at ?? null, checks: checksStatus(id), agents: subagents, processClosed: closed };
 }
 
 // A died turn as the board shows it: its last entry's id (diedId), which opening its row marks handled (POST /api/handled),

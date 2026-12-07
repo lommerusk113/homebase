@@ -54,7 +54,7 @@ export default {
         const out = await page.ev(`(async () => {
             const core = await import('/core.js'), list = await import('/list.js');
             const many = n => ({ key: 'x' + n, project: 'alpha', title: 'MR ' + n, column: 'review', stage: 2, stageLabel: 'Review', next: 'Waiting for review by Ann', updated: Date.now(), milestone: { id: 11, title: 'Sprint 12' }, pr: 'https://gitlab.com/acme/alpha/-/merge_requests/' + (300 + n) });
-            for (const s of core.state.sessions) { s.items = []; s.asking = false; s.needsYou = false; s.status = 'idle'; s.queued = []; }
+            for (const s of core.state.sessions) { s.items = []; s.asking = false; s.needsYou = false; s.waits = null; s.status = 'idle'; s.queued = []; }
             core.state.sessions.find(s => s.project === 'alpha').items = [1, 2, 3, 4, 5].map(many);
             core.state.reviews = [];
             list.renderBoard();
@@ -157,6 +157,9 @@ export default {
             const sends = page.posts.filter(p => p.url.includes('/api/send'));
             assert.deepEqual(sends.map(p => p.body), [want]);
             assert.ok(sends[0].url.includes(`id=${await page.ev(`import('/core.js').then(core => ${items}.find(i => i.key === ${JSON.stringify(key)}).sessionId)`)}`), 'into the row\'s working chat, not the reviewer');
+            for (let i = 0; i < 50 && !page.posts.some(p => p.url.includes('/api/reviewer/sent')); i++) { // posted once the send is answered
+                await sleep(100);
+            }
             assert.ok(page.posts.some(p => p.url.includes('/api/reviewer/sent')), 'marks the findings sent');
         } finally {
             rmSync(file, { force: true });

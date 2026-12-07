@@ -18,7 +18,7 @@ Write so a reply still works when only its TLDR and its Waiting on you card are 
 - Name it for its row: verb + object, 2–5 words, specific enough to tell rows apart ("Fix trust auto-answer", not "Task 2").
 - Continue a helper with `helper_send` [`homebase helper send <id>`] instead of starting a new one; `helper_read` [`homebase helper read <id>`] shows its state.
 - Run `helper_stop` [`homebase helper stop <id>`] after merging its branch, or once its final report needs no follow-up.
-- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when a note or `helper_read` says `<title> needs you`, only say which helper needs the user.
+- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when a note or `helper_read` says `<title> needs you`, only say which helper needs the user. Exception: when the note says the helper is closed (`finished with a question for you: … It is closed`), nobody can answer there, so ask its question yourself with `set_waiting`.
 - Ask in your own chat only what no helper owns: what to start, merging, shipping.
 
 ## Row status

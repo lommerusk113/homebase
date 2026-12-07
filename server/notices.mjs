@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { helpers } from './tmux.mjs';
-import { helperView, chatIn, parentTmux } from './helpers.mjs';
+import { helperView, chatIn, parentTmux, closedAsk } from './helpers.mjs';
 import { processOf, EXITED, STOPPED } from './liveness.mjs';
 import { autoSend } from './autosend.mjs';
 import { asksDecision } from './asks.mjs';
@@ -41,6 +41,10 @@ export function noticeOf(h, v) {
     const needs = key => ({ key, text: `Helper "${h.title}" needs you ${read}` });
     // one hand-back per message typed into it: a turn a finished background task began (a task notification) only restates it
     const turn = v.typedAt && v.typedAt <= (v.replyAt ?? 0) ? v.typedAt : v.replyAt;
+    const asked = closedAsk(h, v); // closed: nobody can answer in its chat, so the parent asks it
+    if (asked) {
+        return { key: `needs@${turn}@${v.question ?? ''}`, text: `Helper "${h.title}" finished with a question for you: ${asked}. It is closed: ask it yourself with set_waiting. ${read}` };
+    }
     if (v.outcome === 'needs-you') {
         return needs(`needs@${turn}@${v.question ?? ''}`);
     }

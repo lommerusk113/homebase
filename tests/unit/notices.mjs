@@ -28,6 +28,14 @@ const list = (extra = {}) => [{ id: P, tmux: 'cc-00000090', lastActivity: now },
     const reaped = noticeOf({ ...h, closedReason: 'reaper: waited on you for 24 h' }, { status: 'closed', outcome: 'needs-you', replyAt: 5, question: 'Push?' });
     assert.equal(reaped.key, told.key);
     assert.match(reaped.text, /needs you/);
+    // closed with a question in its report: nobody can answer in its chat, so the note carries it for the parent to ask
+    const shut = { ...h, closedAt: now, closedReason: 'reaper: idle for 30 min' };
+    const asked = noticeOf(shut, { status: 'closed', outcome: 'finished', replyAt: 6, tldr: 'Rebase is intact. Tell me whether to force-push.' });
+    assert.match(asked.text, /^Helper "Fix login" finished with a question for you: Rebase is intact\. Tell me whether to force-push\.\. It is closed: ask it yourself with set_waiting/);
+    assert.doesNotMatch(asked.text, /^Helper "Fix login" needs you/);
+    assert.match(noticeOf({ ...shut, closedReason: 'reaper: waited on you for 24 h' }, { status: 'closed', outcome: 'needs-you', replyAt: 5, question: 'Push?' }).text, /question for you: Push\?/);
+    assert.match(noticeOf(h, { status: 'needs you', outcome: 'needs-you', replyAt: 5, question: 'Push?' }).text, /^Helper "Fix login" needs you/, 'a live helper keeps the plain note');
+    assert.match(noticeOf(shut, { status: 'closed', outcome: 'finished', replyAt: 5, tldr: 'ok' }).text, /finished: ok/, 'closed without a question: finished');
     // its claude exited, with and without a reply
     const gone = { ...h, closedReason: 'reaper: its claude exited' };
     assert.match(noticeOf(gone, { status: 'closed', outcome: 'exited', replyAt: null }).text, /Helper "Fix login" stopped: its claude exited/);

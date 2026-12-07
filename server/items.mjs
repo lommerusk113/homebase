@@ -179,7 +179,7 @@ export function deriveKind(ps, agent, hasPr, requested = false, chat = null) {
     return { kind, reason: 'the MR state' };
 }
 
-const STOPPED = new Set(['api-error', 'rate-limit', 'interrupted', 'closed', 'silent']);
+const STOPPED = new Set(['api-error', 'rate-limit', 'interrupted', 'closed', 'silent', 'asks']);
 
 const mrRefOf = c => `${mrRef(c.pr)} (${c.pr})`;
 const continueIt = c => canned('continue', c.title);
@@ -226,6 +226,7 @@ export const KINDS = {
     'rate-limit': agentKind('needs-you', stoppedText('rate limit hit'), continueIt),
     interrupted: agentKind('needs-you', stoppedText('interrupted'), continueIt),
     closed: agentKind('needs-you', () => 'Helper stopped: its chat was closed — Continue resumes it', continueIt),
+    asks: agentKind('needs-you', c => c.agent.step ?? 'Its closed helper asks you', continueIt),
     silent: agentKind('needs-you', silentText, continueIt),
     finished: agentKind('finished', c => `Finished without ${c.aMr}`),
     idle: mrKind('idle'),

@@ -12,6 +12,7 @@ import { slug } from './items.mjs';
 import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, withLock, MAX_SEND, rulesFile } from './tmux.mjs';
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
+import { asksDecision } from './asks.mjs';
 import { streamDriver, startChild, closeChild } from './stream.mjs';
 import { liveState, quietSince, sentAt, START_MS, EXITED, STOPPED } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
 
@@ -298,6 +299,18 @@ export function helperView(h, list, f, now = Date.now()) {
     };
 }
 
+// The question a CLOSED helper's last report leaves to the user (its set_waiting question, else the TLDR or last line that asks), or null.
+// Nobody can answer it in the helper's chat: the parent asks it itself (notices.mjs), the board shows it as needs you (nestHelpers).
+export function closedAsk(h, v) {
+
+    const said = (v.tldr || v.reply?.split('\n').findLast(l => l.trim()) || '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (!h.closedAt || !v.replyAt || !['needs-you', 'finished'].includes(v.outcome)) {
+        return null;
+    }
+
+    return v.question || (v.outcome === 'needs-you' || asksDecision(v.tldr ? `**TLDR:** ${v.tldr}` : v.reply) ? said || 'see its last report' : null);
+}
+
 // helperView for `homebase helper read/wait`: a reply that ended a real turn counts as delivered, so the reaper may close the helper.
 export function readHelper(h, list, f, now = Date.now()) {
 
@@ -400,12 +413,12 @@ export function nestHelpers(list, f, now = Date.now(), registry = helpers) {
         // its last turn failed on the API, or its process is gone mid-turn (chatState 'stopped'): stopped, not finished
         const failed = running || h.closedAt ? null : s?.apiError ?? (v.status === 'stopped' ? { kind: 'interrupted' } : null);
         const { tldr, text: body } = splitTldr(s?.lastReply ?? '');
-        const waits = v.outcome === 'needs-you';
+        const waits = v.outcome === 'needs-you', asks = failed || running ? null : closedAsk(h, v); // closed with a question: nobody can answer it there
         (parent.agents ??= []).push({
             id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: v.driver, description: h.title,
-            status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (['rate-limit', 'interrupted'].includes(failed.kind) ? failed.kind : 'api-error') : null,
-            outcome: running || failed ? null : (tldr || body).split('\n').find(l => l.trim())?.slice(0, 120) ?? null,
-            stage: running ? 1 : 4, step: waits ? `Needs you: ${s?.question ?? s?.needsText ?? 'see its chat'}` : s?.step ?? null, stepAt: s?.stepAt ?? null,
+            status: running ? 'running' : failed || asks ? 'stopped' : 'done', stopReason: asks ? 'asks' : failed ? (['rate-limit', 'interrupted'].includes(failed.kind) ? failed.kind : 'api-error') : null,
+            outcome: running || failed || asks ? null : (tldr || body).split('\n').find(l => l.trim())?.slice(0, 120) ?? null,
+            stage: running ? 1 : 4, step: asks ? `Needs you: ${asks}` : waits ? `Needs you: ${s?.question ?? s?.needsText ?? 'see its chat'}` : s?.step ?? null, stepAt: s?.stepAt ?? null,
             tldr: tldr || null, body, branch: h.branch ?? s?.head ?? null, branches: [...new Set([h.branch, s?.head].filter(Boolean))], prs: (s?.prs ?? []).map(p => p.url),
             sha: h.closedAt ? null : s?.sha ?? null, worktreePath: h.branch || h.cwd?.includes('/.claude/worktrees/') ? h.cwd : null, files: s?.files ?? [], updated: s?.lastActivity ?? s?.updated ?? h.at, started: h.at
         });

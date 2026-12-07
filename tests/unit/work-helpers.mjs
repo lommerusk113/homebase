@@ -337,6 +337,22 @@ console.log('ok helper send retry');
     process.env.HOMEBASE_HELPER_DRIVER = 'tmux';
     helpers.clear();
 }
+// a closed helper whose last report asks the user: not "done" under Earlier agents, a needs-you row carrying the question
+{
+    helpers.clear();
+    const h = { id: uuid(1), parent: P, title: 'Rebase', at: now, closedAt: now, kept: now, closedReason: 'reaper: idle for 30 min', branch: null, cwd: '/x/alpha' };
+    helpers.set(h.id, h);
+    const row = { id: uuid(1), project: 'alpha', status: 'idle', prs: [], lastReplyAt: now, lastReply: 'Rebased.\n**TLDR:** intact. Tell me whether to force-push.' };
+    const list = [{ id: P, project: 'alpha', tmux: 'cc-00000090', agents: [] }, row];
+    nestHelpers(list, F(), now + 10);
+    assert.deepEqual([list[0].agents[0].status, list[0].agents[0].stopReason], ['stopped', 'asks']);
+    assert.match(list[0].agents[0].step, /^Needs you: intact\. Tell me whether to force-push\./);
+    row.lastReply = 'Rebased.\n**TLDR:** intact. Merge it.';
+    list[0].agents = [];
+    nestHelpers(list, F(), now + 10);
+    assert.equal(list[0].agents[0].status, 'done');
+    helpers.clear();
+}
 console.log('ok helper nesting');
 
 // the reaper: which open registered helpers close, and why; everything else is left alone

@@ -13,6 +13,9 @@ export default async t => {
     t.check(JSON.stringify(card.question?.options) === '["Red","Blue"]', `the card offers Red and Blue (${JSON.stringify(card.question?.options)})`);
 
     await t.crash();
+    // the open chat reads the board's state, not the marker the crash left: no question, also before the resume ends the turn
+    const pane = await t.view(h.id);
+    t.check(!pane.asking && !pane.questions?.length && !pane.waits, `the open chat shows no question (${JSON.stringify({ asking: pane.asking, questions: pane.questions, waits: pane.waits })})`);
     const seen = t.history('helper').length;
     await t.until('the resumed helper is idle again', async () => (await t.helper(h.id))?.done, { timeout: 10_000 });
     const after = t.history('helper').slice(seen);

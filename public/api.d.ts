@@ -290,6 +290,8 @@ interface Transcript {
     /** an open turn with no write for 30 min */
     stuck?: boolean;
     since?: number;
+    /** what the chat waits on the user for: its row's Session.waits (server/liveness.mjs paneState) */
+    waits?: Session['waits'];
     /** a message the server holds until Claude's compaction ends (control.mjs holdSend); error: it gave up or the send failed */
     held?: { error: string | null } | null;
 }

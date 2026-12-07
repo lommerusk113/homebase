@@ -378,7 +378,7 @@ export default {
         ]);
         await open();
         await ready(page);
-        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
+        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null, waits: { kind: 'reply', question: null, options: null } }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         await page.waitFor(`!document.getElementById('wait').hidden`, { what: 'the pinned strip' });
         assert.equal(await page.ev(`document.getElementById('wait-q').textContent`), 'which cache, Redis or in-memory');
         assert.equal(await page.ev(`${bubble('Typo fixed')}.querySelector('.b-heads').textContent`), 'Heads-up: Redis needs a server', 'the Heads-up line outside the fold');
@@ -404,7 +404,7 @@ export default {
         ]);
         await open();
         await ready(page);
-        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
+        page.route = q => (q.url.includes('/api/transcript') ? { status: 200, body: JSON.stringify({ items, working: false, asking: null, waits: { kind: 'reply', question: null, options: null } }), headers: { 'content-type': 'application/json' } } : answerPosts(q));
         await page.waitFor(`!document.getElementById('wait').hidden && ${bubble('Second check-in')}`, { what: 'the strip and the newest reply' });
         assert.deepEqual(await page.ev(`[...document.querySelectorAll('#feed .bubble.needs')].map(b => b.textContent.includes('Second check-in'))`), [true], 'only the newest reply needs you');
         assert.equal(await page.ev(`document.querySelectorAll('#feed .need-pill').length`), 1);

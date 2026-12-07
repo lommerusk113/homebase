@@ -1,10 +1,9 @@
-// GET /api/transcript: one chat's feed, question and turn state. Re-exports the transcript modules (entries, summaries,
+// GET /api/transcript: one chat's feed (its state comes from the chat's row, server/liveness.mjs paneState). Re-exports the transcript modules (entries, summaries,
 // feed, asks, turns, usage) for code that still imports them from here.
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ROOT, liveSessions, tailOf } from './entries.mjs';
+import { ROOT, tailOf } from './entries.mjs';
 import { FEED_ITEMS, feedTail, chatFeed } from './feed.mjs';
-import { askMarker, markIdle, turnState, pendingQuestion, pendingAsk, helperAsk } from './turns.mjs';
 
 export * from './entries.mjs';
 export * from './summaries.mjs';
@@ -24,14 +23,9 @@ export async function transcript(dir, id, max) {
     }
 
     const st = await stat(path);
-    const { items, more, capped, entries } = await feedTail(path, st, Math.min(Math.max(Math.trunc(Number(max)) || FEED_ITEMS, 1), 10_000));
+    const { items, more, capped } = await feedTail(path, st, Math.min(Math.max(Math.trunc(Number(max)) || FEED_ITEMS, 1), 10_000));
 
-    const live = await liveSessions();
-    const marker = await askMarker(id, { live });
-    await markIdle(entries, Date.now() - st.mtimeMs, live);
-    const turn = turnState(entries, Date.now() - st.mtimeMs, marker, live);
-
-    return { items, more, capped, asking: pendingQuestion(entries, marker), questions: pendingAsk(entries, marker), helperAsking: helperAsk(marker, entries), working: turn.state === 'working', stuck: turn.state === 'stuck', since: turn.since };
+    return { items, more, capped };
 }
 
 // GET /api/agent-feed: a helper's own conversation, in the transcript's shape. Both ids must be a session and one of its

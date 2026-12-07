@@ -177,7 +177,7 @@ if (pushSupported) {
 function eventText({ kind, item: x, session: s, comments }) {
     if (kind === 'asking') {
         const what = `${s.project} · ${s.title || sessionTopic(s)}`;
-        return s.asking ? [`${what} is asking`, s.question ?? undefined] : [`${what} needs you`, 'Claude’s last reply wants your decision'];
+        return s.asking ? [`${what} is asking`, s.waits?.question ?? s.question ?? undefined] : [`${what} needs you`, s.waits?.question ?? 'Claude’s last reply wants your decision'];
     }
     const ref = x.pr ? prLabel(x.pr) : x.title;
     /** @type {Record<Exclude<AttentionEvent['kind'], 'asking'>, [string, string | undefined]>} */

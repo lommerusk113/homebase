@@ -133,5 +133,22 @@ export function liveState(id, s, f, { h = helpers.get(id), now = Date.now() } = 
     return chatState(s, processOf(id, f, h), { h, child: h ? f.child(id) : null, open: f.open.has(id), now });
 }
 
-/** A stream helper with no child and no resume under way: nothing works on it, a send resumes it. */
-export const childless = (id, f, h = helpers.get(id)) => !!h && streamDriver() && processOf(id, f, h).process === 'gone' && !f.open.has(id);
+/**
+ * What the open chat's pane shows of chat row s (null: not listed): the board's s.state, so the pane and the row never disagree.
+ * A question shows only while s.state asks; stuck only while its process runs.
+ */
+export function paneState(s) {
+
+    const st = s?.state, asking = st?.status === 'asking', w = st?.waits ?? null;
+    const alive = st?.process === 'running' || st?.process === 'stepped-in';
+
+    return {
+        asking: asking ? s.question ?? w?.question ?? 'Claude asked a question.' : null,
+        questions: asking ? s.questions ?? (w?.question ? [{ question: w.question, options: w.options ?? [] }] : null) : null,
+        helperAsking: asking && !!s.helperAsking,
+        working: st?.status === 'working',
+        stuck: !!s?.stuck && alive && st.status !== 'working',
+        since: s?.since ?? null,
+        waits: w
+    };
+}

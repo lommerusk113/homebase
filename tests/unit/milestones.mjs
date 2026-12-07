@@ -166,16 +166,16 @@ console.log('ok issues');
 
 assert.equal(chatStatus(null).kind, 'idle');
 assert.equal(chatStatus({}).text, 'Claude is done'); // nothing pending: no "your turn"
-assert.equal(chatStatus({ items: [{ role: 'assistant', text: '', waiting: 'which cache' }, { role: 'user', text: 'also fix the typo' }] }).text, 'Claude needs your answer', 'an open decision outlives a later message');
+assert.equal(chatStatus({ items: [{ role: 'assistant', text: '', waiting: 'which cache' }] }).text, 'Claude is done', 'a Waiting on you text the server does not count waits on nothing');
+assert.equal(chatStatus({ items: [], waits: { kind: 'reply', question: 'Which cache?', options: null } }).text, 'Claude needs your answer', 'the server\'s waits (set_waiting) without a text block');
 assert.deepEqual(chatStatus({ stuck: true }), { kind: 'stuck', text: 'No activity for 30 min — Claude may be stuck' });
-assert.equal(chatStatus({}, 0, { needsYou: true, subagents: { running: 2, finished: 0 } }).text, 'Claude needs your answer', 'running helpers are not mentioned');
 assert.equal(chatStatus({ error: true, working: true, asking: 'Pick one?' }).kind, 'error'); // a failed poll never reads as idle or stale working
 assert.match(chatStatus({ error: true }).text, /reconnecting/);
 assert.equal(chatStatus({ working: true, asking: 'Pick one?', items: [] }).kind, 'asking'); // asking wins
 const askedAt = new Date(now - 125 * 60_000).toISOString();
 assert.equal(chatStatus({ working: true, items: [{ role: 'user', at: askedAt }, { role: 'user', at: new Date(now).toISOString(), pending: true }] }, now).text, 'Working · 2h5m');
 assert.equal(chatStatus({ working: true, items: [] }, now).text, 'Working');
-assert.equal(chatStatus({ working: true, items: [] }, now, { needsYou: false, subagents: { running: 0, finished: 0 }, step: 'running npm test' }).text, 'Working · running npm test');
+assert.equal(chatStatus({ working: true, items: [] }, now, { step: 'running npm test' }).text, 'Working · running npm test');
 assert.equal(chatStatus({ working: true, since: now - 2 * 60_000, items: [{ role: 'user', at: askedAt }] }, now).text, 'Working · 2m'); // turn start wins
 console.log('ok chat status');
 // a chat row (session: branch + cwd, no MR) on an issue branch of another milestone is hidden too

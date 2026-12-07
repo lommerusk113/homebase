@@ -16,7 +16,7 @@ watch(() => waiting.value?.key, () => { clamped.value = true; });
 <template>
     <div class="c-note c-wait" id="wait" :hidden="!waiting" :data-key="waiting && `${waiting.sid}:${waiting.reply.at}`">
         <template v-if="waiting">
-            <RichText tag="button" class="c-wait-q" id="wait-q" type="button" title="Show the reply this is about" :text="waiting.reply.ask?.question ?? waiting.reply.waiting ?? ''" inline @click="jumpToNeeds" />
+            <RichText tag="button" class="c-wait-q" id="wait-q" type="button" title="Show the reply this is about" :text="waiting.question" inline @click="jumpToNeeds" />
             <RichText class="c-wait-ctx" :class="{ clamp: clamped }" id="wait-ctx" title="Show all" :text="waiting.reply.ask?.context ?? ''" inline :hidden="!waiting.reply.ask?.context" @click="clamped = !clamped" />
             <WaitOptions />
         </template>

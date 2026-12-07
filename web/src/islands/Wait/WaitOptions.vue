@@ -8,11 +8,7 @@ import OptButton from '@/components/OptButton.vue';
 const { waiting, answer } = useInjected(WaitKey);
 const { focusComposer } = useInjected(SendKey);
 const picked = ref<number | null>(null);
-const options = computed(() => {
-    const r = waiting.value?.reply;
-
-    return r?.ask?.options ?? (r?.replies ?? []).map(label => ({ label, desc: '' })); // listed options only: a plain question is answered in the composer
-});
+const options = computed(() => waiting.value?.options ?? []);
 
 watch(() => waiting.value?.key, () => { picked.value = null; });
 

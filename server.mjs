@@ -41,7 +41,7 @@ import { loadNotices, noticeHelpers } from './server/notices.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
 import { loadIdleClosed, closeIdleChats, closeChat, prepareWrite } from './server/idle.mjs';
-import { markViewed, liveFacts, childless } from './server/liveness.mjs';
+import { markViewed, liveFacts, paneState } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
 import { startActionHelper } from './server/actions.mjs';
@@ -789,11 +789,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             if (url.pathname === '/api/transcript') {
                 const id = url.searchParams.get('id');
                 markViewed(id); // the open chat: never closed as idle (server/idle.mjs). Read-only: a closed chat re-opens on its next write (prepareWrite)
-                const t = await transcript(url.searchParams.get('dir'), url.searchParams.get('id'), url.searchParams.get('max'));
-                if (childless(url.searchParams.get('id'), await liveFacts())) { // its stream child is gone: nothing works
-                    Object.assign(t, { working: false, stuck: false });
-                }
-                return json({ ...t, held: heldOf(url.searchParams.get('id')) });
+                const t = await transcript(url.searchParams.get('dir'), id, url.searchParams.get('max'));
+                return json({ ...t, ...paneState((await polledSessions()).find(s => s.id === id)), held: heldOf(id) }); // the row's state: the pane says what the board says
             }
             res.statusCode = 404;
             res.end('not found');

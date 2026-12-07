@@ -51,7 +51,7 @@ function merge(s: Session, data: Transcript) {
     const cut = clearState(store.get(`cleared:${s.id}`));
     const hidden = items.findLastIndex(i => !!i.at && time(i) <= cut.at) + 1;
     // not the question that still waits for an answer (a decision, or reply chips nothing came after), nor a message that is not confirmed sent
-    const open = openDecision({ items }), n = items.findLastIndex(i => !!i.replies?.length && !i.answer);
+    const open = openDecision({ items, waits: data.waits }), n = items.findLastIndex(i => !!i.replies?.length && !i.answer);
     const asks = n >= 0 && !items.slice(n + 1).some(x => x.role === 'user') ? items[n] : null;
     items.unshift(...items.splice(0, hidden).filter(i => i === open || i === asks || state.outbox.includes(i as OutboxItem)));
 
@@ -65,7 +65,7 @@ function repliesOf(data: Transcript, items: ChatItem[], n: number): Replies | nu
 
     const q = items[n], newest = n === items.length - 1;
     const unanswered = !q.answer || q.answer.error || q.answer.unconfirmed;
-    if (data.asking || q === openDecision({ items }) || !q.replies?.length || !unanswered || (newest ? data.working : items.slice(n + 1).some(x => x.role === 'user'))) {
+    if (data.asking || q === openDecision({ items, waits: data.waits }) || !q.replies?.length || !unanswered || (newest ? data.working : items.slice(n + 1).some(x => x.role === 'user'))) {
         return null;
     }
 

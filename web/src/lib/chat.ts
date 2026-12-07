@@ -4,23 +4,23 @@ import { hoursMinutes, serverNow } from './time.ts';
 export const NEEDS_ANSWER = 'Claude needs your answer';
 
 /**
- * Claude's newest reply when it says something still waits on the user (its "Waiting on you: …") and that isn't answered.
- * A later user message that starts with one of its options answers it too, even when the transcript didn't pair them
- * (something sat between): else the strip stays and the same answer goes out a second time.
+ * Claude's newest reply while the server says the chat waits on the user's decision (d.waits, the board's state), unless
+ * already answered. A later user message that starts with one of its options answers it too, even when the transcript didn't
+ * pair them (something sat between): else the strip stays and the same answer goes out a second time.
  */
-export const openDecision = (d: { items?: ChatItem[] } | null | undefined): ChatItem | null => {
+export const openDecision = (d: { items?: ChatItem[]; waits?: Transcript['waits'] } | null | undefined): ChatItem | null => {
     const items = d?.items ?? [], n = items.findLastIndex(x => x.role === 'assistant'), i = items[n];
-    const labels = [...(i?.replies ?? []), ...(i?.ask?.options.map(o => o.label) ?? [])];
+    const labels = [...(i?.replies ?? []), ...(i?.ask?.options.map(o => o.label) ?? []), ...(d?.waits?.options ?? [])];
     const sent = items.slice(n + 1).some(x => x.role === 'user' && labels.some(l => (x.text ?? '').trim().startsWith(l)));
 
-    return i?.waiting && !i.answer && !i.error && !sent ? i : null;
+    // a reply that only ends in a question keeps its chips in the bubble: the strip is for a decision (a Waiting on you block or set_waiting's options)
+    return d?.waits?.kind === 'reply' && (i?.waiting || d.waits.options?.length) && !i.answer && !i.error && !sent ? i : null;
 };
 
 // Chat status bar: a failed poll wins (never claim "Idle" on data we couldn't fetch), then asking over working
 // (Claude waits on you); working counts from the turn start (`since`), else from your last message. Idle says whether
-// Claude's last reply wants you (or its newest reply still waits on you, said since or not) and whether its agents
-// still work, from the session `s`. serverError: the failed poll was Homebase itself failing, not the connection.
-export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null, now = serverNow(), s: Pick<Session, 'needsYou' | 'step'> | null = null, serverError = false) => {
+// the chat waits on you (d.waits, the board's state). serverError: the failed poll was Homebase itself failing, not the connection.
+export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null, now = serverNow(), s: Pick<Session, 'step'> | null = null, serverError = false) => {
     if (d?.error) {
         return { kind: 'error', text: serverError ? 'Homebase hit an error (see its log) — retrying…' : 'Can’t reach Homebase — reconnecting…' };
     }
@@ -31,7 +31,7 @@ export const chatStatus = (d: (Partial<Transcript> & { error?: boolean }) | null
         return { kind: 'stuck', text: 'No activity for 30 min — Claude may be stuck' };
     }
     if (!d?.working) {
-        return { kind: 'idle', text: s?.needsYou || openDecision(d) ? NEEDS_ANSWER : 'Claude is done' };
+        return { kind: 'idle', text: d?.waits ? NEEDS_ANSWER : 'Claude is done' };
     }
     const at = d.since ?? Date.parse(d.items?.findLast(i => i.role === 'user' && !i.pending)?.at as string);
     const m = (now - at) / 60000 | 0;

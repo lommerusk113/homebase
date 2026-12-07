@@ -168,7 +168,7 @@ export function pushEvents(prev, list, sent, now = Date.now()) {
         next,
         events: events.map(s => ({
             title: `${s.project ?? 'Homebase'} needs you`,
-            body: String((s.asking ? s.question : s.lastReply) ?? 'Waiting on you').slice(0, 300),
+            body: String(s.waits?.question ?? 'Waiting on you').slice(0, 300),
             tag: s.id,
             chat: s.id
         }))

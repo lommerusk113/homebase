@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseLine, fresh, reduce, stateOf, questionOf, startChild, send, interrupt, answer, view, stop, stepIn, shutdown, resumeOpen, openTurns, RESUMED, _forget } from '../../server/stream.mjs';
 import { attachState } from '../../server/sessions.mjs';
-import { facts, processOf, childless } from '../../server/liveness.mjs';
+import { facts, processOf, paneState } from '../../server/liveness.mjs';
 // liveness facts with these tmux names, no open turn (the stream children are the real ones)
 const F = (names = []) => facts(names, null, { open: [] });
 import { helpers } from '../../server/tmux.mjs';
@@ -385,8 +385,13 @@ const noTmux = async () => { throw new Error('no such session'); };
     const resuming = [{ id: gone.id, status: 'idle', lastReply: 'No response requested.' }];
     attachState(resuming, facts([], null, { open: [gone.id] }));
     assert.deepEqual([resuming[0].status, resuming[0].state.done], ['working', false]);
-    assert.equal(childless(gone.id, F()), true);
-    assert.equal(childless(gone.id, F([`cc-${gone.id.slice(0, 8)}`])), false, 'stepped into tmux');
+    // the open chat's pane reads the row's state: no question, nothing working, never stuck once the child is gone
+    assert.deepEqual(paneState({ ...dead[0], stuck: true }), { asking: null, questions: null, helperAsking: false, working: false, stuck: false, since: null, waits: null });
+    assert.deepEqual([paneState(stepped[0]).asking, paneState(stepped[0]).questions], ['Push?', [{ question: 'Push?', options: [] }]]);
+    const stopped = [{ id: gone.id, status: 'working', stuck: true }];
+    attachState(stopped, F());
+    assert.deepEqual([paneState(stopped[0]).working, paneState(stopped[0]).stuck], [false, false]);
+    assert.equal(paneState(undefined).working, false, 'an unlisted chat shows nothing');
 
     // the interrupt's `result` read after the child's exit (Node may deliver stdout after 'exit') still keeps the record
     const late = mk(34);

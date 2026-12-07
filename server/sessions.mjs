@@ -6,7 +6,7 @@ import { join, basename, dirname } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ROOT, projectDirs, cache, liveSessions, readTail, tailOf, textOf, isHumanPrompt, EDIT_TOOLS, PR_URL, filesTouched, INTERRUPTED } from './entries.mjs';
-import { WORKING_MS, closedSession, turnState, hasTurnMarkers, turnPrompts, helperAsk, askingHelper, openToolUse, pendingQuestion, askMarker, markIdle, permissionAnsweredAt, spawnPrompts } from './turns.mjs';
+import { WORKING_MS, closedSession, turnState, pendingAsk, hasTurnMarkers, turnPrompts, helperAsk, askingHelper, openToolUse, pendingQuestion, askMarker, markIdle, permissionAnsweredAt, spawnPrompts } from './turns.mjs';
 import { splitTldr, gateRuns, latestTopic, queuedPrompts } from './summaries.mjs';
 import { readUsage, usageCache } from './usage.mjs';
 import { chatItems, handled } from './feed.mjs';
@@ -574,6 +574,8 @@ export function summarize(entries, ageMs, marker = null, live = null) {
         apiError: lastTurn?.type === 'assistant' && lastTurn.isApiErrorMessage && turn.state === 'idle' ? { ...apiErrorOf(lastTurn), at: Date.parse(lastTurn.timestamp) || null } : null, // its last turn failed on the API: auto-retry (autoretry.mjs)
         died: !!turn.died, // its turn never ended and nothing works on it: the board keeps a row until the user has looked
         question,
+        questions: turn.state === 'asking' ? pendingAsk(entries, marker) : null, // every question of it, with descriptions (the open chat's card)
+        stuck: turn.state === 'stuck', // its turn never ended and nothing was written for 30 min (the open chat's status line)
         needsYou,
         needsId: needsYou ? lastItem?.id ?? null : null, // that reply's id, to mark it as handled (POST /api/handled)
         needsText: needsYou ? firstLine(lastItem?.ask?.question ?? waitingQuestion(lastItem?.waiting) ?? lastItem?.tldr, 140) || null : null, // what it asks, for the Needs you row's title
@@ -886,7 +888,7 @@ export function attachState(out, f, now = Date.now()) {
             s.status = st.status;
         }
         if (s.asking && st.status !== 'asking') {
-            Object.assign(s, { asking: false, question: null, asks: null });
+            Object.assign(s, { asking: false, question: null, questions: null, asks: null, helperAsking: false });
         }
         const c = f.child(s.id);
         if (c && helpers.has(s.id)) {

@@ -130,6 +130,9 @@ function gh(rest) {
     if (rest[0] === 'pr' && rest[1] === 'view' && rest[2] === 'https://github.com/acme/beta/pull/7') {
         return out({ state: 'OPEN', title: 'Add SQLite support', body: '', reviewDecision: 'REVIEW_REQUIRED', isDraft: false, headRefName: 'sqlite', baseRefName: 'main', milestone: null, reviewRequests: [], latestReviews: [], statusCheckRollup: [{ conclusion: 'SUCCESS', completedAt: ago(300) }], headRefOid: 'ddd4444' });
     }
+    if (rest[0] === 'search' && rest[1] === 'prs') { // the Reviews section: no PRs waiting on my review
+        return out([]);
+    }
     if (rest[0] !== 'api') {
         return fail(`stub: no gh fixture for ${rest.join(' ')}`);
     }
@@ -163,6 +166,9 @@ function gh(rest) {
     }
     if (/^repos\/acme\/beta\/(issues|pulls)\/7\/(comments|reviews)$/.test(p)) {
         return out([]);
+    }
+    if (p === 'repos/acme/beta/pulls/7/requested_reviewers' || (p === `repos/${OWNER}/tracker/pulls/32/requested_reviewers` && personal())) {
+        return out({ users: [], teams: [] });
     }
 
     return fail(`stub: no gh fixture for ${rest.join(' ')}`);

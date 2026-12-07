@@ -32,6 +32,14 @@ assert.equal(stop([user, ...say(needs, 'g', [tool('mcp__homebase__set_waiting')]
 assert.equal(stop([user, ...say(needs, 'h2', [tool('AskUserQuestion')])]), null, 'AskUserQuestion counts');
 assert.equal(stop([user, ...say(needs + '\n\n**Waiting on you:** About x. Happened y. Which one?\n1. A: a', 'i')]), null, 'Waiting on you block counts');
 
+const report = '**▸ Rebase done**\n\nRebased, not pushed.\n\n**TLDR:** Rebase is intact. Tell me whether to force-push to the MR branch.';
+assert.equal(stop([user, ...say(report, 'p')]), null, 'a main chat may leave a decision in its TLDR');
+writeFileSync(join(d, 'helpers.json'), JSON.stringify([{ id: sid }]));
+assert.match(stop([user, ...say(report, 'q')]).reason, /decision.*set_waiting/, 'a helper leaving a decision without asking is blocked');
+assert.equal(stop([user, ...say(report, 'r', [tool('mcp__homebase__set_waiting')])]), null, 'a helper that asked passes');
+assert.equal(stop([user, ...say(good, 's')]), null, 'a helper with a plain report passes');
+assert.match(stop([user, ...say(report.replace('Tell me whether to force-push to the MR branch.', 'Force-push now?'), 't')]).reason, /decision/, 'a TLDR question counts');
+
 assert.equal(stop([user, { type: 'assistant', uuid: 'j', message: { content: [tool('Bash')] } }]), null, 'tool-only turn is skipped');
 assert.equal(stop([user, { ...say('bad', 'k')[0], isSidechain: true }]), null, 'sidechain turns are skipped');
 assert.equal(stop([user, ...say(good, 'l'), user, { type: 'assistant', uuid: 'm', message: { content: [tool('Bash')] } }]), null, 'only the last turn counts');

@@ -1,9 +1,10 @@
 // Stop-hook reply lint: a chat's final reply must carry the "**▸ Topic**" line and the "**TLDR:**" line, and a "· needs you"
-// topic must ask something (AskUserQuestion, set_waiting or a Waiting on you block). Blocks once per reply with the fix.
+// topic must ask something (AskUserQuestion, set_waiting or a Waiting on you block), and a helper whose TLDR leaves a decision
+// to the user must have asked it (AskUserQuestion or set_waiting this turn). Blocks once per reply with the fix.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { waitingOn } from './asks.mjs';
+import { waitingOn, asksDecision } from './asks.mjs';
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dir = () => process.env.HOMEBASE_DIR ?? join(homedir(), '.claude', 'homebase');
@@ -44,9 +45,10 @@ function lastTurn(path) {
 }
 
 // What is wrong with the reply, as the fix to make; '' when fine.
-export function problems({ text, tools }) {
+export function problems({ text, tools }, helper = false) {
 
     const fix = [];
+    const asked = tools.some(t => t === 'AskUserQuestion' || /set_waiting$/.test(t));
     const topic = /^\s*\*\*▸ ([^*\n]+)\*\*/.exec(text)?.[1];
     if (!topic) {
         fix.push('start the reply with the topic line `**▸ <Topic>**` (2–5 words) and a blank line');
@@ -54,11 +56,25 @@ export function problems({ text, tools }) {
     if (!/\*\*TLDR:\*\*/.test(text)) {
         fix.push('end the reply with the line `**TLDR:** <what is true now>. <what the user must do>` (at most 25 words)');
     }
-    if (topic && /·\s*needs you\s*$/i.test(topic) && !tools.some(t => t === 'AskUserQuestion' || /set_waiting$/.test(t)) && !waitingOn(text)) {
+    if (topic && /·\s*needs you\s*$/i.test(topic) && !asked && !waitingOn(text)) {
         fix.push('the topic says `needs you` but no question is asked: call `set_waiting` (or AskUserQuestion) and end the body with a `**Waiting on you:**` block, or drop `· needs you` from the topic');
     }
 
+    if (helper && !asked && asksDecision(text)) {
+        fix.push('your report leaves a decision to the user but asks nothing: ask it in your own chat with `set_waiting` (question + options, your pick first) or AskUserQuestion, so it shows as a question; the main chat never relays it');
+    }
+
     return fix.length ? 'Reply format (Homebase rules): ' + fix.join('; ') + '. Send the corrected reply now.' : '';
+}
+
+// Whether the session is a work helper (helpers.json, server/helpers.mjs).
+function isHelper(id, d) {
+
+    try {
+        return JSON.parse(readFileSync(join(d, 'helpers.json'), 'utf8')).some(h => h?.id === id);
+    } catch {
+        return false;
+    }
 }
 
 // Hook input → { decision: 'block', reason } or null. One block per reply: the marker holds the last blocked reply.
@@ -68,7 +84,7 @@ export function lintDecision(h, d = dir()) {
         return null;
     }
     const turn = lastTurn(h.transcript_path);
-    const reason = turn && problems(turn);
+    const reason = turn && problems(turn, isHelper(h.session_id, d));
     if (!reason) {
         return null;
     }

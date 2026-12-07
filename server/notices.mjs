@@ -2,7 +2,8 @@
 // `Helper "<title>" finished: <TLDR>` or `Helper "<title>" needs you`, through autosend.mjs, so it is logged as Homebase's own
 // note. One per reply: helper id -> the key of the last one told, in notices.json in the Homebase dir, so a reload never repeats
 // it. A parent that isn't running (closed as idle, its tmux gone) is not started for it: the note waits until a write starts it.
-// A helper closed on request tells nobody. Run on the reaper tick (server.mjs).
+// A helper closed on request tells nobody. A reply that leaves a decision to the user ("Tell me whether…") is a needs you, never
+// a finished report, even when the helper forgot to ask it (replylint.mjs blocks that once). Run on the reaper tick (server.mjs).
 import { readFileSync } from 'node:fs';
 import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { helpers } from './tmux.mjs';
 import { helperView, chatIn, parentTmux } from './helpers.mjs';
 import { processOf } from './liveness.mjs';
 import { autoSend } from './autosend.mjs';
+import { asksDecision } from './asks.mjs';
 
 const noticed = new Map();
 const busy = new Set();
@@ -41,6 +43,9 @@ export function noticeOf(h, v) {
     const finished = ['idle', 'waiting'].includes(v.status) || (v.status === 'closed' && h.closedReason?.startsWith('reaper:'));
     if (!finished || !v.replyAt) {
         return null;
+    }
+    if (asksDecision(v.tldr ? `**TLDR:** ${v.tldr}` : v.reply)) {
+        return { key: `needs@${v.replyAt}@`, text: `Helper "${h.title}" needs you ${read}` };
     }
     const said = oneLine(v.tldr || v.reply?.split('\n').find(l => l.trim()) || 'no reply text');
 

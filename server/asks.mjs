@@ -29,6 +29,17 @@ export function topicAndTldr(i) {
     return { ...i, topic, needsYou: needs, ...t, ...(options && { options }), ...(waiting && { waiting }), ...(ask && { ask }), ...(heads && { headsUp: heads[1].trim() }) };
 }
 
+// Whether a reply leaves a decision to the user in its TLDR (else its last line): a question mark, or "Tell me whether…",
+// "Should I…", "Let me know if…" and the like. A helper's reply that does is no finished report (notices.mjs, replylint.mjs).
+// ponytail: wording heuristic; set_waiting is the real signal, this only catches the reply that forgot it
+const DECIDE = /\?(?=[\s*_)]*$)|\b(?:tell me (?:whether|if|which|when)|let me know (?:whether|if|which|when)|should I|shall I|do you want|want me to|your call|(?:waiting|wait) (?:for|on) your (?:go|ok|okay|decision|answer)|needs? your (?:go|ok|okay|decision|answer))\b/i;
+export function asksDecision(text) {
+
+    const tldr = splitTldr(text ?? '').tldr, last = tldr ?? (text ?? '').trim().split('\n').at(-1) ?? '';
+
+    return DECIDE.test(last.replace(/\(homebase helper read \w+\)\s*$/, '').trim());
+}
+
 // What a reply says waits on the user ("- Waiting on you: <question>" in its In flight list, or a "**Waiting on you:**"
 // line), else null; "nothing" / "none" count as nothing.
 const WAITING = /^[ \t]*(?:[-*+][ \t]+)?\**Waiting on you\**[ \t]*[:—–-][*:]*[ \t—–-]*(.*(?:\n[ \t]*\d+[.)][ \t]+.*)*)$/gim; // the question line, then its numbered option lines

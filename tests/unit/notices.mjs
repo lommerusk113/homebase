@@ -19,6 +19,8 @@ const list = (extra = {}) => [{ id: P, tmux: 'cc-00000090', lastActivity: now },
     assert.equal(noticeOf(h, { status: 'working', replyAt: 1 }), null);
     assert.equal(noticeOf(h, { status: 'idle', replyAt: 5, tldr: 'all green' }).text, 'Helper "Fix login" finished: all green (homebase helper read 00000001)');
     assert.equal(noticeOf(h, { status: 'needs you', replyAt: 5 }).text, 'Helper "Fix login" needs you (homebase helper read 00000001)');
+    assert.equal(noticeOf(h, { status: 'idle', replyAt: 6, tldr: 'Rebase is intact, not pushed. Tell me whether to force-push.' }).text, 'Helper "Fix login" needs you (homebase helper read 00000001)', 'a report leaving a decision is a needs you');
+    assert.equal(noticeOf(h, { status: 'idle', replyAt: 6, reply: 'Rebased.\n\nShould I push it?' }).key, 'needs@6@', 'its last line counts without a TLDR');
     assert.equal(noticeOf({ ...h, closedReason: 'closed on request' }, { status: 'closed', replyAt: 5 }), null, 'stopped by the main chat: no note');
     assert.ok(noticeOf({ ...h, closedReason: 'reaper: idle for 30 min' }, { status: 'closed', replyAt: 5 }), 'reaped before its note went: still told');
 }

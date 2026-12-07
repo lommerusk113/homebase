@@ -13,7 +13,7 @@ import { tmux, tmuxName, tmuxSession, claudeLine, loginShell, quoted, helpers, w
 import { trustNewProject } from './startup.mjs';
 import { splitTldr } from './summaries.mjs';
 import { streamDriver, startChild, closeChild } from './stream.mjs';
-import { liveState, quietSince, START_MS } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
+import { liveState, quietSince, START_MS, EXITED, STOPPED } from './liveness.mjs'; // circular (liveness.mjs → idle.mjs → wakeClock): only called at run time
 
 const run = promisify(execFile);
 const gitRun = (args) => run('git', args, { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -289,10 +289,10 @@ export { START_MS };
 export function helperView(h, list, f, now = Date.now()) {
 
     const s = list.find(x => x.id === h.id);
-    const st = liveState(h.id, s ?? null, f, { h, now });
+    const st = s?.state ?? liveState(h.id, s ?? null, f, { h, now }); // the row's own state, so board, reaper and notice agree
 
     return {
-        ...h, status: st.status, done: st.done, why: st.why, driver: st.driver,
+        ...h, status: st.status, outcome: st.outcome, done: st.done, why: st.why, driver: st.driver,
         topic: s?.topic ?? null, now: s?.now ?? null, step: s?.step ?? null, question: s?.question ?? null,
         tldr: splitTldr(s?.lastReply ?? '').tldr, reply: s?.lastReply ?? null, replyAt: s?.lastReplyAt ?? null, lastActivity: s?.lastActivity ?? null
     };
@@ -302,7 +302,7 @@ export function helperView(h, list, f, now = Date.now()) {
 export function readHelper(h, list, f, now = Date.now()) {
 
     const v = helperView(h, list, f, now);
-    if (!h.closedAt && v.done && ['idle', 'waiting'].includes(v.status) && v.replyAt) {
+    if (!h.closedAt && v.done && v.outcome === 'finished' && v.replyAt) {
         h.reportRead = v.replyAt;
     }
 
@@ -327,11 +327,13 @@ export function reapDecisions(registry, list, f, now = Date.now(), awake = 0) {
         const v = helperView(h, list, f, now), since = v.lastActivity ?? list.find(x => x.id === h.id)?.updated ?? null; // never h.at: a helper that ran for an hour isn't idle for it
         const quiet = since == null ? 0 : now - quietSince([h.id], [since, awake, h.reopenedAt]); // re-opened or on screen: not idle
         // ponytail: an empty tmux list can be tmux failing to answer, so a tmux helper counts as exited only while some tmux is listed
-        const why = v.status === 'exited' && f.tmux.size ? 'its claude exited'
-            : ['idle', 'waiting'].includes(v.status) && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
-                : ['idle', 'waiting'].includes(v.status) && quiet > IDLE_MS ? 'idle for 30 min'
-                    : ['asking', 'needs you'].includes(v.status) && quiet > WAITS_MS ? 'waited on you for 24 h'
-                        : null;
+        const finished = v.outcome === 'finished';
+        const why = v.status === 'exited' && f.tmux.size ? EXITED
+            : finished && h.reportRead && h.reportRead === v.replyAt && v.replyAt > (h.sentAt ?? 0) ? 'finished: its report was read'
+                : finished && quiet > IDLE_MS ? 'idle for 30 min'
+                    : v.status === 'stopped' && quiet > IDLE_MS ? STOPPED
+                        : v.outcome === 'needs-you' && quiet > WAITS_MS ? 'waited on you for 24 h'
+                            : null;
         if (why) {
             out.push({ id: h.id, why });
         }
@@ -398,7 +400,7 @@ export function nestHelpers(list, f, now = Date.now(), registry = helpers) {
         // its last turn failed on the API, or its process is gone mid-turn (chatState 'stopped'): stopped, not finished
         const failed = running || h.closedAt ? null : s?.apiError ?? (v.status === 'stopped' ? { kind: 'interrupted' } : null);
         const { tldr, text: body } = splitTldr(s?.lastReply ?? '');
-        const waits = v.status === 'asking' || v.status === 'needs you';
+        const waits = v.outcome === 'needs-you';
         (parent.agents ??= []).push({
             id: h.id, helperSession: h.id, helperClosed: !!h.closedAt, helperDriver: v.driver, description: h.title,
             status: running ? 'running' : failed ? 'stopped' : 'done', stopReason: failed ? (['rate-limit', 'interrupted'].includes(failed.kind) ? failed.kind : 'api-error') : null,

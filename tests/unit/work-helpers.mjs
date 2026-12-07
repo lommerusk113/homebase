@@ -363,6 +363,9 @@ console.log('ok helper nesting');
         { id: uuid(2), why: 'idle for 30 min' },
         { id: uuid(4), why: 'waited on you for 24 h' }
     ]);
+    // a row's own state decides: helperView reads s.state, and a stopped stream helper is reaped once quiet
+    assert.equal(helperView(reg.get(uuid(2)), [s(2, { state: { status: 'working', outcome: null, done: false } })], live, T).status, 'working');
+    assert.deepEqual(reapDecisions(new Map([h(2)]), [s(2, { lastActivity: T - 31 * M, state: { status: 'stopped', outcome: 'stopped', done: true } })], live, T), [{ id: uuid(2), why: 'its process is gone mid-turn' }]);
     // a helper is never closed because of its parent (idle-closed, gone, or a /clear): the parent resumes from its transcript
     const one = new Map([h(3)]), alone = [{ id: P, tmux: 'cc-00000090', lastActivity: T - 5 * 3600_000 }, s(3, { lastActivity: T - M })];
     assert.deepEqual(reapDecisions(one, alone, F(['cc-00000003']), T), [], 'parent long gone, helper idle a minute');

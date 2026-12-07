@@ -60,10 +60,25 @@ export function processOf(id, f, h = helpers.get(id)) {
 /** Whether an ask marker counts: only while the chat's process runs, and only one written since that process started. */
 export const markerCounts = (marker, p) => !marker || ((p.process === 'running' || p.process === 'stepped-in') && !(p.since && Date.parse(marker.at) < p.since));
 
+export const EXITED = 'its claude exited', STOPPED = 'its process is gone mid-turn';
+
+// How a chat's turn ended: 'finished' | 'needs-you' | 'stopped' | 'exited', null while it works or when the user closed it.
+// A closed helper keeps what it was: the reaper's reason says an exit or stop, else its row says whether it waited on the user.
+function outcomeOf(status, h, s) {
+
+    if (status === 'closed') {
+        const why = h?.closedReason ?? '';
+
+        return why.includes(EXITED) ? 'exited' : why.includes(STOPPED) ? 'stopped' : why === 'closed on request' ? null : s?.asking || s?.needsYou ? 'needs-you' : s?.lastReplyAt ? 'finished' : null;
+    }
+
+    return status === 'idle' || status === 'waiting' ? 'finished' : status === 'asking' || status === 'needs you' ? 'needs-you' : status === 'stopped' || status === 'exited' ? status : null;
+}
+
 /**
  * What chat `s` is doing (s: its summarized row, null before it has a transcript), given its process p. Pure.
  * h: its helper entry; child: its stream child's view; open: recorded mid-turn (a restart's resume is under way).
- * -> { status, done, waits, why, process, driver }. status: 'closed' | 'exited' | 'starting' | 'asking' | 'needs you' | 'working'
+ * -> { status, outcome, done, waits, why, process, driver }. status: 'closed' | 'exited' | 'starting' | 'asking' | 'needs you' | 'working'
  * | 'waiting' | 'idle' | 'stopped'. done: its turn really ended (or it closed or exited) and it doesn't wait on the user, so a
  * `homebase helper wait` returns. waits: null | { kind: 'question' | 'permission' | 'reply', question, options }.
  */
@@ -89,7 +104,7 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
             why = 'resumed after a restart';
         } else if (stream && base === 'working') {
             base = 'stopped';
-            why = 'its process is gone mid-turn';
+            why = STOPPED;
         }
         status = base !== 'working' && (child?.state === 'asking' || (alive && s.asking)) ? 'asking' : base !== 'working' && s.needsYou ? 'needs you' : base;
     }
@@ -102,7 +117,7 @@ export function chatState(s, p, { h = null, child = null, open = false, now = Da
         : status === 'asking' ? { kind: s.ask?.kind ?? 'question', question: s.question ?? child?.question?.question ?? null, options: s.ask?.options ?? child?.question?.options ?? null }
             : status === 'needs you' ? { kind: 'reply', question: s.needsText ?? null, options: s.waitOptions ?? null } : null;
 
-    return { status, done: DONE.has(status), waits, why, process: p.process, driver: h ? (stream && !h.closedAt ? 'stream' : 'tmux') : null };
+    return { status, outcome: outcomeOf(status, h, s), done: DONE.has(status), waits, why, process: p.process, driver: h ? (stream && !h.closedAt ? 'stream' : 'tmux') : null };
 }
 
 /** chatState of chat `id` from the facts. */

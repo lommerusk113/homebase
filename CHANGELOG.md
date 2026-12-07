@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: a helper reaped while waiting on you, whose claude exited, or whose process died mid-turn is now told to its parent as what it was (needs you / stopped), not as "finished" with an old report; a stopped stream helper is reaped after 30 minutes.
 * Fixed: sending to a chat whose folder is gone (a stopped helper's removed worktree) failed with "folder is gone" and lost the message. It now resumes in the worktree's main checkout, else the nearest existing folder, and tells Claude its old folder is gone.
 
 * Fixed: a helper whose final report left a decision to you ("Tell me whether to force-push") without asking it was announced to its chat as finished, so nobody asked you. Such a report now reaches its chat as `needs you`, and the reply check sends it back once to ask with `set_waiting` or AskUserQuestion.

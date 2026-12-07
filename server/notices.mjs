@@ -9,7 +9,7 @@ import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { helpers } from './tmux.mjs';
 import { helperView, chatIn, parentTmux } from './helpers.mjs';
-import { processOf } from './liveness.mjs';
+import { processOf, EXITED, STOPPED } from './liveness.mjs';
 import { autoSend } from './autosend.mjs';
 import { asksDecision } from './asks.mjs';
 import { isMcp } from './reports.mjs';
@@ -38,15 +38,18 @@ const oneLine = text => text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().sl
 export function noticeOf(h, v) {
 
     const read = `(homebase helper read ${h.id.slice(0, 8)})`;
-    if (['asking', 'needs you'].includes(v.status)) {
-        return { key: `needs@${v.replyAt}@${v.question ?? ''}`, text: `Helper "${h.title}" needs you ${read}` };
+    const needs = key => ({ key, text: `Helper "${h.title}" needs you ${read}` });
+    if (v.outcome === 'needs-you') {
+        return needs(`needs@${v.replyAt}@${v.question ?? ''}`);
     }
-    const finished = ['idle', 'waiting'].includes(v.status) || (v.status === 'closed' && h.closedReason?.startsWith('reaper:'));
-    if (!finished || !v.replyAt) {
+    if (v.outcome === 'exited' || v.outcome === 'stopped') {
+        return { key: `${v.outcome}@${v.replyAt ?? 0}`, text: `Helper "${h.title}" stopped: ${v.outcome === 'exited' ? EXITED : STOPPED} ${read}` };
+    }
+    if (v.outcome !== 'finished' || !v.replyAt) {
         return null;
     }
     if (!isMcp(h) && asksDecision(v.tldr ? `**TLDR:** ${v.tldr}` : v.reply)) {
-        return { key: `needs@${v.replyAt}@`, text: `Helper "${h.title}" needs you ${read}` };
+        return needs(`needs@${v.replyAt}@`);
     }
     const said = oneLine(v.tldr || v.reply?.split('\n').find(l => l.trim()) || 'no reply text');
 

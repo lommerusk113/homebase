@@ -35,6 +35,8 @@ assert.equal(reviewNote([]), '');
     const home = join(dir, 'home'), cwd = join(dir, 'proj');
     mkdirSync(join(home, '.claude'), { recursive: true });
     mkdirSync(cwd);
+    const hb = join(dir, 'hb'), was = process.env.HOMEBASE_DIR;
+    process.env.HOMEBASE_DIR = hb; // the user's real token-saver.md stays out of it
     const touch = (p, ms) => { writeFileSync(p, 'x'); utimesSync(p, ms / 1000, ms / 1000); };
     touch(join(home, '.claude', 'CLAUDE.md'), 1_000_000);
     touch(join(cwd, 'CLAUDE.md'), 2_000_000);
@@ -51,8 +53,6 @@ assert.equal(reviewNote([]), '');
     assert.ok((await stale(1_500_000, 1e14 + 20_000)).names.includes('AGENTS.md'));
     // token-saver.md: a flip and a flip back is not stale; a net change is, until the chat loaded it
     const { syncSaver } = await import('../../server.mjs');
-    const hb = join(dir, 'hb'), was = process.env.HOMEBASE_DIR;
-    process.env.HOMEBASE_DIR = hb;
     const lim = used => ({ fiveHour: { used }, sevenDay: { used: 0 } });
     const wait = () => new Promise(r => setTimeout(r, 15));
     await syncSaver(lim(0), hb);
@@ -68,7 +68,7 @@ assert.equal(reviewNote([]), '');
     await syncSaver(lim(90), hb);
     assert.equal(await sav(0), true);
     assert.ok(!(await sav(Date.now())), 'loaded on: nothing new');
-    process.env.HOMEBASE_DIR = was;
+    if (was === undefined) { delete process.env.HOMEBASE_DIR; } else { process.env.HOMEBASE_DIR = was; }
     rmSync(dir, { recursive: true });
     const { saveSeen, readSeen } = await import('../../server.mjs');
     const sd = join(dir, 'seen');
@@ -141,7 +141,7 @@ assert.equal(reviewNote([]), '');
     assert.deepEqual(await readSubs(dir), [sub], 'revoking a device drops its subscriptions');
 
     // the watcher: the first list only sets the baseline; a new transition pushes to every device unless a page was focused
-    const s = (id, extra = {}) => ({ id, project: 'alpha', status: 'idle', asking: false, needsYou: false, ...extra });
+    const s = (id, extra = {}) => ({ id, project: 'alpha', status: 'idle', asking: false, needsYou: false, waits: extra.asking || extra.needsYou ? { kind: 'question' } : null, ...extra });
     const sent = [];
     const post = async url => { sent.push(url); return url === other.endpoint ? 410 : 201; };
     await addSub(dir, other);
@@ -177,12 +177,12 @@ assert.equal(reviewNote([]), '');
     console.log('ok push corrupt files set aside');
 }
 {
-    // transitions: into asking or needs-you, one per session per 30s, never from subagent transcripts or a working chat
-    const s = (id, extra = {}) => ({ id, project: 'alpha', status: 'idle', asking: false, needsYou: false, ...extra });
+    // transitions: into waits (server/liveness.mjs sets it, null for subagent transcripts and working chats), one per session per 30s
+    const s = (id, extra = {}) => ({ id, project: 'alpha', status: 'idle', asking: false, needsYou: false, waits: extra.asking || extra.needsYou ? { kind: 'question' } : null, ...extra });
     const sent = new Map();
     let r = pushEvents(null, [s('a', { asking: true })], sent, 0);
     assert.deepEqual(r.events, []);
-    r = pushEvents(r.next, [s('a', { asking: true }), s('b', { needsYou: true, lastReply: 'Pick one' }), s('w', { needsYou: true, status: 'working' }), s('x', { asking: true, sidechain: true })], sent, 1000);
+    r = pushEvents(r.next, [s('a', { asking: true }), s('b', { needsYou: true, lastReply: 'Pick one' }), s('w', { needsYou: true, status: 'working', waits: null }), s('x', { asking: true, sidechain: true, waits: null })], sent, 1000);
     assert.deepEqual(r.events, [{ title: 'alpha needs you', body: 'Pick one', tag: 'b', chat: 'b' }]);
     r = pushEvents(r.next, [s('a'), s('b')], sent, 2000);
     r = pushEvents(r.next, [s('a', { asking: true, question: 'Which?' }), s('b', { needsYou: true })], sent, 3000);

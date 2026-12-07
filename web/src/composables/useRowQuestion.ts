@@ -6,22 +6,22 @@ import { useNotice } from './useNotice';
 interface RowQuestion { question: string; options: string[]; descriptions: string[] }
 
 /** A Needs you row whose headless helper (stream driver, no pane to step into) asks: its pending question as answer buttons,
- *  read and answered through the question card's own route (GET/POST /api/question, server/stream.mjs answer). A helper that
+ *  read and answered through the question card's own route (GET/POST /api/question, server/stream.mjs answer). A chat that
  *  waits by set_waiting (s.waits, kind reply) shows its options the same way; a click sends the option as the user's reply. */
-export function useRowQuestion(item: Readonly<Ref<WorkItem>>) {
+export function useRowQuestion(sid: Readonly<Ref<string | null | undefined>>) {
 
     const asker = computed(() => {
-        const id = item.value.askedBy ?? item.value.helperSession;
+        const id = sid.value;
         const s = id ? oldState.value.sessions.find(x => x.id === id) : null;
 
         return s?.asking && s.helper?.driver === 'stream' ? s : null;
     });
-    // set_waiting: the options come with the session, the answer is a plain message
+    // set_waiting or a reply's Waiting on you options: they come with the session, the answer is a plain message
     const waiting = computed(() => {
-        const id = item.value.askedBy ?? item.value.helperSession;
+        const id = sid.value;
         const s = id && !asker.value ? oldState.value.sessions.find(x => x.id === id) : null;
 
-        return s?.helper && s.waits?.kind === 'reply' && s.waits.options?.length ? s : null;
+        return s?.waits?.kind === 'reply' && s.waits.options?.length ? s : null;
     });
     const url = computed(() => asker.value && `/api/question?tmux=${encodeURIComponent(asker.value.tmux ?? `cc-${asker.value.id.slice(0, 8)}`)}`);
     const question = shallowRef<RowQuestion | null>(null);

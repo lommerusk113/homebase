@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // "<chat> is asking" (an AskUserQuestion or a permission prompt) or "<chat> needs you" (its idle reply wants a
-// decision) atop Needs you. Click chats with it.
+// decision) atop Needs you, with its Waiting on you options as answer buttons. Click chats with it.
 import { computed, toRef } from 'vue';
 import { touch } from 'old/core.js';
 import { excerpt } from '@/lib/text';
@@ -10,6 +10,7 @@ import NeedsYou from './NeedsYou.vue';
 import StateDot from '@/components/StateDot.vue';
 import ChatTag from '@/components/ChatTag.vue';
 import StepInChat from './StepInChat.vue';
+import RowQuestion from './RowQuestion.vue';
 
 const props = defineProps<{ sid: string }>();
 const { byId, focus, viewing, replyOf, markDone, title, quietFor } = useInjected(ChatRowsKey);
@@ -35,6 +36,7 @@ const label = computed(() => (asks.value != null
             <template v-if="asks != null">
                 <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<NeedsYou />{{ ' ' }}<bdi>{{ asks }}</bdi></b>
                 <small class="next"><bdi>{{ s.project }}</bdi>{{ ' · ' }}<bdi>{{ title(s) }}</bdi>{{ ` · ${since}` }}</small>
+                <RowQuestion :sid="sid" />
             </template>
             <template v-else>
                 <b><StateDot state="asks" />{{ ' ' }}<ChatTag :kind="s.parentId ? 'helper' : 'main'" />{{ ' ' }}<NeedsYou />{{ ' ' }}<ChatName :sid="sid" :what="what" /></b>

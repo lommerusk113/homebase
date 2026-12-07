@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chatItems, pendingQuestion, pendingAsk, askList, optionLabels, waitingOn, waitingAsk, waitingQuestion } from '../../server.mjs';
+import { summarize, chatItems, pendingQuestion, pendingAsk, askList, optionLabels, waitingOn, waitingAsk, waitingQuestion } from '../../server.mjs';
 import { tu, say } from './helpers.mjs';
 
 const SHIP = (q = 'Ship it?') => `Done.\n\n**Waiting on you:** ${q}\n1. Yes: ship\n2. No: wait`, YN = ['Yes', 'No'];
@@ -150,6 +150,14 @@ assert.deepEqual([plainAsk.needsYou, plainAsk.replies], [false, []]);
     const [r] = chatItems([say('**▸ Rebased · needs you**\n\nDone.\n\n**Waiting on you:** #139 picker PR #209. Rebased onto main. Rebased: gate the new tip 42ec0f338?\n1. Gate, then comments (recommended): runs the gate\n2. Comments first: answers the threads\n3. Leave it: nothing\n\n**TLDR:** Rebased. **Pick one**')]);
     assert.equal(r.ask.question, 'Rebased: gate the new tip 42ec0f338?');
     assert.deepEqual(r.replies, ['Gate, then comments (recommended)', 'Comments first', 'Leave it']);
+}
+{ // a main chat waiting on that block: its numbered options (label before the colon) become waits.options, the row's buttons
+    const text = '**▸ Rebased · needs you**\n\nDone.\n\n**Waiting on you:** #139 picker PR #209. Rebased onto main. Rebased: gate the new tip 42ec0f338?\n1. Gate, then comments (recommended): runs the gate\n2. Comments first: answers the threads\n3. Leave it: nothing\n\n**TLDR:** Rebased. **Pick one**';
+    assert.deepEqual(waitingAsk(waitingOn(text)).options.map(o => o.label), ['Gate, then comments (recommended)', 'Comments first', 'Leave it']);
+    const s = summarize([{ type: 'user', message: { content: 'go' } }, say(text)], 60_000);
+    assert.equal(s.needsYou, true);
+    assert.deepEqual(s.waitOptions, ['Gate, then comments (recommended)', 'Comments first', 'Leave it']);
+    assert.equal(summarize([{ type: 'user', message: { content: 'go' } }, say('**▸ Done**\n\nAll green.\n\n**TLDR:** Done.')], 60_000).waitOptions, null, 'no Waiting on you: no options');
 }
 console.log('ok ask list');
 console.log('ok quick replies');

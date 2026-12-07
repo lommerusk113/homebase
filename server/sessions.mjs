@@ -493,7 +493,7 @@ export function attachReports(list, live, all = reports, mcp = mcpChats) {
             // ponytail: no reply id to mark handled; the user's next input ends it
             Object.assign(s, { needsYou: true, needsText: s.report.text, asks: s.asking ? s.asks : s.report.text, waitOptions: s.report.options ?? null });
         } else if (s.mcp && s.needsYou) {
-            Object.assign(s, { needsYou: false, needsText: null, needsId: null, asks: s.asking ? s.asks : null });
+            Object.assign(s, { needsYou: false, needsText: null, needsId: null, waitOptions: null, asks: s.asking ? s.asks : null });
         }
     }
 }
@@ -577,6 +577,7 @@ export function summarize(entries, ageMs, marker = null, live = null) {
         needsYou,
         needsId: needsYou ? lastItem?.id ?? null : null, // that reply's id, to mark it as handled (POST /api/handled)
         needsText: needsYou ? firstLine(lastItem?.ask?.question ?? waitingQuestion(lastItem?.waiting) ?? lastItem?.tldr, 140) || null : null, // what it asks, for the Needs you row's title
+        waitOptions: needsYou ? lastItem?.ask?.options?.map(o => o.label) ?? null : null, // its Waiting on you block's numbered options (asks.mjs waitingAsk), as the row's buttons
         asks: question ?? (needsYou ? lastItem?.ask?.question ?? waitingQuestion(lastItem?.waiting) ?? null : null), // what it waits on you about, never a TLDR: links it to the MR it names (askerFor)
         since: turn.since,
         topic: latestTopic(entries),

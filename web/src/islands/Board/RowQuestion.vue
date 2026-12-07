@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// A headless helper's question on its Needs you row: its options as answer buttons (useRowQuestion).
-import { ItemKey, useInjected } from '@/keys';
+// The question of the chat a Needs you row stands for (sid): its options as answer buttons (useRowQuestion).
+import { toRef } from 'vue';
 import { useRowQuestion } from '@/composables/useRowQuestion';
 import OptButton from '@/components/OptButton.vue';
 
-const { question, picked, answer } = useRowQuestion(useInjected(ItemKey));
+const props = defineProps<{ sid: string | null | undefined }>();
+const { question, picked, answer } = useRowQuestion(toRef(() => props.sid));
 </script>
 
 <template>

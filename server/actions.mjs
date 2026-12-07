@@ -35,7 +35,7 @@ export function actionBrief(action, mr, transcript = null) {
         a.job(mr),
         '',
         'Follow the project\'s own rules (CLAUDE.md, README, CONTRIBUTING): its checks before a push, its commit message format, and whatever your global instructions say about asking before a push. Pushing this MR\'s branch is your job here, the one exception to "do not push"; do not merge the MR, open another one or touch other branches.',
-        'Report progress with `homebase status doing --mr ' + mr.pr + ' "<what you do now>"`, `homebase status needs-you --mr ' + mr.pr + ' "<question>"` when you need me, and `homebase status done` when finished.',
+        'Report progress with the Homebase tools on mr ' + mr.pr + ': `set_status` doing with what you do now, `set_waiting` with the question and options when you need me, and `set_status` done when finished (without the tools: `homebase status doing|needs-you|done --mr ' + mr.pr + ' "<text>"`).',
         transcript ? `Earlier discussion of this MR is in ${transcript}; read it (grep for the MR ref, thread ids or file names, or the tail) only if you need context the MR and branch don't give. Read-only: never send anything to that chat.` : null
     ].filter(x => x !== null).join('\n');
 }

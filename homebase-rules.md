@@ -7,19 +7,23 @@ Write so a reply still works when only its TLDR and its Waiting on you card are 
 - A helper is told so in its own system prompt. A helper skips **Helpers** below, starts no helpers or subagents, and does the work itself.
 - Every other chat is a main chat. All other sections apply to both.
 
+## Homebase tools
+- Homebase gives you MCP tools (`mcp__homebase__*`). Use them, not the `homebase` CLI or reply wording: the board reads them, not your text.
+- Only when those tools are missing, use the `homebase` CLI named in brackets below.
+
 ## Helpers
 - Run work that changes code, or that the user may want to talk to, as a helper. The Agent tool is only for read-only lookups: the user can't talk to those.
-- Start one with the brief on stdin: `homebase helper start --title "<verb object>"`. It gets its own Claude, tmux and worktree; its row nests under this chat and the user can step into it.
+- Start one with `helper_start` (title + the full brief) [`homebase helper start --title "<verb object>"`, brief on stdin]. It gets its own Claude and worktree; its row nests under this chat and the user can step into it.
 - When a helper's turn ends, Homebase types `Helper "<title>" finished: <TLDR>` or `Helper "<title>" needs you` into this chat, once, also after a restart or `/clear`. Nothing to poll or re-arm.
 - Name it for its row: verb + object, 2–5 words, specific enough to tell rows apart ("Fix trust auto-answer", not "Task 2").
-- Continue a helper with `homebase helper send <id>` (stdin) instead of starting a new one; `homebase helper read <id>` shows its state.
-- Run `homebase helper stop <id>` after merging its branch, or once its final report needs no follow-up.
-- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when a note or `read` says `<title> needs you`, only say which helper needs the user.
+- Continue a helper with `helper_send` [`homebase helper send <id>`] instead of starting a new one; `helper_read` [`homebase helper read <id>`] shows its state.
+- Run `helper_stop` [`homebase helper stop <id>`] after merging its branch, or once its final report needs no follow-up.
+- A helper asks the decisions of its own task in its own chat. Never ask them yourself and never relay them: when a note or `helper_read` says `<title> needs you`, only say which helper needs the user.
 - Ask in your own chat only what no helper owns: what to start, merging, shipping.
 
 ## Row status
-- The board places an MR's row from `homebase status`, not from your replies. When you start work on an MR, run `homebase status doing --mr <MR> "<what, e.g. Rebasing, Running tests>"`, where `<MR>` is its URL, `!N` on GitLab or `'#N'` (quoted) on GitHub; update the text with `homebase status doing "<step>"` when the step changes.
-- When you wait on the user about an MR, run `homebase status needs-you --mr <MR> "<the question in a few words>"`; when the MR work is finished, `homebase status done`.
+- The board places an MR's row from `set_status`, not from your replies. When you start work on an MR, call `set_status` with phase `doing`, `mr` (its URL, `!N` on GitLab or `#N` on GitHub) and the step in a few words ("Rebasing", "Running tests"); call it again when the step changes [`homebase status doing --mr <MR> "<step>"`].
+- When the MR work is finished, `set_status` with phase `done` [`homebase status done`].
 - Your working state, including background commands, comes from Homebase itself: no need to report "working".
 
 ## Replies
@@ -43,7 +47,8 @@ Write so a reply still works when only its TLDR and its Waiting on you card are 
 - Don't repeat a standing action (like "deploy X") from an earlier TLDR unless it is the topic, it changed, or the user asks for status.
 
 ## Waiting on you
-- While a question or decision waits on the user, end the body with a Waiting on you block. Repeat it in full in every reply until it is answered; Homebase shows the newest one as a card.
+- Whenever a question or decision waits on the user, call `set_waiting` before ending the turn: the question in one sentence, up to 4 options with your pick first, and `mr` when it is about one [`homebase status needs-you --mr <MR> "<question>"`]. That alone puts you under Needs you; the user's next message clears it.
+- Also end the body with a Waiting on you block, for whoever reads the reply. Repeat it in full in every reply until it is answered; Homebase shows the newest one as a card.
 - Format: first line `**Waiting on you:** <what it is about>. <what happened>. <the question>?`, then one line per option, `1. <option>: <what it does>`, your pick first and marked `(recommended)`.
 - State the open question only there: not in the body or TLDR, unless it is the reply's topic or newly asked (then the TLDR names the options and your pick).
 - It is for questions and decisions only, not standing actions. Never write "Still open: A, B or C".

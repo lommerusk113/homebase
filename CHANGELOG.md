@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Homebase's rules now tell chats to use the Homebase tools (`helper_*`, `set_status`, `set_waiting`), with the `homebase` CLI only where the tools are missing.
 * Chats Homebase starts get Homebase's own MCP tools (`helper_start`, `helper_send`, `helper_read`, `helper_stop`, `set_status`, `set_waiting`): a chat says it waits on you, with its question and options, through `set_waiting` instead of how it words its reply; reply text still counts for chats without the tools.
 * A chat whose prompt merely names an issue (`#N`) no longer makes a "#N · starting…" row or turns that issue's card "in progress": only an MR on it or the chat Start issue made in its worktree does, and that chat's card now reads "in progress" before it has an MR.
 * Fixed: a message to a headless helper whose process had died (e.g. over a Mac sleep) could print "sent" yet go nowhere, and leave the helper showing as working for days. A send now resumes it and delivers, or fails with "could not be resumed, the message was not delivered"; a helper whose process dies by itself never reads as working.

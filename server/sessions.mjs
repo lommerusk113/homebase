@@ -23,7 +23,7 @@ import { canned } from '../web/src/lib/canned.ts';
 import { repoPaths, accountOf } from './account.mjs';
 import { pushBlocked } from './gitpush.mjs';
 import { contextOf } from './limits.mjs';
-import { workItems, milestoneOf, sameRepo } from './items.mjs';
+import { workItems, milestoneOf, sameRepo, reviewers } from './items.mjs';
 import { plainCommand } from '../web/src/lib/text.ts';
 import { rulesStale, readSeen } from './rules.mjs';
 import { checksStatus } from './checks.mjs';
@@ -962,9 +962,11 @@ export async function sessions() {
     nestHelpers(out, f, now); // before the items: a helper's row is an agent of its parent
     autoContinue(out, live, now); // marks `retry` on what it continues, before the rows are built
     attachItems(out, await itemsOf(out), now);
+    const reviewerIds = new Set([...reviewers.values()].map(r => r.id));
     for (const s of out) {
         s.manual = isManual(s.id);
         s.feature = isFeature(s.id);
+        s.reviewer = reviewerIds.has(s.id) || /^cc-new-.+-review-\d+$/.test(s.tmux ?? ''); // a review chat is never a project's main chat
         s.items?.forEach(it => { it.manual = isManual(it.sessionId);
             it.action ??= it.manual && it.sessionId && !it.askedBy ? canned('plan') : null; // not on a row that asks: answering comes first
         });

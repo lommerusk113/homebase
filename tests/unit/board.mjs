@@ -123,6 +123,7 @@ console.log('ok keys');
     assert.equal(isMaster({ cwd: wt, home: '/w/pracsys' }), true);
     assert.equal(isMaster({ cwd: wt, home: wt }), false);
     assert.equal(isMaster({ cwd: '/w/pracsys', home: '/w/pracsys', feature: true }), false, 'a feature chat in the main chat folder never becomes the main chat');
+    assert.equal(isMaster({ cwd: '/w/pracsys', home: '/w/pracsys', reviewer: true }), false, 'a review chat never becomes the main chat, so starting one does not switch the open chat');
     assert.equal(isMaster({ cwd: wt }), false);
     console.log('ok main chat by home');
 }

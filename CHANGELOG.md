@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: pressing Review could switch the open chat to the new review chat (when the main chat had never been picked by hand, the newest chat won). Review chats are never the default main chat now; the chat you have open stays open and the review shows up as its own row.
 * Board rows glide to their new place when they move, also between sections (150 ms, none with reduced motion), new rows fade in and a row that just entered Needs you flashes once. A reply whose options are buttons keeps its options list behind Show more; bubbles and cards share one corner radius, short replies are as wide as their text, and the transcript starts with a quiet line naming the chat and its branch.
 * Fixed: a closed helper whose last report asks you something was told to its chat as "needs you" and listed as done, so nobody could answer it. The note now carries the question and says the helper is closed, the chat asks it itself, and the board shows the row as needing you.
 * Fixed: a helper's background task finishing after its report sent its chat another "finished" note each time; it is now one note per message the helper got.

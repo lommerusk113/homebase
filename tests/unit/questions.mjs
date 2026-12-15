@@ -328,3 +328,17 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
     assert.deepEqual(q.options, ['Untick it by default (Recommended)', 'Keep it ticked', 'Type something.', 'Chat about this']);
     console.log('ok question with header and box');
 }
+
+{
+    // Claude Code's newer picker (real pane): an "Ask · …" header, options indented 4 under a ❯ at column 2, its text box
+    // "Type something else" and a lowercase "esc to cancel" footer: all four options are read, the last is the text box
+    const { freeTextOption, questionOpen } = await import('../../server/startup.mjs');
+    const pane = readFileSync(new URL('../fixtures/question-ask-header.txt', import.meta.url), 'utf8');
+    const q = parseQuestion(pane);
+    assert.match(q.question, /^Which list should #122 go on\?/);
+    assert.deepEqual(q.options, ['Valid (Recommended)', 'Move to main', 'Invalid', 'Type something else']);
+    assert.equal(q.descriptions[1], 'Pull the fix out so it can ship to main on its own.');
+    assert.equal(freeTextOption(pane), 3);
+    assert.equal(questionOpen(pane), true);
+    console.log('ok question with Ask header');
+}

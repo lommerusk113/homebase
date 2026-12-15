@@ -40,7 +40,7 @@ export async function postAnswer(url: string) {
     }
 }
 
-const TEXT_BOX = /^type something\.?$/i; // Claude's own text-box entry under a question: the chat input below covers it
+const TEXT_BOX = /^type something(?:\.| else)?$/i; // Claude's own text-box entry under a question: the chat input below covers it
 const CHAT = /^chat about this$/i; // declines the question as "the user wants to clarify"; Claude then asks what about
 const GRANT = /^yes, .*(?:don't ask again|auto mode|accept edits)/i; // a permission option that also approves what comes later
 /** The row's MR/PR (else issue) as "#200 · Title". */

@@ -1,0 +1,24 @@
+     Hook JSON output validation failed — decision: Invalid option: expected one
+     of "approve"|"block" (top-level decision is the legacy approve|block
+     field; for "allow" use hookSpecificOutput.permissionDec…
+  ⎿  PreToolUse:Bash hook failed
+     Hook JSON output validation failed — decision: Invalid option: expected one
+     of "approve"|"block" (top-level decision is the legacy approve|block
+     field; for "allow" use hookSpecificOutput.permissionDec…
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · #122 list
+
+  │ Which list should #122 go on? It's the card-paid invoice that got paid
+  │ twice when the due date was over 30 days after the purchase. **The bug was
+  │ real and the fix is merged** on supplier-automation.
+  ❯ 1. Valid (Recommended)
+       A real double-payment bug in auto-booking; it stays on
+       supplier-automation.
+    2. Move to main
+       Pull the fix out so it can ship to main on its own.
+    3. Invalid
+       Treat it as an imagined problem and plan to revert it.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

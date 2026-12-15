@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: Claude Code's newer question picker ("Ask · …" header, "Type something else") showed only its first option on the card, and typed text was still refused with "a question that typing can't answer". All options are read now and a typed line goes into its text box.
 * Fixed: typing in the message box while a question card was showing could be refused with "a question that typing can't answer" (when Claude drew status lines under the question's footer). A typed line now goes into the question's own text box whenever it has one.
 * With no chat on the board, the empty state says when your last chat was (it aged past `MAX_AGE_DAYS`) and offers Resume last chat, which starts it again in its folder; Open a folder and New project stay. Review chats and helpers are never offered.
 * Fixed: pressing Review could switch the open chat to the new review chat (when the main chat had never been picked by hand, the newest chat won). Review chats are never the default main chat now; the chat you have open stays open and the review shows up as its own row.

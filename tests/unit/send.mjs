@@ -99,6 +99,15 @@ import { readFileSync } from 'node:fs';
     how = null;
     await send(sid, 'explain', { ...session, asking: true }, { ...f.opts(new Map()), typed: true, answered: () => { how = 'answered'; } });
     assert.equal(how, 'answered');
+    // the newer picker (real pane): options indented 4, its box "Type something else", footer "esc to cancel". Typed text
+    // answers it in the box (it was refused as "a question typing can't answer", all options but the first misread)
+    const ask = readFileSync(new URL('../fixtures/question-ask-header.txt', import.meta.url), 'utf8');
+    const onBox = ask.replace('  ❯ 1. Valid', '    1. Valid').replace('    4. Type', '  ❯ 4. Type');
+    f = fake({ panes: calls => (calls.some(c => c.at(-1) === 'Enter') ? '❯ ' : calls.some(c => c.includes('Down')) ? onBox : ask) });
+    how = null;
+    await send(sid, 'for the downtime how do we set a downtime', { ...session, asking: true }, { ...f.opts(new Map()), typed: true, answered: () => { how = 'answered'; } });
+    assert.equal(how, 'answered');
+    assert.deepEqual(f.keys().slice(1, 2), [['send-keys', '-t', '=cc-dddddddd:', 'Down', 'Down', 'Down']]);
     // the box never takes the ❯, or the question stays up after Enter: an error, never typed blind
     f = fake({ panes: () => free(0) });
     assert.equal((await send(sid, 'Green', session, { ...f.opts(new Map()), typed: true }).catch(e => e)).status, 502);

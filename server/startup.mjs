@@ -126,7 +126,7 @@ async function moveTo(name, dialog, index, { tm, nap, parse }) {
 
 // Claude's own text-box entry under an AskUserQuestion: never clicked, as it needs text; a line typed in the chat input goes into it (typeAnswer).
 // "Chat about this" is answerable: it declines the question as "the user wants to clarify" and Claude asks what to talk about.
-const FREE_FORM = /^type something\.?$/i;
+const FREE_FORM = /^type something(?:\.| else)?$/i; // "Type something else" in the newer picker
 const OPTION = /^(?: {0,3}|\s*❯\s+)(\d+)\.\s+(.+)$/;
 
 // An AskUserQuestion on screen: the question above "1." and the numbered options down to "Enter to select", each
@@ -147,12 +147,15 @@ export function parseQuestion(pane) {
     const esc = lines.findLastIndex(l => /^\s*Esc to cancel/.test(l));
     const footer = esc >= 0 && lines.slice(esc + 1).filter(l => l.trim()).length <= 2; // at the bottom, not quoted in the transcript
     const bare = hint < 0 && review < 0 && !footer;
+    // options sit up to 3 columns right of the ❯ line's indent (the newer picker: ❯ at column 2, options at 4)
+    let pad = lines.findLast(l => /^\s*❯\s+\d+\.\s/.test(l))?.match(/^ */)[0] ?? '';
     if (bare || /enter to confirm/i.test(lines[hint])) { // its options are indented: drop the ❯ line's indent
-        const pad = lines.findLast(l => /^\s*❯\s+\d+\.\s/.test(l))?.match(/^ */)[0] ?? '';
         lines = lines.map(l => (l.startsWith(pad) ? l.slice(pad.length) : l));
+        pad = '';
     }
+    const option = l => OPTION.exec(l.startsWith(pad) ? l.slice(pad.length) : l);
     const end = hint >= 0 ? hint : review >= 0 || bare ? lines.length : esc;
-    const first = lines.slice(0, end).findLastIndex(l => OPTION.exec(l)?.[1] === '1');
+    const first = lines.slice(0, end).findLastIndex(l => option(l)?.[1] === '1');
     const rule = l => /^[\s─]+$/.test(l);
     if (first < 0 || (bare && (first === 0 || rule(lines[first - 1]) || lines.slice(first).some(rule)))) {
         return null;
@@ -163,7 +166,7 @@ export function parseQuestion(pane) {
     const options = [], descriptions = [];
     let selected = -1;
     for (const [i, l] of lines.slice(first, end).entries()) {
-        const m = OPTION.exec(l);
+        const m = option(l);
         if (m && Number(m[1]) === options.length + 1) {
             selected = l.includes('❯') ? options.length : selected;
             options.push(m[2].trim());
@@ -300,7 +303,7 @@ export async function refuseIfTrustDialog(name, { tm = tmux } = {}) {
 export function questionOpen(pane) {
 
     const lines = String(pane ?? '').split('\n').filter(l => l.trim());
-    const hint = lines.findLastIndex(l => /Esc to cancel/.test(l));
+    const hint = lines.findLastIndex(l => /esc to cancel/i.test(l)); // the newer picker writes it lowercase
 
     return hint >= lines.length - 3 && lines.slice(Math.max(0, hint - 40), hint).some(l => /^\s*❯\s+\S/.test(l)) && !/Accessing workspace:/.test(pane);
 }

@@ -9,14 +9,14 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { transcript, agentFeed } from './server/transcripts.mjs';
 import { mergeQueue, queueStops } from './server/queue.mjs';
-import { polledSessions, startingChats } from './server/sessions.mjs';
+import { polledSessions, startingChats, olderChat, projectOf } from './server/sessions.mjs';
 import { refreshAll, refreshInfo, isGitLab, rebaseMr, prs, swr } from './server/forge.mjs';
 import { milestones, warmMilestones } from './server/milestones.mjs';
 import { reviewRequest, reviewsWithFindings, loadReviewsSent, markReviewSent } from './server/reviews.mjs';
 import { limits } from './server/limits.mjs';
 import { log } from './server/log.mjs';
 import { switchesToManual, unmarkManual, markManual, MANUAL_SWITCH } from './server/manual.mjs';
-import { MAX_SEND, withLock, liveTmux, helpers } from './server/tmux.mjs';
+import { MAX_SEND, withLock, liveTmux, helpers, tmuxName } from './server/tmux.mjs';
 import { byTmux as streamByTmux, view as streamView, answer as streamAnswer, stepIn, shutdown as stopStreams, resumeOpen } from './server/stream.mjs';
 import { startIssue, startReview, startFeature } from './server/start.mjs';
 import { createProject, cloneProject, openProject, githubProjects, localProjects, publicConfig } from './server/newproject.mjs';
@@ -40,7 +40,7 @@ import { setAutoSender } from './server/autosend.mjs';
 import { loadNotices, noticeHelpers } from './server/notices.mjs';
 import { loadRetries } from './server/autoretry.mjs';
 import { cleanupWorktrees } from './server/worktrees.mjs';
-import { loadIdleClosed, closeIdleChats, closeChat, prepareWrite } from './server/idle.mjs';
+import { loadIdleClosed, closeIdleChats, closeChat, prepareWrite, resumeOlder } from './server/idle.mjs';
 import { markViewed, liveFacts, paneState } from './server/liveness.mjs';
 import { liveSessions } from './server/entries.mjs';
 import { loadReviewers, startReviewer, markFindingsSent } from './server/reviewer.mjs';
@@ -689,6 +689,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 const out = await closeChat(DATA_DIR, url.searchParams.get('id'), await polledSessions(), await liveTmux(), await liveSessions());
                 polledSessions.stale();
                 return json(out);
+            }
+            // the empty board's "Resume last chat": the newest main chat past the age window, resumed in its folder (server/idle.mjs)
+            if (url.pathname === '/api/last-chat') {
+                const last = await olderChat();
+                return json(last && { ...last, project: await projectOf(last.cwd) });
+            }
+            if (isPost('/api/chats/resume')) {
+                const last = await olderChat();
+                if (!last || last.id !== url.searchParams.get('id')) {
+                    return deny(404, 'no such older chat');
+                }
+                polledSessions.stale();
+                return json({ ok: await resumeOlder(DATA_DIR, last), id: last.id, dir: last.cwd, name: await projectOf(last.cwd), tmux: tmuxName(last.id) });
             }
             if (isPost('/api/interrupt')) {
                 await prepareWrite(DATA_DIR, url.searchParams.get('id'));

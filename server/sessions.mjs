@@ -924,6 +924,32 @@ function forgetAged(now) {
     }
 }
 
+// The newest main chat whose transcript is past MAX_AGE_MS (so off the board): { id, cwd, at } or null. Review chats, helpers
+// and subagent/SDK transcripts never count. Reads only the newest few candidates' tails.
+export async function olderChat(now = Date.now(), { root = ROOT, skip = id => helpers.has(id) || [...reviewers.values()].some(r => r.id === id) } = {}) {
+
+    const old = [];
+    for (const dir of await readdir(root).catch(() => [])) {
+        for (const file of await readdir(join(root, dir)).catch(() => [])) {
+            const path = join(root, dir, file);
+            const st = file.endsWith('.jsonl') && await stat(path).catch(() => null);
+            if (st && now - st.mtimeMs > MAX_AGE_MS) {
+                old.push({ path, st, id: file.slice(0, -6) });
+            }
+        }
+    }
+    for (const { path, st, id } of old.sort((a, b) => b.st.mtimeMs - a.st.mtimeMs).slice(0, 20)) { // ponytail: 20 newest tried, then none
+        const entries = await readTail(path, st.size, 64 * 1024, 64 * 1024).catch(() => []);
+        const cwd = entries.findLast(e => e.cwd)?.cwd;
+        const turn = entries.find(e => e.type === 'user' || e.type === 'assistant');
+        if (cwd && turn && !turn.isSidechain && entrypointOf(entries) !== 'sdk-cli' && !skip(id)) {
+            return { id, cwd, at: st.mtimeMs };
+        }
+    }
+
+    return null;
+}
+
 // Chats of new projects that have a tmux session but no transcript yet.
 export async function startingChats() {
 

@@ -172,6 +172,15 @@ export async function reopenChat(dir, id, { tm = tmux, exists = existsSync } = {
     });
 }
 
+// Resumes a chat that never was Homebase's to close (a transcript past the board's age window) in the folder it ran in, through
+// the same path as a closed one. -> whether it started one.
+export function resumeOlder(dir, { id, cwd }, now = Date.now(), opts) {
+
+    closed.set(id, { at: now, cwd, tmux: tmuxName(id) });
+
+    return reopenChat(dir, id, opts);
+}
+
 // Every write path (send, a question's answer, interrupt, clear, compact, restart, Homebase's own sends, step in) calls this first:
 // it re-opens what Homebase closed (a closed helper, its worktree restored; the caller's send or step in starts it; or a main chat
 // closed as idle) and notes the write, so the idle closer and the reaper count it as activity before the transcript shows it.

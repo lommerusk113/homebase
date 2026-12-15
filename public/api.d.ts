@@ -7,6 +7,9 @@
 // A project's forge: its name, why it can't be reached (null when it can) with what to do, and when the oldest open MR state shown was read.
 interface ForgeStatus { name: 'GitLab' | 'GitHub'; problem: 'missing' | 'auth' | 'rate' | 'timeout' | 'error' | null; help: string | null; checkedAt: number | null }
 
+/** GET /api/last-chat: the newest main chat past the board's age window (MAX_AGE_DAYS), never a review chat or helper; null without one. at: its last write, ms */
+interface LastChat { id: string; cwd: string; project: string; at: number }
+
 interface Session {
     id: string;
     forge?: ForgeStatus | null;

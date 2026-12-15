@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import { summarize, turnState, parseDialog, selectSteps, trustFolder, trustNewPr
 import { liveSessions, transcript } from '../../server/transcripts.mjs';
 import { facts, processOf } from '../../server/liveness.mjs';
 import { tmuxName } from '../../server/tmux.mjs';
-import { diedTurn } from '../../server/sessions.mjs';
+import { diedTurn, olderChat } from '../../server/sessions.mjs';
 
 {
     // the process registry: live pids' session ids; a dead pid's or a half-written entry doesn't count; no registry is null
@@ -249,4 +249,26 @@ import { diedTurn } from '../../server/sessions.mjs';
     assert.deepEqual(diedTurn(true, entries, new Set(['b'])), { died: false, diedId: 'b' });
     assert.deepEqual(diedTurn(false, entries, new Set()), { died: false, diedId: null });
     console.log('ok died turn marked handled');
+}
+
+// the empty board's last chat: the newest main chat past the age window, never a review chat, helper or SDK run
+{
+    const root = mkdtempSync(join(tmpdir(), 'older-'));
+    const now = Date.now(), DAY = 864e5;
+    const write = (id, ageDays, extra = {}) => {
+        mkdirSync(join(root, 'p'), { recursive: true });
+        const path = join(root, 'p', `${id}.jsonl`);
+        writeFileSync(path, JSON.stringify({ type: 'user', cwd: `/x/${id}`, sessionId: id, message: { content: 'hi' }, ...extra }) + '\n');
+        utimesSync(path, new Date(now - ageDays * DAY), new Date(now - ageDays * DAY));
+    };
+    write('fresh', 1); // inside the window: on the board, not "older"
+    write('review', 4); // the newest older one is a review chat
+    write('sdk', 5, { entrypoint: 'sdk-cli' });
+    write('main', 6);
+    write('oldest', 9);
+    const out = await olderChat(now, { root, skip: id => id === 'review' });
+    assert.deepEqual(out, { id: 'main', cwd: '/x/main', at: now - 6 * DAY });
+    assert.equal(await olderChat(now, { root: join(root, 'none') }), null);
+    rmSync(root, { recursive: true, force: true });
+    console.log('ok older chat');
 }

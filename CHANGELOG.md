@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: typing in the message box while a question card was showing could be refused with "a question that typing can't answer" (when Claude drew status lines under the question's footer). A typed line now goes into the question's own text box whenever it has one.
 * With no chat on the board, the empty state says when your last chat was (it aged past `MAX_AGE_DAYS`) and offers Resume last chat, which starts it again in its folder; Open a folder and New project stay. Review chats and helpers are never offered.
 * Fixed: pressing Review could switch the open chat to the new review chat (when the main chat had never been picked by hand, the newest chat won). Review chats are never the default main chat now; the chat you have open stays open and the review shows up as its own row.
 * Board rows glide to their new place when they move, also between sections (150 ms, none with reduced motion), new rows fade in and a row that just entered Needs you flashes once. A reply whose options are buttons keeps its options list behind Show more; bubbles and cards share one corner radius, short replies are as wide as their text, and the transcript starts with a quiet line naming the chat and its branch.

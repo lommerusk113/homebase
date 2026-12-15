@@ -143,7 +143,10 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
         // a dialog Esc can't decline ("Switch model?"), or asking with no question on screen to cancel: typing would land
         // in whatever dialog is up instead
         const pane = started ? '' : await capture(name, tm);
-        if (!started && !questionOpen(pane) && parseQuestion(pane)) {
+        const steps = sendSteps(name, started && session.wasCwd ? `Your previous folder ${session.wasCwd} is gone; you now run in ${session.cwd}.\n${text}` : text);
+        // one typed line goes into the question's own text box, wherever Claude's footer sits (status lines under it can hide it from questionOpen)
+        const viaTextBox = !started && freeTextOption(pane) >= 0 && steps.length === 2 && !steps[0].at(-1).startsWith('/');
+        if (!started && !questionOpen(pane) && parseQuestion(pane) && !viaTextBox) {
             throw conflict(NEEDS_CLICK);
         }
         // Claude queues what's typed during a compaction with no text in the transcript, so the page can't show it (it turns
@@ -152,14 +155,13 @@ export async function send(id, text, session = null, { tm = tmux, nap = sleep, r
             throw Object.assign(conflict('Claude is compacting the conversation: send again when it\'s done'), { compacting: true });
         }
         // (asking with the input box back is a stale marker: a permission prompt answered, its tool still running)
-        if (!started && session.asking && !questionOpen(pane) && !promptBack(pane)) {
+        if (!started && session.asking && !viaTextBox && !questionOpen(pane) && !promptBack(pane)) {
             throw conflict(`Claude is asking something Homebase can't see: answer it in the terminal${versionNote()}`);
         }
         if (!typed && questionOpen(pane)) {
             throw conflict(ANSWER_FIRST);
         }
-        const steps = sendSteps(name, started && session.wasCwd ? `Your previous folder ${session.wasCwd} is gone; you now run in ${session.cwd}.\n${text}` : text);
-        if (questionOpen(pane) && freeTextOption(pane) >= 0 && steps.length === 2 && !steps[0].at(-1).startsWith('/')) {
+        if (viaTextBox) {
             await typeAnswer(name, text, { tm, nap });
             answered?.();
         } else {

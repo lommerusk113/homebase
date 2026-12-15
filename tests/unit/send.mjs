@@ -92,6 +92,13 @@ import { readFileSync } from 'node:fs';
         await send(sid, text, { ...session, asking: true }, { ...f.opts(new Map()), typed: true });
         assert.deepEqual(f.keys()[1], ['send-keys', '-t', '=cc-dddddddd:', 'Escape'], text);
     }
+    // status lines under the footer hide it from questionOpen, but the question has its text box: typed text still answers it
+    // there (it was refused as "a question typing can't answer" while the card said "or type below")
+    const lower = n => `${free(n)}\n  ⏵⏵ bypass permissions on\n  1 background task\n  ctrl+t to hide tasks\n`;
+    f = fake({ panes: calls => (calls.some(c => c.at(-1) === 'Enter') ? '❯ ' : lower(calls.some(c => c.includes('Down')) ? 2 : 0)) });
+    how = null;
+    await send(sid, 'explain', { ...session, asking: true }, { ...f.opts(new Map()), typed: true, answered: () => { how = 'answered'; } });
+    assert.equal(how, 'answered');
     // the box never takes the ❯, or the question stays up after Enter: an error, never typed blind
     f = fake({ panes: () => free(0) });
     assert.equal((await send(sid, 'Green', session, { ...f.opts(new Map()), typed: true }).catch(e => e)).status, 502);

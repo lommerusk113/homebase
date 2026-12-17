@@ -11,7 +11,7 @@ import { ROOT, liveSessions } from './entries.mjs';
 import { tmux, sleep, claudeLine, liveTmux, rulesFile } from './tmux.mjs';
 import { sessions, projectOf } from './sessions.mjs';
 import { markManual } from './manual.mjs';
-import { trustNewProject } from './startup.mjs';
+import { trustNewProject, promptUp, capture } from './startup.mjs';
 import { DEFAULTS, mergeConfig, loadConfig, tokenFor, ghEnv, resolveOwner, scrub as scrubToken } from './account.mjs';
 
 export { DEFAULTS, mergeConfig, loadConfig };
@@ -22,6 +22,7 @@ const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const DESC_MAX = 350;
 const STEPS = [['clone', 'Cloning'], ['chat', 'Starting chat']];
 const CREATE_STEPS = [['repo', 'Creating repo'], ...STEPS];
+const GRACE_MS = 2_000; // after the chat starts: how long a transcript may still show before an idle input line ends the wait
 const LIST_TTL_MS = 60_000;
 const TIMEOUT = { gh: 60_000, git: 120_000, tmux: 10_000 };
 
@@ -92,6 +93,10 @@ export async function startChat(c, i, what) {
     for (let t = 0; t < waitMs && !sessionId; t += 500) {
         sessionId = (await transcripts(dir)).find(f => !before.has(f))?.replace(/\.jsonl$/, '') ?? null;
         if (!sessionId) {
+            // Claude idles at its input line and writes no transcript until the first message: no point waiting out waitMs (a manual start needs the id, so it waits)
+            if (!manual && t >= GRACE_MS && promptUp(await capture(tmuxName, tm))) {
+                break;
+            }
             await nap(500);
         }
     }

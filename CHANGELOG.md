@@ -4,6 +4,7 @@ Notable changes to Homebase, newest first.
 
 ## Unreleased
 
+* Fixed: New project showed "signal timed out" while the server was still working (the page gave up after 15 s; it waits 5 min now), and the server no longer waits 20 s for a transcript a chat only writes after its first message: once Claude's input line is up it returns after 2 s.
 * Fixed: Claude Code's newer question picker ("Ask · …" header, "Type something else") showed only its first option on the card, and typed text was still refused with "a question that typing can't answer". All options are read now and a typed line goes into its text box.
 * Fixed: typing in the message box while a question card was showing could be refused with "a question that typing can't answer" (when Claude drew status lines under the question's footer). A typed line now goes into the question's own text box whenever it has one.
 * With no chat on the board, the empty state says when your last chat was (it aged past `MAX_AGE_DAYS`) and offers Resume last chat, which starts it again in its folder; Open a folder and New project stay. Review chats and helpers are never offered.

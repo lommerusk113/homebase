@@ -53,6 +53,8 @@ async function setMode(m: Mode) {
     }
 }
 
+const SUBMIT_TIMEOUT_MS = 5 * 60_000; // gh, git and Claude boot can take minutes; api() would give up after 15 s
+
 // ponytail: one request, so the steps show "running" on the first and fill in when the server answers; stream them if it ever feels slow
 async function submit(path: string, payload: object, plan: string[][]) {
 
@@ -60,7 +62,7 @@ async function submit(path: string, payload: object, plan: string[][]) {
     error.value = '';
     steps.value = plan.map(([id, label], i) => ({ id, label, state: i ? 'pending' : 'running' }));
     try {
-        const r = await api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+        const r = await api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS) });
         const text = await r.text();
         let d = null;
         try {

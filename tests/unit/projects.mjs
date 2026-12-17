@@ -83,6 +83,17 @@ import { claudeLine } from '../../server/tmux.mjs';
         assert.equal(r.sessionId, null, 'no transcript in time: the chat is still starting');
     }
     {
+        // an idle input line and no transcript: return after the grace, not after waitMs (a manual start still waits for the id)
+        const naps = [];
+        const idle = fake({ pane: '╭────╮\n│ > │\n╰────╯' }).deps;
+        const r = await createProject({ name: 'idle' }, { ...idle, transcripts: async () => [], nap: async ms => naps.push(ms), waitMs: 20_000, trustMs: 0 });
+        assert.deepEqual([r.ok, r.sessionId, naps.length], [true, null, 4], 'prompt up: waited 2 s, not 20');
+        const busy = fake({ pane: 'Starting…' }).deps;
+        const n2 = [];
+        await createProject({ name: 'busy' }, { ...busy, transcripts: async () => [], nap: async ms => n2.push(ms), waitMs: 5_000, trustMs: 0 });
+        assert.equal(n2.length, 10, 'no prompt yet: waits the full time');
+    }
+    {
         const { calls, deps } = fake({ failOn: 'gh', leak: true });
         const e = await createProject({ name: 'x' }, deps).catch(e => e);
         assert.deepEqual([e.status, e.body.steps.map(s => s.state)], [502, ['failed', 'pending', 'pending']]);

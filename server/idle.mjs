@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepAside, saveJson } from './account.mjs';
-import { nearestFolder, tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX } from './tmux.mjs';
+import { nearestFolder, tmux, tmuxName, tmuxSession, helpers, aliases, withLock, OUR_TMUX, NEW_TMUX } from './tmux.mjs';
 import { wakeClock, autoReopen } from './helpers.mjs';
 import { viewed, sent, markSent, quietSince } from './liveness.mjs';
 
@@ -29,6 +29,36 @@ export function loadIdleClosed(dir) {
             keepAside(join(dir, 'idle-closed.json'), e.message, 'idle-closed chats resume only on a send');
         }
     }
+}
+
+// A new project's chat Homebase closed (cc-new-<name>): the newest entry of that name, [id, { cwd, ... }] or undefined. Names repeat.
+export const closedNew = name => [...closed].filter(([, c]) => c.tmux === name).sort((a, b) => b[1].at - a[1].at)[0];
+
+// The new project chats to keep on the board: the newest per tmux name, its folder there and no transcript of it yet (those with
+// one are ordinary chats, listed by their transcript or aged out): [{ id, tmux, cwd }].
+export async function closedNewList(transcripts, exists = existsSync) {
+
+    const names = [...new Set([...closed.values()].map(c => c.tmux).filter(n => NEW_TMUX.test(n ?? '')))];
+    const out = [];
+    for (const [id, c] of names.map(closedNew)) {
+        if (exists(c.cwd) && !(await transcripts(c.cwd)).includes(`${id}.jsonl`)) {
+            out.push({ id, tmux: c.tmux, cwd: c.cwd });
+        }
+    }
+
+    return out;
+}
+
+// After a chat of that name started again: its entry and every older one of the name that has no transcript are forgotten, so
+// none comes back as a ghost.
+export async function forgetBlank(dir, name, transcripts) {
+
+    for (const [id, c] of [...closed]) {
+        if (c.tmux === name && !(await transcripts(c.cwd)).includes(`${id}.jsonl`)) {
+            closed.delete(id);
+        }
+    }
+    await save(dir);
 }
 
 const save = dir => saveJson(join(dir, 'idle-closed.json'), Object.fromEntries(closed));

@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { join, isAbsolute, sep } from 'node:path';
-import { ROOT, liveSessions } from './entries.mjs';
+import { liveSessions, listTranscripts } from './entries.mjs';
 import { tmux, sleep, claudeLine, liveTmux, rulesFile } from './tmux.mjs';
 import { sessions, projectOf } from './sessions.mjs';
 import { markManual } from './manual.mjs';
@@ -31,8 +31,7 @@ export const validName = n => typeof n === 'string' && NAME.test(n) && !n.starts
 // The part of the config the page may know; never the keychain service.
 export const publicConfig = async (c = loadConfig(), exec = run) => ({ owner: await resolveOwner(c, exec).catch(() => ''), baseDir: c.baseDir.replace(homedir(), '~'), private: c.private });
 
-const transcriptDir = dir => join(ROOT, dir.replace(/[^A-Za-z0-9]/g, '-'));
-export const listTranscripts = dir => readdir(transcriptDir(dir)).then(fs => fs.filter(f => f.endsWith('.jsonl')), () => []);
+export { listTranscripts };
 
 const inFlight = new Set();
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });

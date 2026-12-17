@@ -144,3 +144,71 @@ console.log('idle-chats ok');
     assert.equal(await reopenChat(dir, uuid(8), { tm, exists: () => true }), true);
     assert.ok(!isIdleClosed(uuid(8)));
 }
+
+// a new project's chat closed as idle before its first message: the first message starts a fresh Claude in the same cc-new-* tmux
+{
+    const { sendToNew } = await import('../../server/control.mjs');
+    const regIn = (n, tmuxName) => Object.assign(new Map([[uuid(n), tmuxName]]), { busy: new Set(), idle: new Set(), started: new Map(), twice: new Map() });
+    const name = 'cc-new-nabbit', id = uuid(10);
+    const sent = [];
+    let up = new Set();
+    const pane = 'Welcome\n❯ \n';
+    const fake = async args => {
+        sent.push(args);
+        if (args[0] === 'has-session') {
+            if (!up.has(args[2].slice(1))) {
+                throw new Error('no session');
+            }
+        } else if (args[0] === 'new-session') {
+            up.add(args[3]);
+        } else if (args[0] === 'capture-pane') {
+            return { stdout: pane };
+        }
+        return { stdout: '' };
+    };
+    await assert.rejects(sendToNew(name, 'hey', { tm: fake, nap: async () => {}, dir, exists: () => true, transcripts: async () => [] }), e => e.status === 409, 'no idle-closed entry: still refused');
+
+    await closeIdleChats(dir, [s(10)], [t(10, { name, path: '/x/nabbit' })], regIn(10, name), { now: T, tm: async () => {}, log: () => {} });
+    assert.ok(isIdleClosed(id));
+    sent.length = 0;
+    await sendToNew(name, 'hey', { tm: fake, nap: async () => {}, dir, exists: () => true, transcripts: async () => [] });
+    const made = sent.find(a => a[0] === 'new-session');
+    assert.deepEqual(made.slice(0, 9), ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', '-c']);
+    assert.equal(made[9], '/x/nabbit');
+    assert.doesNotMatch(made.at(-1), /--resume/, 'no conversation to resume: a fresh Claude');
+    assert.ok(sent.some(a => a[0] === 'send-keys' && a.includes('hey')), 'the message is typed');
+    assert.ok(!isIdleClosed(id), 'the entry is dropped');
+    assert.ok(!JSON.parse(readFileSync(join(dir, 'idle-closed.json'), 'utf8'))[id]);
+
+    // its folder is gone: refused, entry kept
+    await closeIdleChats(dir, [s(11)], [t(11, { name: 'cc-new-gone', path: '/x/gone' })], regIn(11, 'cc-new-gone'), { now: T, tm: async () => {}, log: () => {} });
+    await assert.rejects(sendToNew('cc-new-gone', 'hey', { tm: fake, nap: async () => {}, dir, exists: () => false, transcripts: async () => [] }), e => e.status === 409);
+    assert.ok(isIdleClosed(uuid(11)));
+
+    // a transcript exists for that id: it is resumed (cc-<id8>), not started fresh
+    await closeIdleChats(dir, [s(12)], [t(12, { name: 'cc-new-has', path: '/x/has' })], regIn(12, 'cc-new-has'), { now: T, tm: async () => {}, log: () => {} });
+    sent.length = 0;
+    await sendToNew('cc-new-has', 'hey', { tm: fake, nap: async () => {}, dir, exists: () => true, transcripts: async () => [`${uuid(12)}.jsonl`] });
+    const resumedAt = sent.find(a => a[0] === 'new-session');
+    assert.equal(resumedAt[3], 'cc-00000012');
+    assert.match(resumedAt.at(-1), new RegExp(`--resume ${uuid(12)}`));
+    assert.ok(!isIdleClosed(uuid(12)));
+
+    // aged out with a transcript: not "starting"; same name twice: the newest wins, and no transcript-less twin comes back
+    const { closedNewList } = await import('../../server/idle.mjs');
+    const nm = 'cc-new-assistant', old = uuid(20), cur = uuid(21), blank = uuid(22);
+    const mk = (n, at, name = nm) => closeIdleChats(dir, [s(n)], [t(n, { name, path: `/x/${name}`, created: T - 10 * DAY })], regIn(n, name), { now: at, tm: async () => {}, log: () => {} });
+    await mk(23, T + 1000, 'cc-new-aged');
+    await mk(20, T + 2000);
+    await mk(22, T + 3000); // a blank one, older than the newest
+    await mk(21, T + 4000);
+    const has = new Set([`${old}.jsonl`, `${uuid(23)}.jsonl`]);
+    const tr = async () => [...has];
+    assert.deepEqual((await closedNewList(tr, () => true)).filter(c => /assistant|aged/.test(c.tmux)).map(c => c.id), [cur], 'the aged-out one with a transcript is not listed; one entry per name, the newest');
+    has.add(`${cur}.jsonl`);
+    assert.deepEqual((await closedNewList(tr, () => true)).filter(c => /assistant|aged/.test(c.tmux)).map(c => c.id), [], 'newest has a transcript now: nothing starting');
+    has.delete(`${cur}.jsonl`);
+    await sendToNew(nm, 'hey', { tm: fake, nap: async () => {}, dir, exists: () => true, transcripts: tr });
+    assert.ok(!isIdleClosed(cur) && !isIdleClosed(blank), 'the started one and its blank same-name twin are forgotten');
+    assert.ok(isIdleClosed(old), 'an older one with a transcript stays');
+}

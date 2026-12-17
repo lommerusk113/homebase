@@ -228,10 +228,12 @@ export function mapNewProjects(sessions, live, map = aliases) {
     }
 }
 
-// cc-new-* tmux sessions whose folder has no transcript yet: the chats still starting.
-export const startingProjects = (sessions, live) => live
-    .filter(l => NEW_TMUX.test(l.name) && !sessions.some(s => s.cwd === l.path && s.created >= (l.created ?? 0)))
-    .map(l => ({ tmux: l.name, name: l.name.slice('cc-new-'.length), dir: l.path }));
+// cc-new-* tmux sessions whose folder has no transcript yet: the chats still starting. idle: the ones Homebase closed as idle
+// before a first message, [{ id, tmux, cwd }]: a send starts them again (control.mjs sendToNew), so they stay on the board.
+export const startingProjects = (sessions, live, idle = []) => [
+    ...live.filter(l => NEW_TMUX.test(l.name) && !sessions.some(s => s.cwd === l.path && s.created >= (l.created ?? 0))).map(l => ({ tmux: l.name, path: l.path })),
+    ...idle.filter(c => !live.some(l => l.name === c.tmux)).map(c => ({ tmux: c.tmux, path: c.cwd })),
+].map(l => ({ tmux: l.tmux, name: l.tmux.slice('cc-new-'.length), dir: l.path }));
 
 // Where a chat whose folder is gone resumes: its worktree's main checkout, else the nearest existing ancestor; null when none exists.
 export function nearestFolder(cwd, exists = existsSync) {

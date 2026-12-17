@@ -558,7 +558,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 }
                 try {
                 if (url.searchParams.has('tmux')) {
-                    await sendToNew(url.searchParams.get('tmux'), body); // a new project's chat that has no transcript yet
+                    await sendToNew(url.searchParams.get('tmux'), body, { dir: DATA_DIR }); // a new project's chat that has no transcript yet
                 } else {
                     const pick = /^\/model \w+$/.test(body.trim());
                     const restore = pick ? await keepModelSetting().catch(() => null) : null; // a pick is for this chat only

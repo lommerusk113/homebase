@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { ROOT, projectDirs, cache, liveSessions, readTail, tailOf, textOf, isHumanPrompt, EDIT_TOOLS, PR_URL, filesTouched, INTERRUPTED } from './entries.mjs';
+import { ROOT, listTranscripts, projectDirs, cache, liveSessions, readTail, tailOf, textOf, isHumanPrompt, EDIT_TOOLS, PR_URL, filesTouched, INTERRUPTED } from './entries.mjs';
 import { WORKING_MS, turnState, pendingAsk, hasTurnMarkers, turnPrompts, helperAsk, askingHelper, openToolUse, pendingQuestion, askMarker, markIdle, permissionAnsweredAt, spawnPrompts } from './turns.mjs';
 import { splitTldr, gateRuns, latestTopic, queuedPrompts } from './summaries.mjs';
 import { readUsage, usageCache } from './usage.mjs';
@@ -30,6 +30,7 @@ import { checksStatus } from './checks.mjs';
 import { aliases, clears, helpers, CLEAR_WAIT_MS, tmuxFor, findClearedSuccessor, linkClears, liveTmux, mapNewProjects, startingProjects } from './tmux.mjs';
 import { nestHelpers } from './helpers.mjs';
 import { facts, processOf, markerCounts, liveState } from './liveness.mjs';
+import { closedNewList } from './idle.mjs';
 import { apiErrorOf, autoContinue } from './autoretry.mjs';
 
 const run = promisify(execFile);
@@ -953,7 +954,7 @@ export async function olderChat(now = Date.now(), { root = ROOT, skip = id => he
 // Chats of new projects that have a tmux session but no transcript yet.
 export async function startingChats() {
 
-    return startingProjects(await sessions(), await liveTmux());
+    return startingProjects(await sessions(), await liveTmux(), await closedNewList(listTranscripts));
 }
 
 export async function sessions() {

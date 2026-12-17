@@ -1,14 +1,17 @@
 // The POST actions on a session: type into its tmux session, interrupt, /clear, /compact.
+import { existsSync } from 'node:fs';
 import { stat, readFile, writeFile } from 'node:fs/promises';
 import { sessions } from './sessions.mjs';
 import { liveSessions } from './entries.mjs';
 import { closedNote } from './helpers.mjs';
 import * as stream from './stream.mjs';
 import { versionWarning, settingsPath, backupSettings } from './setup.mjs';
-import { refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, promptUp, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
-import { takeResumed } from './idle.mjs';
+import { trustNewProject, refuseIfTrustDialog, cancelQuestion, parseDialog, parseQuestion, promptUp, questionOpen, capture, inputLine, inputText, promptBack, freeTextOption, typeAnswer } from './startup.mjs';
+import { takeResumed, closedNew, forgetBlank, reopenChat } from './idle.mjs';
+import { listTranscripts } from './newproject.mjs';
+import { isManual } from './manual.mjs';
 import { sent } from './liveness.mjs';
-import { tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession, nearestFolder } from './tmux.mjs';
+import { claudeLine, rulesFile, tmux, tmuxName, tmuxFor, aliases, clears, tmuxSession, sendSteps, refuseIfLiveElsewhere, ELSEWHERE, sleep, NEW_TMUX, OUR_TMUX, withLock, helpers, freshSession, nearestFolder } from './tmux.mjs';
 
 // Only known sessions, only their recorded cwd.
 async function resumable(id) {
@@ -287,23 +290,38 @@ async function waitForPrompt(name, { tm = tmux, nap = sleep, waitMs = BOOT_MS } 
 }
 
 // A new project's chat before its transcript exists: typed into its cc-new-<name> tmux session, if that is running.
-export async function sendToNew(name, text, { tm = tmux, nap = sleep } = {}) {
+// Closed as idle meanwhile (server/idle.mjs): started again first, fresh in its folder (Claude has written no transcript, so
+// there is nothing to resume), or resumed when a transcript did appear. -> the tmux it was typed into.
+export async function sendToNew(name, text, { tm = tmux, nap = sleep, dir = null, exists = existsSync, transcripts = listTranscripts } = {}) {
 
     if (!NEW_TMUX.test(name ?? '')) {
         throw Object.assign(new Error('bad tmux name'), { status: 400 });
     }
 
-    const steps = sendSteps(name, text);
+    let target = name;
     await withLock(name, async () => {
         try {
             await tm(['has-session', '-t', `=${name}`]);
         } catch {
-            throw conflict(`${name} isn't running`);
+            const [id, c] = (dir && closedNew(name)) || [];
+            if (!c || !exists(c.cwd)) {
+                throw conflict(`${name} isn't running`);
+            }
+            if ((await transcripts(c.cwd)).includes(`${id}.jsonl`)) {
+                target = tmuxName(id);
+                await reopenChat(dir, id, { tm, exists }); // ponytail: locks cc-<id8>, not this name
+            } else {
+                await tm(['new-session', '-d', '-s', name, '-x', '200', '-y', '50', '-c', c.cwd, 'zsh', '-lic', claudeLine('', rulesFile(), { manual: isManual(id) })]);
+                await trustNewProject(name, c.cwd, { tm, nap });
+            }
+            await forgetBlank(dir, name, transcripts); // only now: a failed start leaves it closed
+            await waitForPrompt(target, { tm, nap });
+            takeResumed(id);
         }
 
-        await refuseIfTrustDialog(name, { tm });
-        await cancelQuestion(name, { tm, nap });
-        await typeSteps(name, steps, { tm, nap });
+        await refuseIfTrustDialog(target, { tm });
+        await cancelQuestion(target, { tm, nap });
+        await typeSteps(target, sendSteps(target, text), { tm, nap });
     });
 }
 

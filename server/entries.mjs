@@ -195,3 +195,6 @@ export const PR_URL = /https:\/\/[^\s)>\]`'"]+?\/(?:-\/merge_requests|pull)\/\d+
 const PASTED = /<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content(?: id="\1")?>/g;
 export const unwrapPasted = s => (typeof s === 'string' ? s.replace(PASTED, '$2').trim() : '');
 export const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+
+// The transcript files (names) Claude Code wrote for a project folder; none when it has no transcript folder.
+export const listTranscripts = dir => readdir(join(ROOT, dir.replace(/[^A-Za-z0-9]/g, '-'))).then(fs => fs.filter(f => f.endsWith('.jsonl')), () => []);
